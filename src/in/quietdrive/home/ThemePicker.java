@@ -26,17 +26,17 @@ final class ThemePicker extends ScrollView {
         LinearLayout stack=new LinearLayout(host);
         stack.setOrientation(LinearLayout.VERTICAL);
         addView(stack,-1,-2);
-        int gap=host.px(5);
+        int gap=host.px(4);
         for(int i=0;i<THEMES.length;i+=columns){
             LinearLayout row=new LinearLayout(host);
             for(int j=i;j<i+columns&&j<THEMES.length;j++){
-                Palette theme=THEMES[j];
+                Palette theme=THEMES[j].mode(host.palette.light);
                 Tile tile=new Tile(host,theme,worker);
                 tile.setOnClickListener(v->pick.select(theme));
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);
                 lp.setMargins(gap,gap,gap,gap);row.addView(tile,lp);
             }
-            stack.addView(row,new LinearLayout.LayoutParams(-1,host.px(145),1));
+            stack.addView(row,new LinearLayout.LayoutParams(-1,host.px(144),1));
         }
     }
 
@@ -52,7 +52,7 @@ final class ThemePicker extends ScrollView {
         Tile(HomeActivity host,Palette theme,Executor worker){
             super(host);
             this.theme=theme;this.worker=worker;
-            setContentDescription(theme.name);setSelected(host.palette==theme);setFocusable(true);
+            setContentDescription(theme.name);setSelected(host.palette.key.equals(theme.key));setFocusable(true);
             paint.setTypeface(host.body);paint.setStrokeCap(Paint.Cap.ROUND);
             StateListDrawable states=new StateListDrawable();
             GradientDrawable focus=background(host,theme.accent2,3);
@@ -74,8 +74,7 @@ final class ThemePicker extends ScrollView {
             visible=true;
             worker.execute(()->{
                 if(!visible)return;
-                String file=theme.key.equals("pearl")?"drive.webp":"garage/"+theme.key+".webp";
-                try(InputStream in=getContext().getAssets().open(file)){
+                try(InputStream in=getContext().getAssets().open(theme.still())){
                     BitmapFactory.Options options=new BitmapFactory.Options();
                     options.inScaled=false;options.inSampleSize=2;
                     Bitmap small=BitmapFactory.decodeStream(in,null,options);

@@ -41,6 +41,13 @@ public class DriveFramesTest {
     @Implements(AssetManager.class)
     public static class Assets extends ShadowArscAssetManager9 {
         @Implementation protected InputStream open(String name,int mode) throws IOException {
+            if(name.startsWith("scenery/")){
+                if(name.equals("scenery/day.webp"))return new ByteArrayInputStream(new byte[]{28});
+                for(int k=0;k<Dashboard.THEMES.length;k++)
+                    if(name.equals("scenery/"+Dashboard.THEMES[k].key+".webp"))
+                        return new ByteArrayInputStream(new byte[]{(byte)(20+k)});
+                throw new IOException(name);
+            }
             for(int i=0;i<Dashboard.THEMES.length;i++){
                 String key=Dashboard.THEMES[i].key;
                 String expected=key.equals("pearl")?"drive.webp":"garage/"+key+".webp";
@@ -154,6 +161,47 @@ public class DriveFramesTest {
             assertEquals(1,calls[0]);
             assertEquals(reads,Codec.reads);
         }
+    }
+    @Test public void sceneryBelongsToSelectedAppearanceAndNeverDimsTheCar(){
+        for(boolean light:new boolean[]{false,true})for(int i=0;i<Dashboard.THEMES.length;i++){
+            Dashboard.Palette theme=Dashboard.THEMES[i].mode(light);
+            frames=load(theme);
+            DashboardView.Drawing d=new DashboardView.Drawing(app,frames);
+            int before=Codec.reads;
+            d.loadScenery(app,theme);
+            int expected=theme==Dashboard.DAY?28:20+i;
+            int[] layers={0};
+            d.c=new Canvas(){
+                @Override public void drawBitmap(Bitmap image,Rect source,RectF target,Paint paint){
+                    if(layers[0]++%2==0){
+                        assertEquals(expected,image.getPixel(0,0)&255);
+                        assertEquals(light?23:30,paint.getAlpha());
+                        assertTrue(target.left<=0 && target.right>=1024);
+                        assertTrue(target.top<=0 && target.bottom>=600);
+                        assertEquals(16f/9,target.width()/target.height(),.0001f);
+                    }else{
+                        assertSame(frames.still,image);assertEquals(255,paint.getAlpha());
+                    }
+                }
+            };
+            Dashboard ui=new Dashboard(1024,600,true,theme);
+            for(int n=0;n<2;n++){d.glows=0;ui.wave(d,1);}
+            assertEquals(4,layers[0]);
+            assertEquals(before+1,Codec.reads);
+        }
+    }
+    @Test public void missingSceneryKeepsCarAndSolidBase(){
+        DashboardView.Drawing d=new DashboardView.Drawing(app,frames);
+        Codec.fail=true;
+        try{d.loadScenery(app,Dashboard.PEARL);}finally{Codec.fail=false;}
+        int[] layers={0};
+        d.c=new Canvas(){
+            @Override public void drawBitmap(Bitmap image,Rect src,RectF dst,Paint paint){
+                assertSame(frames.still,image);assertEquals(255,paint.getAlpha());layers[0]++;
+            }
+        };
+        new Dashboard(1024,600,true,Dashboard.PEARL).wave(d,1);
+        assertEquals(1,layers[0]);
     }
     @Test public void twentyFiveFpsAndNoInvalidationsWhileIdle(){
         frames.start();

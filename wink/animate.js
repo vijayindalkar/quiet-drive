@@ -126,6 +126,8 @@ function dashboardLayer(photo) {
     c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore();
   }
   contact(841,843,820,83,.62);contact(836,874,244,37,.91);contact(1441,850,181,24,.82);contact(333,858,282,28,.82);
-  c.save();c.clip(outline,'evenodd');c.drawImage(photo,0,0);c.restore();
+  // Both the original high-resolution track photo and Pearl use this outline.
+  c.save();c.clip(outline,'evenodd');c.imageSmoothingQuality='high';
+  c.drawImage(photo,0,0,1672,941);c.restore();
   return layer;
 }

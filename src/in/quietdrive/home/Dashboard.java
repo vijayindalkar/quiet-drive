@@ -9,22 +9,36 @@ final class Dashboard {
         final int x,y,pw,ph,step;
         final boolean mirror;
         Palette(String key,String name,int base,int accent,int accent2, int x,int y,int pw,int ph,int step,boolean mirror){
-            this.key=key;this.name=name;this.light=base==0xfff6f2ea;
+            this(false,key,name,base,accent,accent2,x,y,pw,ph,step,mirror);
+        }
+        // Daylight changes the palette, never the car's animation rig or identity.
+        Palette(Palette car,int base,int accent,int accent2){
+            this(true,car.key,car.name,base,accent,accent2,car.x,car.y,car.pw,car.ph,car.step,car.mirror);
+        }
+        private Palette(boolean light,String key,String name,int base,int accent,int accent2,
+                        int x,int y,int pw,int ph,int step,boolean mirror){
+            this.key=key;this.name=name;this.light=light;
             this.x=x;this.y=y;this.pw=pw;this.ph=ph;this.step=step;this.mirror=mirror;
             this.base=base;this.accent=accent;this.accent2=accent2;
-            ink=light?0xff2b231f:0xfffffafd;
-            panel=light?0xfffffcf6:mix(base,0xffffffff,.065f);
-            line=light?0xffd6cbbe:mix(base,0xffffffff,.17f);
-            play=light?0xfffffcf7:0xff100f16;
-            active=light?0xffecdccf:mix(base,accent,.25f);
-            muted=light?0xff655a50:mix(base,0xfff3f4ff,.74f);
-            detail=light?0xff655a50:mix(base,0xfff3f4ff,.83f);
+            ink=light?mix(0xff10141e,accent,.14f):0xfffffafd;
+            panel=light?mix(base,0xffffffff,.74f):mix(base,0xffffffff,.065f);
+            line=light?mix(base,ink,.18f):mix(base,0xffffffff,.17f);
+            play=light?0xffffffff:0xff100f16;
+            active=light?mix(base,accent,.13f):mix(base,accent,.25f);
+            muted=light?mix(base,ink,.76f):mix(base,0xfff3f4ff,.74f);
+            detail=light?mix(base,ink,.76f):mix(base,0xfff3f4ff,.83f);
             soft=detail;
-            tab=light?0xfff2e1d4:mix(base,accent,.145f);
-            tabLine=light?0xffdeb69f:mix(base,accent,.46f);
-            pressed=light?0xff83381f:mix(accent,ink,.32f);
+            tab=light?mix(base,accent,.08f):mix(base,accent,.145f);
+            tabLine=light?mix(base,accent,.44f):mix(base,accent,.46f);
+            pressed=mix(accent,ink,.24f);
         }
         int alpha(int opacity){return (base&0x00ffffff)|(opacity<<24);}
+        String scenery(){return this==DAY?"day":key;}
+        Palette mode(boolean daylight){
+            if(daylight==light)return this;
+            for(Palette p:daylight?LIGHTS:THEMES)if(key.equals(p.key))return p;
+            throw new IllegalStateException(key);
+        }
         String still(){return key.equals("pearl")?"drive.webp":"garage/"+key+".webp";}
         String clip(){return key.equals("pearl")?"wink/":"garage/"+key+"/";}
         int frame(int i){return mirror&&i>=10?19-i:i;}
@@ -32,13 +46,21 @@ final class Dashboard {
     static final Palette NIGHT=new Palette("wagon","WagonR",0xff061715,0xff41e4bb,0xffffce73,320,104,172,220,61,false);
     static final Palette FLASH=new Palette("flash","Flash Red",0xff110e14,0xffff5754,0xffffcf46,292,18,294,108,65,false);
     static final Palette PEARL=new Palette("pearl","Pearl",0xff171619,0xffff9a74,0xffffdbc2,360,176,164,72,40,false);
-    static final Palette DAY=new Palette("pearl","Light",0xfff6f2ea,0xffa54223,0xff8f3619,360,176,164,72,40,false);
+    static final Palette DAY=new Palette(PEARL,0xfff6f2ea,0xff983719,0xff783118);
     static final Palette[] THEMES={NIGHT,FLASH,
         new Palette("storm","Storm Blue",0xff090e1f,0xff619aff,0xff82e8ff,246,114,296,42,70,false),
         new Palette("king","Dinoco",0xff061921,0xff38dafa,0xffffad65,244,255,174,189,70,false),
         new Palette("tow","Copper",0xff1b110f,0xffff994b,0xff72e1bf,90,107,196,186,62,true),
         new Palette("coast","Pacific",0xff101124,0xffacbaff,0xff6debd6,0,12,342,374,83,true),
         PEARL};
+    static final Palette[] LIGHTS={
+        new Palette(NIGHT,0xffe7f6f1,0xff006049,0xff835006),
+        new Palette(FLASH,0xfffff1ed,0xffab1127,0xff783d00),
+        new Palette(THEMES[2],0xffedf2ff,0xff173fa6,0xff055c78),
+        new Palette(THEMES[3],0xffe5f7fc,0xff005e80,0xff963c04),
+        new Palette(THEMES[4],0xfffff0df,0xff903c14,0xff075448),
+        new Palette(THEMES[5],0xffeeedff,0xff51429d,0xff005e58),
+        DAY};
     final Palette palette;
     static final int BLUETOOTH=0, SETTINGS=1, EQUALIZER=2, PREV=3, PLAY=4, NEXT=5, APPS=6, HOME_TAB=7, PLAYER=8, THEME=9;
     static final String[] NAMES={"Bluetooth","Settings","Equalizer","Previous track","Play or pause","Next track","All apps","Home","Audio player","Themes"};
@@ -70,6 +92,7 @@ final class Dashboard {
         void box(int fill,int edge,float line,float x,float y,float w,float h,float radius);
         void path(int color,float line,boolean close,float... xy);
         void text(String value,boolean serif,float atX,float baseline,float size,int color);
+        void scenery(int alpha,float left,float top,float width,float height);
         void glow(int rgb,float x,float y,float rx,float ry);
         void title(String value,float x,float y,float size,float max,int color);
         void strand(int color,float line,float[] cubic);
@@ -80,39 +103,39 @@ final class Dashboard {
     final float w,h,u;
     final Box[] boxes=new Box[NAMES.length];
     final boolean portrait;
-    final float centerY,amp;
+    final float centerY,amp,stageW,stageX,stageY;
     final boolean transport;
     Dashboard(int width,int height,boolean transport,Palette palette) {
         this.palette=palette;
         this.transport=transport;
         w=width;h=height;
         portrait=h>w*0.91f;
-        u=portrait?Math.min(w/590f,h/710f):Math.min(w/1000f,h/510f);
-        float pad=Math.min(w*.072f,52*u);
-        float top=portrait?83*u:Math.max(62*u,Math.min(.15f*h,94*u));
-        float row=portrait?h-74*u:h-top*1.04f;
-        float playY=portrait?row-145*u:row;
+        // Eight-unit grid. The 1024 x 576 design scales with the usable screen.
+        u=portrait?Math.min(w/592f,h/720f):Math.min(w/1024f,h/512f);
+        float top=64*u, row=h-80*u;
+        float playY=portrait?row-128*u:row;
         float center=w/2;
-        float sideWidth=210*u;
-        navUnit=Math.min(w/948f,h/480f);
-        float n=navUnit;
-        float left=48*n,navY=portrait?65*n:top;
-        boxes[HOME_TAB]=new Box(left+85*n,navY,170*n,88*n);
-        boxes[BLUETOOTH]=new Box(left+304*n,navY,232*n,88*n);
-        boxes[PLAYER]=new Box(left+556*n,navY,236*n,88*n);
-        boxes[THEME]=new Box(w-176*n,navY,88*n,88*n);
-        boxes[SETTINGS]=new Box(w-left-32*n,navY,88*n,88*n);
+        navUnit=Math.min(w/1024f,h/480f);
+        float n=navUnit,navY=portrait?64*n:top;
+        boxes[HOME_TAB]=new Box(120*n,navY,160*n,88*n);
+        boxes[BLUETOOTH]=new Box(312*n,navY,208*n,88*n);
+        boxes[PLAYER]=new Box(544*n,navY,232*n,88*n);
+        boxes[THEME]=new Box(w-168*n,navY,88*n,88*n);
+        boxes[SETTINGS]=new Box(w-72*n,navY,88*n,88*n);
         headerHeight=Math.round(navY+48*n);
-        boxes[EQUALIZER]=new Box(pad+sideWidth/2,row,sideWidth,92*u);
-        boxes[APPS]=new Box(w-pad-sideWidth/2,row,sideWidth,92*u);
+        boxes[EQUALIZER]=new Box(152*u,row,224*u,96*u);
+        boxes[APPS]=new Box(w-152*u,row,224*u,96*u);
         if(transport) {
-            boxes[PREV]=new Box(center-116*u,playY,92*u,96*u);
-            boxes[PLAY]=new Box(center,playY,108*u,108*u);
-            boxes[NEXT]=new Box(center+116*u,playY,92*u,96*u);
+            boxes[PREV]=new Box(center-120*u,playY,104*u,104*u);
+            boxes[PLAY]=new Box(center,playY,112*u,112*u);
+            boxes[NEXT]=new Box(center+120*u,playY,104*u,104*u);
         }
         float bottom=transport?playY:row;
-        centerY=(top+bottom)*.5f;
-        amp=Math.min((bottom-top-112*u)*.49f,portrait?145*u:133*u);
+        centerY=(top+bottom)*.5f-8*u;
+        amp=Math.min((bottom-top-112*u)*.49f,144*u);
+        stageW=portrait?Math.min(w*.96f,amp*3.18f):Math.min(w*.60f,(bottom-top-96*u)*836/470);
+        stageX=portrait?w*.5f:w*.6640625f-(palette.key.equals("pearl")?12*u:0);
+        stageY=centerY+(portrait?64*u:-8*u)-(palette.key.equals("pearl")?.062f*stageW:0);
     }
     static float spl(float a,float b,float s) {return a+(b-a)*s;}
     // Two smooth curves run through the same endpoints. Interpolated contours form a ribbon.
@@ -182,79 +205,82 @@ final class Dashboard {
         long t=ms/1000;
         return t/60+":"+(t%60<10?"0":"")+t%60;
     }
+    // One headline at a time. The optional live reading takes priority over music.
+    private static final int CAPTION=16, LABEL=20, SUBHEAD=24, HEADLINE=48;
     private void speed(Ink p,float x,float y,float k) {
         if(!showSpeed)return;
-        int color=speed<0?palette.muted:palette.accent2;
-        p.box(palette.panel,palette.line,k,x,y-27*k,148*k,43*k,21.5f*k);
-        // Dial and needle, independent of the numeric speed reading.
-        float cx=x+25*k,cy=y-4*k;
-        for(int i=0;i<9;i++) {
-            float a=(float)(Math.PI*(.90+i*.15));
-            float dx=(float)Math.cos(a)*k,dy=(float)Math.sin(a)*k;
-            p.path(color,k*1.9f,false,cx+dx*9,cy+dy*9,cx+dx*11,cy+dy*11);
-        }
-        p.path(color,k*2.4f,false,cx-2*k,cy+3*k,cx+6*k,cy-6*k);
-        p.text(speed<0?"––":String.valueOf(speed),false,x+47*k,y+2*k,22*k,palette.ink);
-        p.text("km/h",false,x+95*k,y+k,15*k,palette.muted);
-        if(speed<0)p.fit(speedStatus,x+159*k,y+k,14*k,134*k,palette.muted);
+        String number=speed<0?"––":String.valueOf(speed);
+        float after=x+(number.length()*32+8)*k;
+        p.text(number,false,x,y,HEADLINE*k,palette.ink);
+        p.text("km/h",false,after,y,LABEL*k,palette.accent2);
+        if(speed<0)p.fit(speedStatus,after+64*k,y,CAPTION*k,160*k,palette.detail);
+    }
+    void dock(Ink p) {
+        if(!transport||portrait)return;
+        float y=h-80*u;
+        // Tinted glass with two hairlines. No offscreen blur or extra bitmap.
+        int edge=palette.light?0x302c1608:0x30ffffff;
+        p.box(palette.light?0xcdffffff:palette.alpha(176),edge,u,32*u,y-56*u,w-64*u,112*u,40*u);
+        p.box(0x0cffffff,palette.light?0xafffffff:0x0dffffff,u,34*u,y-54*u,w-68*u,108*u,38*u);
+        for(int i=0;i<2;i++)
+            p.box(edge,0,0,i==0?288*u:w-288*u,y-20*u,u,40*u,.5f*u);
     }
     void wave(Ink p,float progress) {
+        float sw=Math.max(w,h*16f/9),sh=sw*9f/16;
+        p.scenery(palette.light?23:30,(w-sw)*.5f,(h-sh)*.5f,sw,sh);
         motion=showCar?1:progress;
         if(!showCar) {
             ribbon(p,progress);
-            if(!stageOnly)speed(p,52*u,headerHeight+35*u,u);
+            if(!stageOnly)speed(p,48*u,headerHeight+56*u,u);
             return;
         }
-        float stageW=portrait?Math.min(w*.96f,amp*3.24f):Math.min(w*.596f,amp*4.3f);
-        float x=portrait?w*.5f:w*.664f;
-        float y=portrait?centerY+54*u:centerY;
-        if(palette.key.equals("pearl"))y-=.062f*stageW;
-        float baseline=portrait?centerY+54*u:centerY;
-        if(!palette.light) {
-            p.glow((palette.accent&0xffffff)|0x62000000,x+.077f*stageW,baseline-.03f*stageW,.501f*stageW,.357f*stageW);
-            // Three lacquer stripes behind the silhouette.
-            for(int k=0;k<3;k++){
-                float sx=x+stageW*(.147f+.089f*k), sy=baseline-.226f*stageW;
-                float end=sx-.281f*stageW, thick=(k==2?.023f:.072f)*stageW;
-                int tint=((k==2?palette.accent2:palette.accent)&0xffffff)|(k==2?0x17000000:0x21000000);
-                p.path(tint,0,true,sx,sy,sx+thick,sy,end+thick,baseline+.16f*stageW,end,baseline+.16f*stageW);
-            }
-            p.glow((palette.accent&0xffffff)|0x55000000,x,baseline+.194f*stageW,.526f*stageW,.078f*stageW);
-        }
+        float y=portrait?centerY+64*u:centerY-8*u;
+        // Light on the silhouette, a pool below the wheels and a shaded reading area.
+        int primary=palette.accent&0xffffff, secondaryLight=palette.accent2&0xffffff;
+        boolean white=palette.key.equals("wagon")||palette.key.equals("pearl");
+        int halo=palette.light?(white?0x4b000000:0x22000000):0x72000000;
+        p.glow(primary|halo,stageX+.08f*stageW,y-(white?.15f:.06f)*stageW,.60f*stageW,.40f*stageW);
+        boolean storm=palette.key.equals("storm");
+        int rim=palette.light?0x12000000:storm?0x58000000:0x30000000;
+        p.glow(secondaryLight|rim,stageX-(storm?.32f:.16f)*stageW,y+.13f*stageW,.44f*stageW,.14f*stageW);
+        p.glow(primary|(palette.light?0x19000000:0x5c000000),stageX,y+.208f*stageW,.52f*stageW,.064f*stageW);
+        p.glow(palette.alpha(150),0,y,w*.49f,h*.54f);
         if(stageOnly)return;
-        p.car(x,y,stageW,progress);
-        float left=52*u;
-        float k=portrait?Math.min(u,Math.max(.48f*u,amp/120f)):Math.min(u,amp/96f);
-        float mid=portrait?headerHeight+52*k:centerY+(showSpeed?-17*k:4*k);
-        float width=portrait?w-left*2-(showSpeed?155*k:0):w*.36f-left;
-        int highlight=palette.accent2;
-        for(int i=0;i<4;i++){
-            float ht=(i==0?10:i==1?21:i==2?15:8)*k;
-            p.box(highlight,0,0,left+(i*6.4f+1)*k,mid-50*k-ht/2,3.8f*k,ht,2*k);
+        p.car(stageX,stageY,stageW,progress);
+        float left=48*u;
+        float k=portrait?Math.min(u,Math.max(.48f*u,amp/120f)):u;
+        boolean timed=!portrait&&duration>0&&elapsed>=0;
+        float mid=portrait?headerHeight+80*k:centerY+(timed?0:24*k);
+        float width=portrait?w-left*2:w*.3515625f-left;
+        if(showSpeed) {
+            speed(p,left,mid-40*k,k);
+        }else{
+            for(int i=0;i<4;i++){
+                float ht=(i==0?10:i==1?20:i==2?16:8)*k;
+                p.box(palette.accent2,0,0,left+i*6*k,mid-64*k-ht/2,4*k,ht,2*k);
+            }
+            String state=hasSession?(playing?"NOW PLAYING":"PAUSED"):"AUDIO SOURCE";
+            p.text(state,false,left+32*k,mid-58*k,CAPTION*k,palette.accent2);
         }
-        String state=hasSession?(playing?"NOW PLAYING":"PAUSED"):"AUDIO SOURCE";
-        p.text(state,false,left+38*k,mid-44*k,15*k,highlight);
         String title=song.isEmpty()?(hasSession?"Title unavailable":"Bluetooth"):song;
-        p.title(title,left-1*k,mid+7*k,38*k,width,palette.ink);
+        p.title(title,left,mid+4*k,(showSpeed?SUBHEAD:HEADLINE)*k,width,palette.ink);
         p.fit(secondary.isEmpty()?(hasSession?"Bluetooth audio":"Play from your phone"):secondary,
-                left,mid+40*k,21*k,width,palette.muted);
-        if(!portrait&&duration>0&&elapsed>=0){
+                left,mid+36*k,LABEL*k,width,palette.detail);
+        if(timed){
             float bar=mid+68*k;
-            p.box(palette.line,0,0,left,bar,width,4*k,2*k);
+            p.box(palette.light?0x362b231f:0x38ffffff,0,0,left,bar,width,4*k,2*k);
             float f=Math.min(1,elapsed/(float)duration);
             p.box(palette.accent,0,0,left,bar,width*f,4*k,2*k);
             p.box(palette.accent,0,0,left+width*f-4*k,bar-2*k,8*k,8*k,4*k);
-            p.text(time(elapsed),false,left,bar+26*k,14*k,palette.muted);
-            p.text(time(duration),false,left+width-37*k,bar+26*k,14*k,palette.muted);
+            p.text(time(elapsed),false,left,bar+28*k,CAPTION*k,palette.detail);
+            p.text(time(duration),false,left+width-40*k,bar+28*k,CAPTION*k,palette.detail);
         }
-        if(portrait)speed(p,w-194*k,mid,k*.88f);
-        else speed(p,left,mid+((duration>0&&elapsed>=0)?125:84)*k,k);
     }
     private void tab(Ink p,int key,float x,float y,boolean pressed) {
         boolean chosen=section==key;
-        int color=chosen?palette.accent:palette.ink;
-        if(pressed||chosen)p.box(pressed?palette.active:palette.tab,chosen?palette.tabLine:0,1,2,y-32,2*x-4,64,32);
-        float cx=42;
+        int color=chosen?palette.accent:palette.detail;
+        if(pressed||chosen)p.box(pressed?palette.active:palette.tab,chosen?palette.tabLine:0,1,1,y-28,2*x-2,56,28);
+        float cx=40;
         if(key==BLUETOOTH) {
             p.path(color,2.6f,false,cx-9,y-9,cx+9,y+8,cx,y+16,cx,y-16,cx+9,y-8,cx-9,y+9);
         }else if(key==PLAYER) {
@@ -267,7 +293,7 @@ final class Dashboard {
             p.path(color,2.6f,true,cx-12,y-2,cx,y-13,cx+12,y-2,cx+12,y+12,cx+4,y+12,
                 cx+4,y+3,cx-4,y+3,cx-4,y+12,cx-12,y+12);
         }
-        p.text(NAMES[key],false,68,y+8,23,color);
+        p.text(NAMES[key],false,64,y+7,LABEL,color);
     }
     // Buttons are drawn in local design units. Native views supply focus and activation.
     void button(Ink p,int key,boolean pressed,boolean focus) {
@@ -280,7 +306,7 @@ final class Dashboard {
                 tab(p,key,x,y,pressed);
                 break;
             case THEME:
-                p.box(fill,palette.line,1,x-32,y-32,64,64,32);
+                p.box(fill,palette.line,1,x-28,y-28,56,56,28);
                 for(int i=0;i<3;i++){
                     float xx=x-19+i*10;
                     p.path(i==0?palette.accent:i==1?palette.accent2:palette.ink,0,true,
@@ -288,16 +314,16 @@ final class Dashboard {
                 }
                 break;
             case SETTINGS:
-                p.box(fill,palette.line,1,x-32,y-32,64,64,32);
+                p.box(fill,palette.line,1,x-28,y-28,56,56,28);
                 gear(p,x,y);
                 break;
             case EQUALIZER:
             case APPS:
-                p.box(fill,palette.line,1,1,y-34,2*x-2,68,34);
+                if(pressed||portrait||!transport)p.box(fill,palette.line,1,1,y-32,2*x-2,64,32);
                 if(key==EQUALIZER) {
-                    sliders(p,41,y);p.text("Equalizer",false,71,y+8,23,palette.ink);
+                    sliders(p,48,y);p.text("Equalizer",false,80,y+7,LABEL,palette.ink);
                 } else {
-                    grid(p,49,y);p.text("All apps",false,79,y+8,23,palette.ink);
+                    grid(p,56,y);p.text("All apps",false,88,y+7,LABEL,palette.ink);
                 }
                 break;
             case PREV:
@@ -308,7 +334,8 @@ final class Dashboard {
                 p.box(palette.ink,0,0,x+11*s-2.2f,y-14,4.4f,28,2);
                 break;
             case PLAY:
-                p.box(pressed?palette.pressed:palette.accent,0,0,x-46,y-46,92,92,46);
+                p.box((palette.accent&0xffffff)|0x22000000,(palette.accent&0xffffff)|0x54000000,1,x-46,y-46,92,92,46);
+                p.box(pressed?palette.pressed:palette.accent,0,0,x-40,y-40,80,80,40);
                 if(hasSession){
                     if(playing){
                         p.box(palette.play,0,0,x-13,y-15,9,30,2);

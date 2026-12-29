@@ -4,6 +4,9 @@ import android.animation.ValueAnimator;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import java.io.InputStream;
+import java.io.IOException;
 import android.text.TextUtils;
 import android.text.TextPaint;
 import android.content.Context;
@@ -112,6 +115,7 @@ final class DashboardView extends ViewGroup {
         frames=car&&section==Dashboard.HOME_TAB?new DriveFrames(c,palette,this::invalidate):null;
         sceneAvailable=frames!=null&&frames.still!=null;
         drawing=new Drawing(c,frames);
+        if(section==Dashboard.HOME_TAB)drawing.loadScenery(c,palette);
         setWillNotDraw(false);
         setBackgroundColor(palette.base);
         for(int i=0;i<keys.length;i++){
@@ -225,6 +229,7 @@ final class DashboardView extends ViewGroup {
             if(delay<Long.MAX_VALUE)postDelayed(refresh,delay);
         }
         if(!layout.showCar)c.drawRect(0,0,getWidth(),getHeight(),edge);
+        layout.dock(drawing);
         drawing.c=null;
     }
     private final class Key extends View {
@@ -259,7 +264,7 @@ final class DashboardView extends ViewGroup {
         final CarMotion carMotion;
         int glows;
         long scroll=-1,next;
-        final RadialGradient[] lights=new RadialGradient[2];
+        final RadialGradient[] lights=new RadialGradient[4];
         final Path path=new Path();
         final Typeface serif,sans;
         final DriveFrames frames;
@@ -272,6 +277,24 @@ final class DashboardView extends ViewGroup {
             sans=font(ctx,"Manrope",Typeface.DEFAULT_BOLD);
             p.setStrokeCap(Paint.Cap.ROUND);
             p.setStrokeJoin(Paint.Join.ROUND);
+        }
+        // A single small landscape belongs to this Home view. No per-theme cache.
+        private Bitmap scenery;
+        void loadScenery(Context ctx,Dashboard.Palette palette){
+            try(InputStream in=ctx.getAssets().open("scenery/"+palette.scenery()+".webp")){
+                BitmapFactory.Options opts=new BitmapFactory.Options();
+                opts.inScaled=false;
+                opts.inPreferredConfig=Bitmap.Config.RGB_565;
+                scenery=BitmapFactory.decodeStream(in,null,opts);
+            }catch(IOException|RuntimeException|OutOfMemoryError unavailable){
+                // Keep the solid theme color if the optional scenery cannot decode.
+            }
+        }
+        public void scenery(int alpha,float left,float top,float width,float height){
+            if(scenery==null)return;
+            rect.set(left,top,left+width,top+height);
+            vehicle.setAlpha(alpha);
+            c.drawBitmap(scenery,null,rect,vehicle);
         }
         public void glow(int color,float x,float y,float rx,float ry){
             int i=glows++;
@@ -306,6 +329,7 @@ final class DashboardView extends ViewGroup {
             c.translate(x-width*.5f,y-width*(235f/836f));
             c.scale(width/836,width/836);
             rect.set(0,0,836,470);
+            vehicle.setAlpha(255);
             c.drawBitmap(frames.still,null,rect,vehicle);
             if(CarMotion.ENABLED){
                 float t=frames.phase();

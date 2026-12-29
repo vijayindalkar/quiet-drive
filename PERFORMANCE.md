@@ -1,22 +1,22 @@
-# Quiet Drive 2.2 performance and verification
+# Quiet Drive 2.3 performance and verification
 
 For the T3 p1, choose **Animated** for the WagonR wink or **Static** for the smallest install. Static keeps the car, ribbon and text still and never switches tabs automatically. Switching editions uses an ordinary app update and retains the selected theme.
 
-| Version 2.2 | Signed APK bytes | Home motion |
+| Version 2.3 | Signed APK bytes | Home motion |
 | --- | ---: | --- |
-| [Animated](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.2/QuietDrive-2.2.apk) | 189,651 | 10 seconds between gesture starts |
-| [Static](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.2/QuietDrive-2.2-Static.apk) | 173,267 | None |
+| [Animated](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.3/QuietDrive-2.3.apk) | 198,406 | 10 seconds between gesture starts |
+| [Static](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.3/QuietDrive-2.3-Static.apk) | 190,214 | None |
 
-APK size measures the installer. Android allocates additional storage for compiled code and settings. The memory figures and Android screenshots below come from **2.1**. We still need to measure 2.2 on the 1 GB stereo.
+APK size measures the installer. Android allocates additional storage for compiled code and settings. The memory figures and Android screenshots below come from **2.1**. We still need to measure 2.3 on the 1 GB stereo.
 
-## Version 2.2 checks
+## Version 2.3 checks
 
-Both APKs passed signature, alignment and asset checks. The Android 9 simulation passed 63 tests, including two consecutive 10-second intervals and the pause and speed rules. Desktop rendering passed 50,578 layout and shortcut checks. The offline browser test checked both editions, all themes, replay timing, hidden-tab pause, reduced motion and Bluetooth simulation. The public source reproduced the demo and the unsigned package contents of both editions.
+Both APKs passed signature, alignment and asset checks. The Android 9 simulation passed 66 tests, including theme selection in both modes, scenery fallback, gesture timing and speed rules. Desktop rendering passed 50,578 layout and shortcut checks. The offline browser test checked both editions, 14 appearances, layout, mode persistence, replay timing, hidden-tab pause, reduced motion and Bluetooth simulation. The public source reproduced the demo and the unsigned package contents of both editions.
 
-## How 2.2 keeps the size low
+## How 2.3 keeps the size low
 
-- [Google’s app size guide](https://developer.android.com/topic/performance/reduce-apk-size) recommends WebP and compact vector graphics. Only seven resized WebP pictures enter the app. Android draws the icons, playback and speed widgets with native paths.
-- [Android bitmap sizing](https://developer.android.com/topic/performance/graphics/load-bitmap) guided the car size. Home holds one selected picture. The gallery decodes half-size thumbnails on a worker and releases the references on exit. Android controls when the memory is reclaimed.
+- [Google’s app size guide](https://developer.android.com/topic/performance/reduce-apk-size) recommends WebP and compact vector graphics. The app bundles seven car pictures and eight 160 × 90 landscapes. Android draws the icons, playback and speed widgets with native paths.
+- [Android bitmap sizing](https://developer.android.com/topic/performance/graphics/load-bitmap) guided the car size. Home holds the selected car and one landscape. The eight landscapes total 13,868 bytes on disk. A decoded landscape needs about 28 KiB in RGB565 or 56 KiB in 32-bit color for pixels alone. The glass tray uses translucent fills and strokes. The ambient lights reuse radial gradients. The gallery decodes half-size thumbnails on a worker and releases the references on exit. Android controls when the memory is reclaimed.
 - [R8 optimization](https://developer.android.com/topic/performance/app-optimization/enable-app-optimization) removes unused Java code from the release, including unreachable motion paths in Static. Both builds keep the same app ID and native entry points.
 - Animated draws the gesture on the visible car. There is no video player, WebView, motion frame cache or downloaded animation library. The first gesture starts after 950 ms and repeats every 10 seconds while eligible. Pausing stops it. With speed configured, only a fresh stationary reading allows the gesture. Without a reader the app cannot tell whether the car is moving. Turn motion off if distracting.
 - The desktop demo and clips stay outside the APK. Both standalone WagonR Sport files and each theme’s animated WebP use 10-second cycles. The dashboard MP4 samples run four seconds each.

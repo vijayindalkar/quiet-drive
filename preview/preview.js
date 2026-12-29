@@ -6,13 +6,13 @@ const canvas = $('#canvas'), overlay = $('#overlay'), notice = $('#notice');
 const viewport = $('#viewport'), screenArea = $('#screen');
 const themeKey = 'quietdrive.preview.theme';
 const byId = id => THEMES.find(t=>t.id===id);
-const themes = THEMES.filter(t=>t.id!=='day');
+const themes = THEMES.filter(t=>!t.light);
+const variant = (key,light) => byId(key+(light?'-light':''));
 let theme = themes[0];
 try {
   const saved = localStorage.getItem(themeKey);
-  theme = byId(saved==='light'?'day':saved) || theme;
+  theme = byId(['light','day'].includes(saved)?'pearl-light':saved) || theme;
 } catch { /* Storage is optional. */ }
-let dark = theme.id==='day'?themes[0]:theme;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 function fit() { screenArea.style.transform = `scale(${viewport.getBoundingClientRect().width / 1280})`; }
 new ResizeObserver(fit).observe(viewport);
@@ -29,47 +29,62 @@ const tracks = [
 ];
 const contacts = ['Aarav','Dev','Isha','Maya','Nikhil','Priya','Ravi','Tara'];
 const recents = [[5,'Incoming','11 min ago'],[1,'Missed','35 min ago'],[3,'Outgoing','Yesterday'],[0,'Incoming','Yesterday']];
-const actions = {home:'Home', bluetooth:'Bluetooth', player:'Audio player', settings:'Settings',
+const actions = {home:'Home', bluetooth:'Bluetooth', player:'Audio player', settings:'Settings', theme:'Themes',
   eq:'Equalizer', apps:'All apps', prev:'Previous track', play:'Play or pause', next:'Next track'};
 const paths = {
+  sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
+  moon:'M21 13a9 9 0 0 1-10-10A9 9 0 1 0 21 13Z',
   Devices:'M7 2h10v20H7zM11 18h2',Contacts:'M4 4h16v17H4zM2 8h3M2 12h3M2 16h3M9 17c0-4 6-4 6 0M14.5 9a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
   Recents:'M3 4v6h6M3.4 10a9 9 0 1 1 2 8M12 7v5l3 2',
   'Dial pad':'M5 4h.6M12 4h.6M19 4h.6M5 10h.6M12 10h.6M19 10h.6M5 16h.6M12 16h.6M19 16h.6M12 22h.6',
   bt:'M5 5l14 14-7 4V1l7 5L5 19', eq:'M5 3v9m0 5v4M12 3v4m0 5v9M19 3v9m0 5v4M3 14h4M10 10h4M17 14h4',
   prev:'M5 4v16M19 4L8 12l11 8Z',next:'M19 4v16M5 4l11 8-11 8Z',
-  play:'M6 3l14 9-14 9Z',pause:'M6 4h4v16H6zM14 4h4v16h-4z',
+  toggle:'M1 2l14 10L1 22ZM17 3h3v18h-3zM22 3h2v18h-2z',play:'M6 3l14 9-14 9Z',pause:'M6 4h4v16H6zM14 4h4v16h-4z',
   back:'M10 5l-7 7 7 7M3 12h18', clear:'M9 5h13v14H9L2 12ZM12 9l6 6m-6 0 6-6',
   arrow:'M9 6l6 6-6 6', home:'M3 10l9-8 9 8v11H3Z'
 };
-const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[key]}" ${['play','pause','prev','next'].includes(key)?'fill="currentColor"':''}/></svg>`;
+const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[key]}" ${['toggle','play','pause','prev','next'].includes(key)?'fill="currentColor"':''}/></svg>`;
 const btn = (key,label,style='',attrs='') => `<button class="btn ${style}" data-do="${key}" ${attrs}>${label}</button>`;
-const hot = (key,x,y,w,h) => `<button data-do="${key}" aria-label="${actions[key]}" class="hot" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"></button>`;
-const nav = hot('home',65,49,230,119)+hot('bluetooth',319,49,313,119)+hot('player',656,49,319,119)+
-  '<button data-do="theme" class="hot theme" aria-label="Themes"></button>'+hot('settings',1113,49,119,119);
+// Preview.java exports the native hit targets in Dashboard.NAMES order.
+const keys=['bluetooth','settings','eq','prev','play','next','apps','home','player','theme'];
+const rect = ([x,y,w,h]) => `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+const hot = key => `<button data-do="${key}" aria-label="${actions[key]}" class="hot" style="${rect(LAYOUT.boxes[keys.indexOf(key)])}"></button>`;
+const nav = ['home','bluetooth','player','theme','settings'].map(hot).join('');
 
 const still = (key='plate') => `<img class="backdrop" draggable="false" src="${theme[key]}" alt="">`;
-function swatch(t) {
-  return `<button data-do="choose-${t.id}" aria-pressed="${theme===t}" style="--paint:${t.accent};--paint2:${t.accent2};--tint:${t.tab};--ground:${t.base}">
-    <img alt="" draggable="false" src="${t.poster}"><span>${t.name}</span></button>`;
+function swatch(car) {
+  const t=variant(car.key,theme.light);
+  return `<button data-do="choose-${t.key}" aria-pressed="${theme===t}" style="--paint:${t.accent};--paint2:${t.accent2};--tint:${t.tab};--ground:${t.base}">
+    <img alt="" draggable="false" src="${car.poster}"><span>${t.name}</span></button>`;
 }
-$('#finishes').innerHTML = themes.map(swatch).join('');
 function appearance() {
   viewport.dataset.theme = theme.id;
-  viewport.dataset.mode = theme.id==='day'?'light':'dark';
+  viewport.dataset.mode = theme.light?'light':'dark';
+  const mode=$('[data-do=brightness]');
+  const label=theme.light?'Dark mode':'Light mode';
+  mode.innerHTML=icon(theme.light?'moon':'sun')+'<span>'+label+'</span>';
+  mode.title=label;
+  mode.setAttribute('aria-label',label);
   const root = document.documentElement.style;
   for (const prop of ['base','accent','accent2','panel','line','tab','edge','play']) root.setProperty('--'+prop, theme[prop]);
-  for (const el of $('#finishes').children) el.setAttribute('aria-pressed',el.dataset.do==='choose-'+theme.id);
+  // Keep the outer simulator controls readable on their fixed dark surround.
+  if (!$('#finishes').children.length) $('#finishes').innerHTML=themes.map(swatch).join('');
+  for (const el of $('#finishes').children) {
+    const car=byId(el.dataset.do.slice(7));
+    el.style.setProperty('--paint',car.accent);
+    el.style.setProperty('--tint',car.tab);
+    el.setAttribute('aria-pressed',car.key===theme.key);
+  }
 }
 appearance();
 function selectTheme(t) {
   theme=t;
-  if (t.id!=='day') dark=t;
   appearance();
   render('home');
   try { localStorage.setItem(themeKey,t.id); } catch { toast('Theme changed for this visit only'); }
 }
 function garage() {
-  return `<section class="settings garage"><div class="row">${btn('back',icon('back')+'Back')}<h2>Themes</h2>${btn('mode',theme.id==='day'?'Dark mode':'Light mode')}</div>
+  return `<section class="settings garage"><div class="row">${btn('back',icon('back')+'Back')}<h2>Themes</h2>${btn('mode',theme.light?'Dark mode':'Light mode')}</div>
     <div class="garage-grid">${themes.map(swatch).join('')}</div></section>`;
 }
 const repeatMs = 10000; // Start to start, including the animation.
@@ -150,18 +165,16 @@ function external(title,body) { dialog(title,`<p class="message">${body}</p>`); 
 function gauge() {
   if (state.speed==='off') return '';
   const unknown=state.speed==='-1';
-  return `<div class="speed"><div>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-dasharray="1 3.15" d="M2 16a10 10 0 1 1 20 0"/><path d="M11 15l6-7"/></svg>
-    <strong>${unknown?'––':state.speed}</strong>km/h</div>${unknown?'No signal':''}</div>`;
+  return `<div class="speed"><strong>${unknown?'––':state.speed}</strong>km/h${unknown?'<span>No signal</span>':''}</div>`;
 }
 function stage(known) {
   const asset=byId(theme.key);
   const [x,y,w,h]=asset.rect;
   const [song,artist,,length]=tracks[state.track];
-  return `<div class="stage ${theme.key}" aria-label="${asset.name}">
+  return `<div class="stage ${theme.key}" style="${rect(theme.pose)}" aria-label="${theme.name}">
     <img class="poster" src="${asset.poster}" alt="${asset.name}" draggable="false">
     <img class="patch" hidden alt="" style="left:${100*x/836}%;top:${100*y/470}%;width:${100*w/836}%;height:${100*h/470}%">
-    </div><div class="track-label ${state.speed!=='off'?'with-speed':''}">
+    </div><div class="track-label ${known?'timed':''} ${state.speed!=='off'?'with-speed':''}">
       <div class="label"><span><i></i><i></i><i></i><i></i></span>${known?(state.playing?'NOW PLAYING':'PAUSED'):'AUDIO SOURCE'}</div>
       <h2 class="clip"><span class="ticker">${known?song:'Bluetooth'}</span></h2>
       <p>${known?artist:'Play from your phone'}</p>
@@ -172,11 +185,14 @@ function stage(known) {
 function home() {
   const known=state.session && !state.private;
   return (preferences['Show car']?still()+stage(known):still('Ribbon')+gauge()) + nav +
-    hot('eq',60,535,275,150)+hot('apps',945,535,275,150) +
+    `<img class="dock" alt="" src="${preferences['Playback controls']?theme.dock:theme.shortcuts}">` +
+    hot('eq')+hot('apps') +
     (preferences['Playback controls'] ?
-       (known ? `<div class="home-control">${state.playing?'<i></i><i></i>':icon('play')}</div>`:'') +
-       hot('prev',430,535,125,150)+hot('play',571,535,139,150)+hot('next',725,535,125,150)
-       : '<div class="hide-controls"></div>');
+       `<div class="home-transport" aria-hidden="true">${icon('prev')}
+        <div class="home-control">${known?(state.playing?'<i></i><i></i>':icon('play')):icon('toggle')}</div>
+        ${icon('next')}</div>` +
+       hot('prev')+hot('play')+hot('next')
+       : '');
 }
 function bookRows(query='') {
   const recent = state.tab==='Recents';
@@ -229,7 +245,7 @@ function settings(apps) {
   const link = (id,label,detail='') => btn(id,label+(detail?'<span>'+detail+'</span>':icon('arrow')));
   const items = apps ? ['Bluetooth','Equalizer','Music','Radio','Files','Settings'].map((label,i)=>
     link(['stock','eq','player','radio','files','settings'][i],label)).join('') :
-    link('theme','Themes',theme.name)+link('checks','Setup &amp; checks')+link('pick-bt','Bluetooth app',state.bt)+link('pick-eq','Equalizer app',state.eq)+
+    link('theme','Themes',theme.name+(theme.light?' · Light':' · Dark'))+link('checks','Setup &amp; checks')+link('pick-bt','Bluetooth app',state.bt)+link('pick-eq','Equalizer app',state.eq)+
     link('speed','Vehicle speed',speeds[state.speed])+link('songs','Song access')+
     Object.entries(preferences).filter(([key])=>state.animated || !['Car animation','Automatic slide'].includes(key))
       .map(([key,value])=>btn('pref-'+key,key+'<span>'+(value?'On':'Off')+'</span>','',`aria-pressed="${value}"`)).join('')+
@@ -291,7 +307,7 @@ function askDial(who) {
 function doAction(key) {
   switch(key) {
     case 'theme': render('themes');return;
-    case 'mode': selectTheme(theme.id==='day'?dark:byId('day'));return;
+    case 'mode': case 'brightness': selectTheme(variant(theme.key,!theme.light));return;
     case 'static': case 'animated':
       state.animated=key==='animated';
       for (const el of document.querySelectorAll('header .segment button')) el.setAttribute('aria-pressed',el.dataset.do===key);
@@ -337,7 +353,7 @@ function doAction(key) {
     case 'dial': askDial(state.digits);return;
     case 'clear': case 'erase': state.digits=key==='clear'?'':state.digits.slice(0,-1);break;
     default:
-      if (key.startsWith('choose-')) { selectTheme(byId(key.slice(7)));return; }
+      if (key.startsWith('choose-')) { selectTheme(variant(key.slice(7),theme.light));return; }
       if (key.startsWith('speed-')) { setSpeed(key.slice(6));return; }
       if (key.startsWith('person-')) { askDial(contacts[Number(key.slice(7))]); return; }
       if (key.startsWith('digit-')) state.digits=(state.digits+key.slice(6)).slice(0,18);
@@ -383,4 +399,3 @@ function updateMotion() {
 document.addEventListener('visibilitychange', updateMotion);
 reduced.addEventListener('change', updateMotion);
 render('home',true);
-

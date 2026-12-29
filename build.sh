@@ -37,7 +37,7 @@ PY
 )"
 read -r min_api version <<< "$info"
 case "${1:-}" in
-    "") suffix=""; width=544; height=306; quality=76 ;;
+    "") suffix=""; width=544; height=306; quality=68 ;;
     --static) suffix="-Static"; width=512; height=288; quality=74 ;;
     *) echo "Usage: ./build.sh [--static]" >&2; exit 1 ;;
 esac
@@ -51,7 +51,8 @@ mkdir -p "$work/generated" "$work/classes" "$work/dex"
 asset_args=()
 # Desktop video/animation source frames stay outside Android. Package one small
 # still per car. Native motion uses this same texture throughout its life.
-mkdir -p "$work/art/garage"
+mkdir -p "$work/art/garage" "$work/art/scenery"
+cp assets/scenery/*.webp "$work/art/scenery/"
 cp assets/{Car-Home-LICENSE.txt,SVG-Loaders-LICENSE.txt,Manrope-OFL.txt,Manrope.ttf} "$work/art/"
 for car in assets/drive.webp assets/garage/*.webp; do
     cwebp -quiet -resize "$width" "$height" -alpha_q 63 -q "$quality" -m 6 "$car" -o "$work/art/${car#assets/}"

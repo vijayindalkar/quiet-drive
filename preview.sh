@@ -5,6 +5,9 @@ jdk="../.tools/toolchains/temurin-21/Contents/Home"
 if [[ ! -x "$jdk/bin/javac" ]]; then jdk="${JAVA_HOME:-}"; fi
 jdk="${QD_JAVA_HOME:-$jdk}"
 mkdir -p dist build/preview dist/animations
+for backdrop in assets/scenery/*.webp; do
+  dwebp -quiet "$backdrop" -o "build/preview/land-$(basename "$backdrop" .webp).png"
+done
 for key in wagon flash storm king tow coast pearl; do
   asset="assets/garage/$key"
   still="$asset.webp"

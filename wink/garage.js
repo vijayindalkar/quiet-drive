@@ -24,11 +24,31 @@ function garageMovie(key,img) {
   else {
     const mask=key==='tow'?towPath():new Path2D(silhouettes[key]);
     base.save();base.clip(mask,'evenodd');base.drawImage(img,0,0);base.restore();
+    // Perspective puts the far tire higher on screen. Join both contact
+    // patches with one sloped penumbra, baked once into the shared poster.
     base.save();base.resetTransform();base.globalCompositeOperation='destination-over';
-    base.translate(416,key==='king'?424:key==='storm'?394:432);base.scale(key==='tow'?325:405,32);
-    const stop=base.createRadialGradient(0,0,0,0,0,1);
-    stop.addColorStop(0,'#020307e0');stop.addColorStop(.66,'#03040680');stop.addColorStop(1,'#02030700');
-    base.fillStyle=stop;base.fillRect(-1,-1,2,2);base.restore();
+    const shadow=(x,y,w,h,angle=0,alpha=.84)=>{
+      base.save();base.translate(x,y);base.rotate(angle);base.scale(w,h);base.globalAlpha=alpha;
+      const stop=base.createRadialGradient(0,0,0,0,0,1);
+      stop.addColorStop(0,'#020307');stop.addColorStop(.48,'#070a10ac');stop.addColorStop(1,'#10151b00');
+      base.fillStyle=stop;base.fillRect(-1,-1,2,2);base.restore();
+    };
+    if(key==='king'){
+      // The supplied photograph ends just above the tire's contact patch.
+      base.fillStyle='#20151a';
+      base.beginPath();base.ellipse(338,428,44,17,0,0,Math.PI*2);base.fill();
+      shadow(337,444,90,12);shadow(149,389,70,11);shadow(624,421,76,11);
+      shadow(405,414,364,32,.052);shadow(223,402,157,26,.25,.62);
+    }else if(key==='coast'){
+      shadow(115,379,104,14);shadow(292,443,112,13);shadow(634,425,110,14);
+      shadow(218,400,188,30,.28);shadow(478,420,340,34,-.015);
+    }else if(key==='storm'){
+      shadow(64,333,78,10);shadow(288,410,122,15);
+      shadow(210,363,223,31,.31);shadow(487,388,322,30,-.015);
+    }else{
+      shadow(416,430,320,32);shadow(207,447,99,13);shadow(439,449,103,13);shadow(601,423,74,11);
+    }
+    base.restore();
   }
   const patch=make(rect[2],rect[3]),c=patch.getContext('2d');
   const ease=x=>x<0?0:x>1?1:x*x*(3-2*x);

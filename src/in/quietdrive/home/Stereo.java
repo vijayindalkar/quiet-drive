@@ -38,7 +38,7 @@ final class Stereo {
     Stereo(HomeActivity host,Playback playback,int section) {
         this.host=host;this.playback=playback;
         root=box(false);
-        root.setPadding(px(32),px(5),px(32),px(20));
+        root.setPadding(px(32),px(8),px(32),px(16));
         if(section==BLUETOOTH)devicesPage();else playerPage();
     }
     View view(){return root;}
@@ -97,12 +97,12 @@ final class Stereo {
         add(menu,host.button("Recents",()->host.phonePage(PhoneBook.RECENTS)),1);
         add(menu,host.button("Dial pad",()->host.phonePage(PhoneBook.DIAL)),1);
         add(menu,host.button("Stereo Bluetooth",host::stock),1);
-        display.addView(label("Devices",33,host.palette.ink,true),-1,px(53));
+        display.addView(label("Devices",32,host.palette.ink,true),-1,px(56));
         ScrollView scroll=new ScrollView(host);
         entries=box(true);scroll.addView(entries,-1,-2);
         display.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         manage=host.button("Manage devices",this::manageDevices);
-        display.addView(manage,-1,px(58));
+        display.addView(manage,-1,px(56));
     }
     private void updateList(){
         if(!running)return;
@@ -120,13 +120,13 @@ final class Stereo {
             entries.addView(empty,-1,-2);
         }
         for(Devices.Entry e:list){
-            LinearLayout row=box(false);row.setPadding(px(14),0,px(14),0);
+            LinearLayout row=box(false);row.setPadding(px(16),0,px(16),0);
             row.setBackground(host.surface());
             row.setFocusable(true);
             row.setOnClickListener(v->manageDevices());
             row.addView(label(e.name,18,host.palette.ink,false),new LinearLayout.LayoutParams(0,-1,1));
-            row.addView(label("  "+e.detail,15,e.connected?host.palette.accent:host.palette.muted,false),-2,-1);
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,px(62));lp.bottomMargin=px(8);
+            row.addView(label("  "+e.detail,16,e.connected?host.palette.accent:host.palette.muted,false),-2,-1);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,px(64));lp.bottomMargin=px(8);
             entries.addView(row,lp);
         }
     }
@@ -138,7 +138,7 @@ final class Stereo {
     private void playerPage(){
         LinearLayout left=box(true),actions=box(true);
         add(root,left,.64f);add(root,actions,.36f);
-        actions.setPadding(px(15),px(24),0,px(24));
+        actions.setPadding(px(16),px(24),0,px(24));
         source=label("",16,host.palette.accent,false);
         song=label("",36,host.palette.ink,true);
         if(CarMotion.ENABLED)song.setMarqueeRepeatLimit(1);

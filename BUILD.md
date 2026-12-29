@@ -1,14 +1,14 @@
-# Building Quiet Drive 2.2
+# Building Quiet Drive 2.3
 
 Run these commands in the launcher folder. Neither build connects to a stereo.
 
 ```sh
 ./build.sh
 ./build.sh --static
-(cd dist && shasum -a 256 -c QuietDrive-2.2.apk.sha256 QuietDrive-2.2-Static.apk.sha256)
+(cd dist && shasum -a 256 -c QuietDrive-2.3.apk.sha256 QuietDrive-2.3-Static.apk.sha256)
 ```
 
-The signed outputs are `dist/QuietDrive-2.2.apk` and `dist/QuietDrive-2.2-Static.apk`. Both use `in.quietdrive.home`, version code 5 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo.
+The signed outputs are `dist/QuietDrive-2.3.apk` and `dist/QuietDrive-2.3-Static.apk`. Both use `in.quietdrive.home`, version code 6 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo.
 
 ## Tools
 
@@ -24,7 +24,7 @@ sdkmanager "platforms;android-35" "build-tools;36.0.0"
 
 ### Original Mac toolchain
 
-The 2.2 release build used Eclipse Temurin 21.0.13.1+2 for macOS ARM64, Android Platform 35 revision 2 and Build Tools 36.0.0. The downloads were checked against the [Adoptium release](https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13.1%2B2) and [Google SDK repository](https://dl.google.com/android/repository/repository2-3.xml). For reference, the SHA-256 digests of the downloaded archives are below.
+The 2.3 release build used Eclipse Temurin 21.0.13.1+2 for macOS ARM64, Android Platform 35 revision 2 and Build Tools 36.0.0. The downloads were checked against the [Adoptium release](https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13.1%2B2) and [Google SDK repository](https://dl.google.com/android/repository/repository2-3.xml). For reference, the SHA-256 digests of the downloaded archives are below.
 
 ```text
 48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14  OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz
@@ -40,7 +40,7 @@ For each release increase `android:versionCode`, change `android:versionName`, k
 
 ## Artwork and motion
 
-Use the bundled assets. The build runs `cwebp` on `assets/drive.webp` and `assets/garage/*.webp`, staging one resized image per car. Only these images, Manrope and licence notices enter the APK assets. Desktop overlay frames, previews and videos stay out.
+Use the bundled assets. The build runs `cwebp` on `assets/drive.webp` and `assets/garage/*.webp`, staging one resized image per car. The APK also includes the eight small landscapes from assets/scenery, Manrope and licence notices. Home opens just the selected landscape. The larger illustrations in [artwork](artwork/README.md) stay outside the APK. Desktop overlay frames, previews and videos stay out.
 
 [Dashboard](src/in/quietdrive/home/Dashboard.java) defines colors and geometry. [DashboardView](src/in/quietdrive/home/DashboardView.java) handles Home drawing and long titles. [DriveFrames](src/in/quietdrive/home/DriveFrames.java) caches the active car image. Animated draws details on Android Canvas with [CarMotion](src/in/quietdrive/home/CarMotion.java) and [MovingParts](src/in/quietdrive/home/MovingParts.java). Static substitutes [a disabled implementation](static/CarMotion.java) at compile time and skips car and ribbon motion, title scrolling and automatic slides.
 
@@ -58,9 +58,10 @@ For the browser demo, use the JDK, Python and the libwebp command-line tools. Th
 ./preview.sh --still
 python3 preview/pack.py
 PLAYWRIGHT=/path/to/node_modules/playwright node test/Browser.cjs
+PLAYWRIGHT=/path/to/node_modules/playwright node test/Scenes.cjs
 ```
 
-[Preview.java](test/Preview.java) checks geometry and renders stills with `dwebp`. The packer embeds those layouts and desktop overlays in `dist/QuietDrive.html`. The last command needs Node.js, Playwright and Chrome for a browser smoke test. Run `./preview.sh` without `--still` to also generate the silent clips in `dist/animations/` and the `dist/QuietDrive-Themes.mp4` reel. Desktop rendering can differ from Android’s native drawing.
+[Preview.java](test/Preview.java) checks geometry and renders stills with `dwebp`. The packer embeds those layouts and desktop overlays in `dist/QuietDrive.html`. The two Node.js commands use Playwright and Chrome to test the interactive app and build the 14-screen comparison. Run `./preview.sh` without `--still` to also generate the silent clips in `dist/animations/` and the `dist/QuietDrive-Themes.mp4` reel. Desktop rendering can differ from Android’s native drawing.
 
 To render the 10-second WagonR Sport MP4 and transparent WebP from the supplied preview layers, run `PLAYWRIGHT=/path/to/node_modules/playwright node wink/character.cjs`.
 

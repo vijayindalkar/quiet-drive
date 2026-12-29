@@ -79,7 +79,7 @@ def main():
     CLIPS.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=PREVIEW, prefix="export-") as scratch:
         tmp = Path(scratch)
-        clips = [export(theme, tmp) for theme in themes if theme["id"] != "day"]
+        clips = [export(theme, tmp) for theme in themes if not theme["light"]]
         if not clips:
             raise ValueError("No dark themes to export")
         playlist = tmp / "themes.ffconcat"

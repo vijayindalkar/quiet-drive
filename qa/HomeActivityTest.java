@@ -180,16 +180,44 @@ public class HomeActivityTest {
         app=controller.get();
         assertSame(Dashboard.THEMES[6],app.palette);
     }
-    @Test public void lightModePreservesPreviousDarkChoiceAndBackRestoresTab() {
+    private void assertSelectedTheme(Dashboard.Palette choice,boolean light) {
+        assertEquals(choice.key,app.palette.key);
+        assertEquals(choice.name,app.palette.name);
+        assertEquals(choice.still(),app.palette.still());
+        assertEquals(light,app.palette.light);
+        assertEquals(choice.key,prefs.getString("theme",null));
+        assertEquals(light,prefs.getBoolean("light",!light));
+    }
+    @Test public void allSevenCarsCanBeChosenInLightAndSwitchedBothWays() {
+        tap("Themes");
+        tap("Light mode");
+        assertSelectedTheme(Dashboard.NIGHT,true);
+        for(Dashboard.Palette choice:Dashboard.THEMES){
+            tap("Themes");
+            tap(choice.name);
+            assertSelectedTheme(choice,true);
+            assertNotEquals(choice.base,app.palette.base);
+            if(choice==Dashboard.PEARL)assertSame(Dashboard.DAY,app.palette);
+            tap("Themes");
+            for(Dashboard.Palette tile:Dashboard.THEMES)
+                assertEquals(tile==choice,get(tile.name).isSelected());
+            tap("Dark mode");
+            assertSelectedTheme(choice,false);
+            tap("Themes");
+            assertTrue(get(choice.name).isSelected());
+            tap("Light mode");
+            assertSelectedTheme(choice,true);
+        }
+    }
+    @Test public void lightModePreservesCarAcrossRestartAndBackRestoresTab() {
         tap("Themes");
         tap(Dashboard.THEMES[1].name);
         tap("Themes");
         tap("Light mode");
-        assertSame(Dashboard.DAY,app.palette);
-        assertTrue(prefs.getBoolean("light",false));
+        assertSelectedTheme(Dashboard.FLASH,true);
         controller.recreate();
         app=controller.get();
-        assertSame(Dashboard.DAY,app.palette);
+        assertSelectedTheme(Dashboard.FLASH,true);
         tap("Bluetooth");
         tap("Themes");
         tap("Back");
@@ -199,23 +227,26 @@ public class HomeActivityTest {
         tap("Back");
         get("Next");
         tap("Settings");
+        get("Themes    Flash Red · Light");
         tap("Themes");
         tap("Back");
         get("Preview home");
         tap("Themes");
         tap("Dark mode");
-        assertSame(Dashboard.THEMES[1],app.palette);
-        assertFalse(prefs.getBoolean("light",true));
+        assertSelectedTheme(Dashboard.FLASH,false);
         get("All apps");
+        tap("Settings");
+        get("Themes    Flash Red · Dark");
     }
-    @Test public void themeFallbackAndLegacyLightChoice() {
+    @Test public void missingThemeFallsBackToWagonInTheSavedMode() {
         prefs.edit().putString("theme","removed").putBoolean("light",true).apply();
         controller.recreate();
         app=controller.get();
-        assertSame(Dashboard.DAY,app.palette);
+        assertEquals(Dashboard.NIGHT.key,app.palette.key);
+        assertTrue(app.palette.light);
         tap("Themes");
         tap("Dark mode");
-        assertSame(Dashboard.NIGHT,app.palette);
+        assertSelectedTheme(Dashboard.NIGHT,false);
     }
     @Test public void speedStaysOffUntilExplicitAdapterConfirmationAndCanBeForgotten() throws Exception {
         ShadowApplication grants=Shadow.extract(app.getApplication());

@@ -56,7 +56,7 @@ public final class HomeActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs=getSharedPreferences("quiet",MODE_PRIVATE);
-        applyTheme(prefs.getBoolean("light",false)?DAY:darkTheme());
+        applyTheme(savedTheme());
         body=DashboardView.Drawing.font(this,"Manrope",Typeface.DEFAULT_BOLD);
         headline=Typeface.SERIF;
         sizes();
@@ -157,24 +157,23 @@ public final class HomeActivity extends Activity {
         int current=decor.getSystemUiVisibility();
         decor.setSystemUiVisibility(palette.light?current|flags:current&~flags);
     }
-    private Palette darkTheme(){
+    private Palette savedTheme(){
         String selected=prefs.getString("theme",NIGHT.key);
-        for(Palette theme:THEMES)if(theme.key.equals(selected))return theme;
-        return NIGHT;
+        boolean light=prefs.getBoolean("light",false);
+        for(Palette theme:THEMES)if(theme.key.equals(selected))return theme.mode(light);
+        return NIGHT.mode(light);
     }
     private void themes(){
         if(page!=GARAGE)previous=page;
         page=GARAGE;
-        Button mode=button(palette.light?"Dark mode":"Light mode",()->pickTheme(palette.light?darkTheme():DAY));
+        Button mode=button(palette.light?"Dark mode":"Light mode",()->pickTheme(palette.mode(!palette.light)));
         mode.setGravity(Gravity.CENTER);
         LinearLayout frame=frame("Themes",mode);
         ThemePicker picker=new ThemePicker(this,span>1?4:2,worker,this::pickTheme);
         frame.addView(picker,new LinearLayout.LayoutParams(-1,0,1));
     }
     private void pickTheme(Palette theme){
-        SharedPreferences.Editor edit=prefs.edit().putBoolean("light",theme.light);
-        if(!theme.light)edit.putString("theme",theme.key);
-        edit.apply();
+        prefs.edit().putBoolean("light",theme.light).putString("theme",theme.key).apply();
         applyTheme(theme);
         showHome();
     }
@@ -303,13 +302,14 @@ public final class HomeActivity extends Activity {
         v.setGravity(Gravity.CENTER_VERTICAL);return v;
     }
     private GradientDrawable shape(int color,int border){
-        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(px(15));
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(px(16));
         d.setStroke(Math.max(px(1),1),border);return d;
     }
     StateListDrawable surface() {
         StateListDrawable s=new StateListDrawable();
         s.addState(new int[]{android.R.attr.state_pressed},shape(palette.active,palette.accent));
         s.addState(new int[]{android.R.attr.state_focused},shape(palette.active,palette.accent));
+        s.addState(new int[]{android.R.attr.state_selected},shape(palette.tab,palette.tabLine));
         s.addState(new int[]{},shape(palette.panel,palette.line));return s;
     }
     Button button(String title, Runnable tap) {
@@ -318,7 +318,7 @@ public final class HomeActivity extends Activity {
         v.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(18));v.setElevation(0);
         v.setStateListAnimator(null);v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END);
         v.setBackground(surface());v.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
-        v.setPadding(px(18),0,px(18),0);
+        v.setPadding(px(16),0,px(16),0);
         v.setOnClickListener(b->tap.run());
         return v;
     }
@@ -327,19 +327,19 @@ public final class HomeActivity extends Activity {
         leave();
         systemBar(false);
         LinearLayout main=layout(true);main.setBackgroundColor(palette.base);
-        main.setPadding(px(22),px(10),px(22),px(12));
+        main.setPadding(px(24),px(8),px(24),px(16));
         LinearLayout header=layout(false);
         TextView t=new TextView(this);t.setText(title);t.setTypeface(headline);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(31));t.setTextColor(palette.ink);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(32));t.setTextColor(palette.ink);
         t.setSingleLine(true);t.setEllipsize(TextUtils.TruncateAt.END);
         header.addView(t,new LinearLayout.LayoutParams(0,-2,1));
         if(action!=null){
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-2,px(52));
-            params.rightMargin=px(10);header.addView(action,params);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-2,px(56));
+            params.rightMargin=px(8);header.addView(action,params);
         }
         Button back=button("Back",this::onBackPressed);back.setGravity(Gravity.CENTER);
-        header.addView(back,px(103),px(52));
-        main.addView(header,-1,px(75));
+        header.addView(back,px(104),px(56));
+        main.addView(header,-1,px(72));
         setContentView(main);return main;
     }
     void list(int slot) {
@@ -632,7 +632,7 @@ public final class HomeActivity extends Activity {
         LinearLayout body=layout(true);
         scroll.addView(body,-1,-2);
         frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        Button theme=button("Themes    "+(palette.light?"Light":palette.name),this::themes);
+        Button theme=button("Themes    "+palette.name+(palette.light?" · Light":" · Dark"),this::themes);
         theme.setTextColor(palette.accent);
         addRow(body,theme,button("Preview home",()->home(true)));
         addRow(body,button("Vehicle speed    "+(prefs.contains(OBD_ADDRESS)?"On":"Off"),this::speedSettings),
