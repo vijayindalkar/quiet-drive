@@ -4,16 +4,16 @@ A lightweight, offline Android launcher for aftermarket car stereos. Keep music 
 
 ![Quiet Drive playing a sample track with the pearl WagonR](docs/wagon.webp)
 
-## Download 2.1
+## Download 2.2
 
 Choose one edition. Both use the same app ID and signing key, so installing one replaces the other. Android 6.0 or later is required.
 
 | Edition | Download | Home screen |
 | --- | --- | --- |
-| Animated | [QuietDrive-2.1.apk](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.1/QuietDrive-2.1.apk) · 185.6 kB | Short gestures every 18 seconds, scrolling long titles and an optional slide to Bluetooth |
-| Static | [QuietDrive-2.1-Static.apk](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.1/QuietDrive-2.1-Static.apk) · 169.2 kB | Still artwork, fixed text and manual tab changes |
+| Animated | [QuietDrive-2.2.apk](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.2/QuietDrive-2.2.apk) · 189.7 kB | Short gestures every 10 seconds, scrolling long titles and an optional slide to Bluetooth |
+| Static | [QuietDrive-2.2-Static.apk](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.2/QuietDrive-2.2-Static.apk) · 173.3 kB | Still artwork, fixed text and manual tab changes |
 
-[Release notes](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.1) · [SHA-256 checksums](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.1/SHA256SUMS) · [Download the interactive demo](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.1/QuietDrive-2.1.html) · [Watch the themes](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.1/QuietDrive-Themes.mp4)
+[Release notes](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.2) · [SHA-256 checksums](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.2/SHA256SUMS) · [Download the interactive demo](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.2/QuietDrive-2.2.html) · [Watch the themes](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.2/QuietDrive-Themes.mp4)
 
 Open the downloaded HTML file locally to try both editions. The demo uses simulated contacts, song titles and vehicle speeds. It plays no audio and makes no calls.
 
@@ -28,7 +28,11 @@ Open the downloaded HTML file locally to try both editions. The demo uses simula
 
 ## Themes and controls
 
-![Seven dark themes in Quiet Drive](docs/QuietDrive-Gallery.png)
+![Seven dark themes in Quiet Drive](docs/Gallery-Sport.png)
+
+The updated pearl-white WagonR has a higher smile between the headlights, mint and gold stripes, graphite wheels and a rear wing. Leave automatic slide off to see the wink repeat on Home.
+
+[WagonR Sport video](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.2/WagonR-Sport.mp4) · [Transparent animated WebP](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.2/WagonR-Sport.webp) · [All theme animations](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.2/QuietDrive-Animations.zip)
 
 Select a car using the striped icon in the top bar, or switch to Light mode. **Home** has playback controls, the equalizer and the app drawer. **Bluetooth** provides device, contact, recent-call and dial-pad views where Android exposes that data. **Audio player** shows media details and seeking when supported.
 
@@ -38,7 +42,7 @@ Speed is opt-in and requires a compatible paired Bluetooth Classic ELM327 reader
 
 There is no internet, location, microphone or direct-call permission. Song access, contacts, call history and Bluetooth permissions are optional. The app keeps preferences and the selected adapter address locally. It saves no track, phonebook, call or speed history. See the [manifest](AndroidManifest.xml).
 
-Tested on an Android 9 emulator with a simulated player. Physical head units vary, especially in how they handle Bluetooth, reverse cameras and the Home button. This software does not modify firmware.
+Version 2.2 passed Android simulation and browser tests. The emulator measurements in the performance guide are from 2.1. Physical head units vary, especially in how they handle Bluetooth, reverse cameras and the Home button. This software does not modify firmware.
 
 ## Credits
 

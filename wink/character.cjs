@@ -28,19 +28,18 @@ const load=file=>'data:image/webp;base64,'+fs.readFileSync(file).toString('base6
         return [layer.toDataURL(),stage.toDataURL()];
       }
     },load('assets/garage/wagon.webp'));
-    const frames=[[950,-1],...Array.from({length:20},(_,i)=>[step,i]),[3050-20*step,-1]];
+    const frames=[[950,-1],...Array.from({length:20},(_,i)=>[step,i]),[9050-20*step,-1]];
     for(let i=-1;i<20;i++){
       const overlay=i<0?'':load('assets/garage/wagon/'+String(i).padStart(3,'0')+'.webp');
       const result=await page.evaluate(params=>render(params),[overlay,x,y]);
       result.forEach((url,v)=>fs.writeFileSync(dir+'/'+v+'_'+i+'.png',Buffer.from(url.split(',')[1],'base64')));
     }
     const list=frames.flatMap(([ms,i])=>['-d',String(ms),dir+'/0_'+i+'.png']);
-    run('img2webp',['-min_size','-loop','0','-lossy','-q','93','-m','5',...list,'-o','dist/WagonR-Mint.webp']);
+    run('img2webp',['-min_size','-loop','0','-lossy','-q','93','-m','5',...list,'-o','dist/WagonR-Sport.webp']);
     const order=frames.map(([ms,i])=>"file '1_"+i+".png'\noption framerate 1000\nduration "+(ms/1000).toFixed(3)).join('\n');
     fs.writeFileSync(dir+'/order.txt',order+"\nfile '1_-1.png'\noption framerate 1000\n");
     run('ffmpeg',['-nostdin','-loglevel','error','-y','-f','concat','-safe','0','-i',dir+'/order.txt',
-      '-vf','fps=60,scale=out_color_matrix=bt709,format=yuv420p','-frames:v','240','-an','-colorspace','bt709',
-      '-color_primaries','bt709','-color_trc','bt709','-c:v','libx264','-crf','14','-movflags','+faststart','dist/WagonR-Mint.mp4']);
+      '-vf','fps=60,scale=out_color_matrix=bt709,format=yuv420p','-frames:v','600','-an','-colorspace','bt709',
+      '-color_primaries','bt709','-color_trc','bt709','-c:v','libx264','-crf','14','-movflags','+faststart','dist/WagonR-Sport.mp4']);
   }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});
-

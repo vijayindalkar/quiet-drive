@@ -1,4 +1,4 @@
-"""Export silent, four-second dashboard samples from Preview.java's rendered PNGs."""
+"""Export ten-second WebP loops and four-second silent video samples from Preview.java's rendered PNGs."""
 import json
 import re
 import subprocess
@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PREVIEW = ROOT / "build/preview"
 DIST = ROOT / "dist"
 CLIPS = DIST / "animations"
+LOOP = 10000
 LENGTH = 4000
 LEAD = 950
 FPS = 60
@@ -18,8 +19,8 @@ def ffmpeg(*args):
     subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", *args], check=True)
 
 
-def webp(frames, target):
-    if sum(ms for ms, _ in frames) != LENGTH:
+def webp(frames, target, length=LENGTH):
+    if sum(ms for ms, _ in frames) != length:
         raise ValueError(f"Wrong duration for {target.name}")
     args = ["img2webp", "-loop", "0", "-min_size", "-lossy", "-q", "94", "-m", "5"]
     for ms, frame in frames:
@@ -48,7 +49,8 @@ def export(theme, tmp):
     frames.append((LENGTH - LEAD - 20 * step, poster))
     manifest = tmp / f"{key}.ffconcat"
     concat(manifest, frames)
-    webp(frames, CLIPS / f"{key}.webp")
+    loop = frames[:-1] + [(LOOP - LEAD - 20 * step, poster)]
+    webp(loop, CLIPS / f"{key}.webp", LOOP)
     clip = CLIPS / f"{key}.mp4"
     ffmpeg("-f", "concat", "-safe", "0", "-i", manifest,
            "-vf", f"fps={FPS},scale=1280:720:out_color_matrix=bt709,format=yuv420p",

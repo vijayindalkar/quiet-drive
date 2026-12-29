@@ -26,9 +26,9 @@ final class CarMotion {
         parts=key.equals("coast")||key.equals("king")?new MovingParts():null;
         if(parts!=null)return;
         if(key.equals("wagon")){
-            glass.moveTo(746,250);glass.cubicTo(793,184,921,173,973,254);
-            glass.lineTo(940,348);glass.quadTo(832,354,735,348);glass.close();
-            skin=new LinearGradient(0,200,0,357,new int[]{0xffd7e0eb,0xfff3f6f9,0xffb8c9da},
+            glass.moveTo(719,300);glass.cubicTo(793,249,889,213,985,225);
+            glass.lineTo(941,368);glass.quadTo(832,355,720,370);glass.close();
+            skin=new LinearGradient(0,223,0,369,new int[]{0xffd0cfda,0xfff6f4f6,0xff9ba5b1},
                 new float[]{0,.56f,1},Shader.TileMode.CLAMP);
             glow=new RadialGradient(0,0,1,new int[]{0xffffffff,0xfffffef0,0x9faeefff,0x00aeefff},
                 new float[]{0,.13f,.35f,1},Shader.TileMode.CLAMP);
@@ -103,11 +103,11 @@ final class CarMotion {
             for(int i=0;i<2;i++){
                 boolean upper=i==1;edge.rewind();
                 if(upper){
-                    edge.moveTo(746,250+65*p);
-                    edge.cubicTo(793,184+81*p,921,173+94*p,973,254+61*p);
+                    edge.moveTo(720,304+24*p);
+                    edge.cubicTo(793+10*p,253+21*p,889+2*p,217+50*p,985,230+82*p);
                 }else{
-                    edge.moveTo(735,355-40*p);
-                    edge.cubicTo(797,360-95*p,920,360-93*p,975,356-41*p);
+                    edge.moveTo(720,374-46*p);
+                    edge.cubicTo(803,362-88*p,891,362-95*p,985,373-61*p);
                 }
                 lid.set(edge);lid.lineTo(988,upper?140:375);lid.lineTo(720,upper?140:375);lid.close();
                 brush.setStyle(Paint.Style.FILL);brush.setShader(skin);brush.setAlpha((int)(255*Math.min(1,p*6)));
@@ -120,8 +120,8 @@ final class CarMotion {
         float a=(float)Math.sin(Math.PI*ease((t-.36f)/.63f));a*=a;
         brush.setStyle(Paint.Style.FILL);
         if(a<.001f)return;
-        light(c,756,516,109,a);
-        c.translate(756,516);c.scale(a,a);
+        light(c,768,517,109,a);
+        c.translate(768,517);c.scale(a,a);
         edge.rewind();edge.moveTo(-88,0);edge.quadTo(-5,-5,0,-59);edge.quadTo(4,-4,88,0);
         edge.quadTo(5,3,0,59);edge.quadTo(-4,4,-88,0);edge.close();
         brush.setShader(null);brush.setColor(0xffffffff);brush.setAlpha((int)(255*a));c.drawPath(edge,brush);

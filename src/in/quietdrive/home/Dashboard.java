@@ -29,7 +29,7 @@ final class Dashboard {
         String clip(){return key.equals("pearl")?"wink/":"garage/"+key+"/";}
         int frame(int i){return mirror&&i>=10?19-i:i;}
     }
-    static final Palette NIGHT=new Palette("wagon","WagonR",0xff061715,0xff41e4bb,0xffffce73,300,85,188,214,61,false);
+    static final Palette NIGHT=new Palette("wagon","WagonR",0xff061715,0xff41e4bb,0xffffce73,320,104,172,220,61,false);
     static final Palette FLASH=new Palette("flash","Flash Red",0xff110e14,0xffff5754,0xffffcf46,292,18,294,108,65,false);
     static final Palette PEARL=new Palette("pearl","Pearl",0xff171619,0xffff9a74,0xffffdbc2,360,176,164,72,40,false);
     static final Palette DAY=new Palette("pearl","Light",0xfff6f2ea,0xffa54223,0xff8f3619,360,176,164,72,40,false);
@@ -43,7 +43,7 @@ final class Dashboard {
     static final int BLUETOOTH=0, SETTINGS=1, EQUALIZER=2, PREV=3, PLAY=4, NEXT=5, APPS=6, HOME_TAB=7, PLAYER=8, THEME=9;
     static final String[] NAMES={"Bluetooth","Settings","Equalizer","Previous track","Play or pause","Next track","All apps","Home","Audio player","Themes"};
     static final int DURATION=8600;
-    static final int INTERVAL=18000;
+    static final int INTERVAL=10000; // Start to start, including the animation.
     int section=HOME_TAB;
     boolean showSpeed;
     int speed=-1;

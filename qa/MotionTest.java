@@ -63,11 +63,14 @@ public class MotionTest {
         advance(949);assertIdle();
         advance(1);assertEquals(0f,phase(),0);
     }
-    @Test public void homeRepeatsEveryEighteenSecondsWithAnIdleInterval(){
+    @Test public void homeRepeatsEveryTenSecondsWithAnIdleInterval(){
+        assertEquals(10000,Dashboard.INTERVAL);
         firstWink();
+        int duration=20*Dashboard.PEARL.step;
         for(int i=0;i<2;i++){
-            advance(800);assertIdle();
-            advance(17199);assertIdle();
+            advance(duration-1);assertTrue(phase()>0f);
+            advance(1);assertIdle();
+            advance(Dashboard.INTERVAL-duration-1);assertIdle();
             advance(1);assertEquals(0f,phase(),0);
         }
     }
@@ -75,17 +78,18 @@ public class MotionTest {
         firstWink();
         controller.pause();
         assertIdle();
-        advance(18000);assertIdle();
+        advance(Dashboard.INTERVAL);assertIdle();
         controller.resume();
         firstWink();
     }
     @Test public void movingOrMissingSpeedStopsAnimationUntilAFreshZero(){
         firstWink();
         screen.speed(true,30,"OBD-II");assertIdle();
-        advance(18000);assertIdle();
+        advance(Dashboard.INTERVAL);assertIdle();
         screen.speed(true,-1,"No response");
         controller.pause().resume();
         advance(950);assertIdle();
+        advance(Dashboard.INTERVAL);assertIdle();
         screen.speed(true,0,"OBD-II");
         firstWink();
         screen.speed(true,-1,"Disconnected");assertIdle();
@@ -99,7 +103,7 @@ public class MotionTest {
         screen.speed(true,0,"OBD-II");
         controller.pause().resume();
         advance(950);assertIdle();
-        advance(18000);assertIdle();
+        advance(Dashboard.INTERVAL);assertIdle();
     }
     @Test public void onlyOverflowingTitlesScheduleScrollingAndRespectReducedMotion(){
         DashboardView.Drawing drawing=new DashboardView.Drawing(controller.get(),null);

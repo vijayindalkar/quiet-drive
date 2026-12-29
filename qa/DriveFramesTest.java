@@ -122,7 +122,7 @@ public class DriveFramesTest {
             advance(1);idle();
             advance(40);
             int after=invalidations;
-            advance(18000);idle();
+            advance(Dashboard.INTERVAL);idle();
             assertEquals(after,invalidations);
             assertEquals(reads,Codec.reads);
             frames.stop();
@@ -170,7 +170,7 @@ public class DriveFramesTest {
     @Test public void cancellingBeforeFirstFrameLeavesNoPendingWork(){
         frames.start();advance(949);frames.stop();
         int before=invalidations;
-        advance(19000);idle();
+        advance(Dashboard.INTERVAL+DriveFrames.DELAY_MS);idle();
         assertEquals(before,invalidations);
     }
     @Test public void stoppingMidCycleCancelsOldDeadlinesAndRestartUsesFreshClock(){
@@ -182,7 +182,7 @@ public class DriveFramesTest {
         advance(1);phase(0);assertEquals(before+1,invalidations);
         frames.stop();idle();
         before=invalidations;
-        advance(20000);idle();assertEquals(before,invalidations);
+        advance(2*Dashboard.INTERVAL);idle();assertEquals(before,invalidations);
     }
     @Test public void failedPosterCannotShowThePreviousThemeOrRunItsAnimation(){
         Codec.fail=true;

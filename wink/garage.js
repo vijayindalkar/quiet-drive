@@ -1,7 +1,7 @@
 // Rig the owner's supplied textures in their original coordinates. The small
 // animated patches are for desktop previews only. Coordinates are in pixels.
 const rigs={
- wagon:{pose:[.47,22,11],rect:[300,85,188,214],step:61},
+ wagon:{pose:[.47,22,11],rect:[320,104,172,220],step:61},
  flash:{pose:[.5,-18,-50],rect:[292,18,294,108],step:65},
  storm:{pose:[.45,-110,-106],rect:[246,114,296,42],step:70},
  king:{pose:[.72,-69,-48],rect:[244,255,174,189],step:70},
@@ -43,17 +43,17 @@ function garageMovie(key,img) {
     const p=ease((t-.05)/.24)*ease((.73-t)/.26);
     if(p>.005){
       c.save();
-      c.clip(new Path2D('M746 250 C793 184 921 173 973 254 L940 348 Q832 354 735 348 Z'));
+      c.clip(new Path2D('M719 300 C793 249 889 213 985 225 L941 368 Q832 355 720 370 Z'));
       c.globalAlpha=Math.min(1,p*6);
-      const lid=c.createLinearGradient(0,200,0,357);
-      lid.addColorStop(0,'#d7e0eb');lid.addColorStop(.56,'#f3f6f9');lid.addColorStop(1,'#b8c9da');
+      const lid=c.createLinearGradient(0,223,0,369);
+      lid.addColorStop(0,'#d0cfda');lid.addColorStop(.56,'#f6f4f6');lid.addColorStop(1,'#9ba5b1');
       c.lineCap='round';c.lineWidth=6+3*p;c.strokeStyle='#111e2e';c.fillStyle=lid;
       for(const upper of [false,true]){
-        const x=upper?746:735,y=upper?250+65*p:355-40*p;
+        const x=720,y=upper?304+24*p:374-46*p;
         const edge=new Path2D();
         edge.moveTo(x,y);
-        if(upper)edge.bezierCurveTo(793,184+81*p,921,173+94*p,973,254+61*p);
-        else edge.bezierCurveTo(797,360-95*p,920,360-93*p,975,356-41*p);
+        if(upper)edge.bezierCurveTo(793+10*p,253+21*p,889+2*p,217+50*p,985,230+82*p);
+        else edge.bezierCurveTo(803,362-88*p,891,362-95*p,985,373-61*p);
         const fill=new Path2D(edge);fill.lineTo(988,upper?140:375);fill.lineTo(720,upper?140:375);fill.closePath();
         c.fill(fill);c.stroke(edge);
       }
@@ -61,8 +61,8 @@ function garageMovie(key,img) {
     }
     const a=Math.pow(Math.sin(Math.PI*ease((t-.36)/.63)),2);
     if(a>.001){
-      flare(756,516,109,a*.77,'174,239,255');flare(756,516,49,a,'255,254,240');
-      c.save();c.translate(756,516);c.scale(a,a);c.globalAlpha=a;c.fillStyle='#fff';
+      flare(768,517,109,a*.77,'174,239,255');flare(768,517,49,a,'255,254,240');
+      c.save();c.translate(768,517);c.scale(a,a);c.globalAlpha=a;c.fillStyle='#fff';
       c.fill(new Path2D('M-88 0 Q-5 -5 0 -59 Q4 -4 88 0 Q5 3 0 59 Q-4 4 -88 0Z'));c.restore();
     }
   };

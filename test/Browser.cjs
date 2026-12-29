@@ -66,7 +66,38 @@ process.chdir(path.resolve(__dirname,'..'));
     await page.emulateMedia({reducedMotion:'no-preference'});
     await click('settings');await click('pref-Automatic slide');await click('replay');
     await page.waitForSelector('[data-do=tab-Contacts]',{timeout:10000});
+    // The first wink starts 950 ms after showing Home. Subsequent starts are
+    // ten seconds apart regardless of the duration of the preceding wink.
+    await page.clock.install({time:new Date('2026-01-01T08:00:00Z')});
+    await page.clock.pauseAt(new Date('2026-01-01T08:00:10Z'));
+    await page.reload();
+    const phase=async(ms,visible)=>{
+      await page.clock.runFor(ms);
+      assert.equal(await page.locator('.patch').isVisible(),visible);
+    };
+    await phase(949,false);
+    await phase(1,true);
+    for(let cycle=0;cycle<2;cycle++){
+      await phase(2000,false);
+      await phase(7999,false);
+      await phase(1,true);
+    }
+    await page.evaluate(()=>{
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await phase(10000,false);
+    await page.evaluate(()=>{
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await phase(949,false);
+    await phase(1,true);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.reload();
+    await phase(950,false);
+    await phase(10000,false);
     assert.deepEqual(issues,[]);
-    console.log('Offline browser checks passed · 8 themes, motion, still, marquee, speed, automatic slide, contacts, dial pad, player, private mode, preference memory and reduced motion');
+    console.log('Offline browser checks passed · 8 themes, 10-second motion interval, hidden pause, still, marquee, speed, automatic slide, contacts, dial pad, player, private mode, preference memory and reduced motion');
   }catch(e){console.error(issues);throw e}finally{await browser.close()}
 })().catch(e=>{console.error(e.stack.slice(0,990));process.exitCode=1});

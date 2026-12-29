@@ -72,6 +72,7 @@ function garage() {
   return `<section class="settings garage"><div class="row">${btn('back',icon('back')+'Back')}<h2>Themes</h2>${btn('mode',theme.id==='day'?'Dark mode':'Light mode')}</div>
     <div class="garage-grid">${themes.map(swatch).join('')}</div></section>`;
 }
+const repeatMs = 10000; // Start to start, including the animation.
 const mayMove = () => state.animated && !reduced.matches && !document.hidden && ['off','0'].includes(state.speed);
 let motionTimer, scrollTitle;
 function stopMotion() {
@@ -109,7 +110,7 @@ function startMotion() {
     const index=Math.floor((elapsed-950)/asset.step);
     if (index>=20) {
       patch.hidden=true;
-      start+=18000;
+      start+=repeatMs;
     } else if (index>=0) {
       patch.src=asset.frames[asset.mirror && index>=10?19-index:index];
       patch.hidden=false;
