@@ -1,0 +1,9 @@
+<resources>
+    <style name="Quiet" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#1B1A19</item>
+        <item name="android:colorAccent">#EF976F</item>
+        <item name="android:navigationBarColor">#1B1A19</item>
+        <item name="android:statusBarColor">#1B1A19</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

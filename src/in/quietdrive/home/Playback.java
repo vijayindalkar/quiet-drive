@@ -1,0 +1,291 @@
+package in.quietdrive.home;
+
+import android.app.NotificationManager;
+import android.content.ComponentName;
+import android.content.Context;
+import android.media.AudioManager;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.KeyEvent;
+import java.util.ArrayList;
+import java.util.List;
+
+/*
+ * Session selection and media key handling adapted from Tanmay Pandey's
+ * Car Home 1.3.0 Media.java, copyright 2026 Tanmay Pandey, MIT.
+ * Full notice in assets/Car-Home-LICENSE.txt.
+ */
+final class Playback {
+    static final class Snapshot {
+        final String title,artist,album,player;
+        final long duration,position,actions;
+        final boolean allowed,active,playing,canSeek;
+
+        private Snapshot(boolean allowed,Session session) {
+            this.allowed=allowed;
+            active=session!=null;
+            title=active?session.title:"";
+            artist=active?session.artist:"";
+            album=active?session.album:"";
+            player=active?session.player:"";
+            duration=active?session.duration:-1;
+            position=active?estimate(session.state,duration):-1;
+            actions=active && session.state!=null?session.state.getActions():0;
+            playing=active && session.playing();
+            canSeek=active && session.seekable();
+        }
+        boolean supports(long action){return (actions&action)!=0;}
+    }
+
+    private final Context context;
+    private final ComponentName access;
+    private final Runnable onChange;
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private final List<Session> watched=new ArrayList<>();
+    private MediaSessionManager manager;
+    private Listener listener;
+    private Session selected;
+
+    Playback(Context c,Runnable onChange) {
+        context=c.getApplicationContext();
+        access=new ComponentName(context,MediaAccess.class);
+        this.onChange=onChange;
+    }
+
+    private boolean approved() {
+        // On older Android releases the session manager itself enforces access.
+        if(Build.VERSION.SDK_INT<27)return true;
+        try {
+            NotificationManager n=context.getSystemService(NotificationManager.class);
+            return n!=null && n.isNotificationListenerAccessGranted(access);
+        } catch(RuntimeException unavailable) {return false;}
+    }
+
+    // Call on the main thread. Each start invalidates callbacks queued before it.
+    void start() {
+        stop();
+        if(approved()) {
+            try {
+                manager=context.getSystemService(MediaSessionManager.class);
+                if(manager!=null) {
+                    listener=new Listener();
+                    manager.addOnActiveSessionsChangedListener(listener,access,main);
+                    watch(manager.getActiveSessions(access));
+                }
+            } catch(RuntimeException unavailable) {
+                // Access may have changed or the stereo may lack the Android service.
+                stop();
+            }
+        }
+        onChange.run();
+    }
+
+    void stop() {
+        Listener old=listener;
+        listener=null;
+        if(old!=null) {
+            try {manager.removeOnActiveSessionsChangedListener(old);}
+            catch(RuntimeException ignored) { /* The manager can disappear during shutdown. */ }
+        }
+        manager=null;
+        clearSessions();
+    }
+
+    private final class Listener implements MediaSessionManager.OnActiveSessionsChangedListener {
+        @Override public void onActiveSessionsChanged(List<MediaController> controllers) {
+            if(this!=listener)return;
+            if(approved())watch(controllers);
+            else stop();
+            onChange.run();
+        }
+    }
+
+    private void clearSessions() {
+        selected=null;
+        for(Session s:watched)s.detach();
+        watched.clear();
+    }
+
+    private void watch(List<MediaController> controllers) {
+        clearSessions();
+        if(controllers==null)return;
+        for(MediaController controller:controllers) {
+            try {
+                String player=controller.getPackageName();
+                if("com.android.server.telecom".equals(player))continue;
+                Session s=new Session(controller,player==null?"":player);
+                controller.registerCallback(s,main);
+                watched.add(s);
+                s.state=controller.getPlaybackState();
+                s.metadata(controller.getMetadata());
+            } catch(RuntimeException ignored) { /* An individual vendor player may have closed. */ }
+        }
+        select();
+    }
+
+    // Use Android's priority order for ties. A player that just started wins
+    // over a stale playing session, and remains selected when paused.
+    private void select() {
+        Session best=null;
+        for(Session s:watched) {
+            if(best==null || s.priority()>best.priority()
+                    || (s==selected && s.priority()==best.priority()))best=s;
+        }
+        selected=best;
+    }
+
+    private final class Session extends MediaController.Callback {
+        final MediaController controller;
+        final String player;
+        PlaybackState state;
+        String title="",artist="",album="";
+        long duration=-1;
+        Session(MediaController controller,String player) {
+            this.controller=controller;
+            this.player=player;
+        }
+        void detach() {
+            try {controller.unregisterCallback(this);}
+            catch(RuntimeException ignored) { /* Player has already gone away. */ }
+        }
+        boolean current() {
+            if(!watched.contains(this))return false;
+            if(approved())return true;
+            stop();
+            onChange.run();
+            return false;
+        }
+        int mode(){return state==null?PlaybackState.STATE_NONE:state.getState();}
+        boolean playing(){return moving(mode()) || mode()==PlaybackState.STATE_BUFFERING;}
+        boolean supports(long action){return state!=null && (state.getActions()&action)!=0;}
+        boolean seekable(){return duration>0 && supports(PlaybackState.ACTION_SEEK_TO);}
+        int priority() {
+            if(moving(mode()))return 4;
+            if(playing())return 3;
+            if(mode()==PlaybackState.STATE_PAUSED)return 2;
+            return title.isEmpty()?0:1;
+        }
+
+        // Discard the metadata object after extracting text, especially album art.
+        void metadata(MediaMetadata data) {
+            title=artist=album="";
+            duration=-1;
+            if(data==null)return;
+            try {
+                title=text(data,MediaMetadata.METADATA_KEY_DISPLAY_TITLE,MediaMetadata.METADATA_KEY_TITLE);
+                artist=text(data,MediaMetadata.METADATA_KEY_ARTIST,MediaMetadata.METADATA_KEY_ALBUM_ARTIST,
+                        MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
+                album=text(data,MediaMetadata.METADATA_KEY_ALBUM);
+                long ms=data.getLong(MediaMetadata.METADATA_KEY_DURATION);
+                if(ms>0)duration=ms;
+            } catch(RuntimeException ignored) { /* Malformed or incomplete metadata. */ }
+        }
+        @Override public void onPlaybackStateChanged(PlaybackState next) {
+            if(!current())return;
+            boolean was=playing();
+            state=next;
+            if(!was && playing())selected=this;
+            select();
+            onChange.run();
+        }
+        @Override public void onMetadataChanged(MediaMetadata data) {
+            if(!current())return;
+            metadata(data);
+            select();
+            onChange.run();
+        }
+        @Override public void onSessionDestroyed() {
+            if(!watched.remove(this))return;
+            detach();
+            select();
+            onChange.run();
+        }
+    }
+
+    private static String text(MediaMetadata data,String... keys) {
+        for(String key:keys) {
+            CharSequence v=data.getText(key);
+            if(v==null)continue;
+            String value=v.toString().replace('\n',' ').replace('\r',' ').trim();
+            if(!value.isEmpty())return value;
+        }
+        return "";
+    }
+    private static boolean moving(int mode) {
+        return mode==PlaybackState.STATE_PLAYING || mode==PlaybackState.STATE_FAST_FORWARDING
+                || mode==PlaybackState.STATE_REWINDING;
+    }
+    private static long estimate(PlaybackState state,long duration) {
+        if(state==null || state.getPosition()<0)return -1;
+        long pos=state.getPosition(), updated=state.getLastPositionUpdateTime();
+        float speed=state.getPlaybackSpeed();
+        if(moving(state.getState()) && updated>0 && !Float.isNaN(speed) && !Float.isInfinite(speed)) {
+            long elapsed=Math.max(0,SystemClock.elapsedRealtime()-updated);
+            pos=(long)(pos+elapsed*(double)speed);
+        }
+        return Math.max(0,duration>0?Math.min(pos,duration):pos);
+    }
+
+    // No IPC or periodic timers here. The UI can sample while it is visible.
+    Snapshot snapshot(){return new Snapshot(listener!=null,selected);}
+
+    void seek(long millis) {
+        Session s=selected;
+        if(s==null || !s.seekable() || !s.current())return;
+        try {s.controller.getTransportControls().seekTo(Math.max(0,Math.min(millis,s.duration)));}
+        catch(RuntimeException ignored) { /* There is no generic key for an absolute seek. */ }
+    }
+
+    private static boolean sendKey(MediaController controller,KeyEvent event) {
+        try {return controller.dispatchMediaButtonEvent(event);}
+        catch(RuntimeException ignored) {return false;} // A vendor session may close mid-press.
+    }
+
+    void press(int key) {
+        Session s=selected;
+        boolean playing=s!=null && s.playing();
+        long action;
+        switch(key) {
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:action=PlaybackState.ACTION_SKIP_TO_PREVIOUS;break;
+            case KeyEvent.KEYCODE_MEDIA_NEXT:action=PlaybackState.ACTION_SKIP_TO_NEXT;break;
+            case KeyEvent.KEYCODE_MEDIA_PLAY:action=PlaybackState.ACTION_PLAY;break;
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:action=PlaybackState.ACTION_PAUSE;break;
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                action=playing?PlaybackState.ACTION_PAUSE:PlaybackState.ACTION_PLAY;break;
+            default:return;
+        }
+        if(s!=null && !s.current())s=null;
+        if(s!=null && s.supports(action)) {
+            try {
+                MediaController.TransportControls t=s.controller.getTransportControls();
+                if(action==PlaybackState.ACTION_SKIP_TO_NEXT)t.skipToNext();
+                else if(action==PlaybackState.ACTION_SKIP_TO_PREVIOUS)t.skipToPrevious();
+                else if(action==PlaybackState.ACTION_PAUSE)t.pause();
+                else t.play();
+                return;
+            } catch(RuntimeException ignored) { /* Try the same player's media keys. */ }
+        }
+        long now=SystemClock.uptimeMillis();
+        KeyEvent down=new KeyEvent(now,now,KeyEvent.ACTION_DOWN,key,0);
+        KeyEvent up=KeyEvent.changeAction(down,KeyEvent.ACTION_UP);
+        if(s!=null) {
+            // Some players accept media buttons without advertising transport actions.
+            // Always release the same key. Either accepted event rules out a global retry.
+            boolean sentDown=sendKey(s.controller,down);
+            boolean sentUp=sendKey(s.controller,up);
+            if(sentDown || sentUp)return;
+        }
+        try {
+            AudioManager audio=context.getSystemService(AudioManager.class);
+            if(audio==null)return;
+            audio.dispatchMediaKeyEvent(down);
+            audio.dispatchMediaKeyEvent(up);
+        } catch(RuntimeException ignored) { /* Vendor firmware may route audio privately. */ }
+    }
+}

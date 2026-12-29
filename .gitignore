@@ -1,0 +1,15 @@
+/build/
+/dist/
+/.gradle/
+/.idea/
+.DS_Store
+*.jks
+*.keystore
+*.p12
+*.idsig
+*.pass
+.env
+.env.*
+local.properties
+node_modules/
+__pycache__/

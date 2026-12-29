@@ -1,0 +1,504 @@
+package in.quietdrive.home;
+
+import android.app.AlertDialog;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Rect;
+import android.media.AudioManager;
+import android.os.Build;
+import android.provider.Settings;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.GridView;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.ConscryptMode;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.annotation.SQLiteMode;
+import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowActivity;
+import org.robolectric.shadows.ShadowAlertDialog;
+import org.robolectric.shadows.ShadowApplication;
+import org.robolectric.shadows.ShadowAudioManager;
+import org.robolectric.shadows.ShadowBluetoothAdapter;
+import org.robolectric.shadows.ShadowBluetoothDevice;
+import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowPackageManager;
+
+import static org.junit.Assert.*;
+
+/** Robolectric 4.14.1, JUnit 4, compiled Android resources. No connection to a vehicle. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 28, qualifiers = "w1024dp-h600dp-land-mdpi")
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+@SQLiteMode(SQLiteMode.Mode.LEGACY)
+@ConscryptMode(ConscryptMode.Mode.OFF)
+public class HomeActivityTest {
+    private static final String[] CONTROLS = {"Bluetooth", "Settings", "Equalizer",
+        "Previous track", "Play or pause", "Next track", "All apps", "Home", "Audio player", "Themes"};
+    private HomeActivity app;
+    private ActivityController<HomeActivity> controller;
+    private SharedPreferences prefs;
+
+    @Before public void open() {
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        controller = Robolectric.buildActivity(HomeActivity.class, home).setup();
+        app = controller.get();
+        prefs = app.getSharedPreferences("quiet", Context.MODE_PRIVATE);
+        // Open Home with no timed transition for manual controls.
+        app.showHome();
+    }
+    @After public void close() { if (controller != null) controller.close(); }
+    private ViewGroup content() { return app.findViewById(android.R.id.content); }
+
+    private View find(View view, String name) {
+        if (name.equals(view.getContentDescription())) return view;
+        if (view instanceof TextView && ((TextView) view).getText().toString().startsWith(name)) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = find(group.getChildAt(i), name);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private View get(String name) {
+        View result = find(content(), name);
+        assertNotNull(name, result);
+        return result;
+    }
+    private void tap(String name) { assertTrue(name, get(name).performClick()); }
+
+    @Test public void launchAndDrawOnStereoScreens() throws Exception {
+        assertEquals(28, Build.VERSION.SDK_INT);
+        assertEquals("in.quietdrive.home", app.getPackageName());
+        try (java.io.InputStream in = app.getAssets().open("Manrope.ttf")) {
+            assertTrue(in.read() >= 0);
+        }
+        ViewGroup dashboard = (ViewGroup) content().getChildAt(0);
+        assertEquals(CONTROLS.length, dashboard.getChildCount());
+        for (int[] size : new int[][]{{800, 480}, {1024, 600}, {1280, 720}, {600, 1024}}) {
+            int w = size[0], h = size[1];
+            dashboard.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+            dashboard.layout(0, 0, w, h);
+            Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            dashboard.draw(new Canvas(bitmap));
+            bitmap.recycle();
+            List<Rect> occupied = new ArrayList<>();
+            for (String name : CONTROLS) {
+                View button = get(name);
+                assertTrue(name, button.isShown() && button.isClickable() && button.isFocusable());
+                Rect hit = new Rect();
+                button.getHitRect(hit);
+                assertTrue(name, new Rect(0, 0, w, h).contains(hit));
+                assertTrue(name, hit.width() >= 48 && hit.height() >= 48);
+                for (Rect other : occupied) assertFalse(name, Rect.intersects(other, hit));
+                occupied.add(hit);
+            }
+        }
+    }
+
+    @Test public void galleryFitsInTheStereoViewportWithSevenSeparateHitTargets() throws Exception {
+        tap("Themes");
+        ViewGroup frame=(ViewGroup)content().getChildAt(0);
+        int w=1024,h=552;
+        frame.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+        frame.layout(0,0,w,h);
+        List<Rect> targets=new ArrayList<>();
+        for(Dashboard.Palette theme:Dashboard.THEMES){
+            String file=theme.key.equals("pearl")?"drive.webp":"garage/"+theme.key+".webp";
+            try(java.io.InputStream in=app.getAssets().open(file)){assertTrue(in.read()>=0);}
+            View tile=get(theme.name);
+            assertTrue(tile.isShown()&&tile.isFocusable()&&tile.isClickable());
+            Rect rect=new Rect(0,0,tile.getWidth(),tile.getHeight());
+            frame.offsetDescendantRectToMyCoords(tile,rect);
+            assertTrue(theme.name,new Rect(0,0,w,h).contains(rect));
+            assertTrue(rect.width()>=100&&rect.height()>=100);
+            for(Rect other:targets)assertFalse(Rect.intersects(other,rect));
+            targets.add(rect);
+        }
+        Bitmap image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        frame.draw(new Canvas(image));image.recycle();
+    }
+    @Test public void setupIsOptionalAndRetainsNoPrivateData(){
+        tap("Settings");tap("Setup & checks");
+        get("Animated");get("Song title");get("Default home");
+        tap("Refresh");get("Vehicle speed    Optional");
+        tap("Bluetooth app");get("Choose Bluetooth app");
+        tap("Back");get("Setup & checks");
+        tap("Equalizer app");tap("Back");get("Song access");
+        tap("Back");get("Preview home");
+        assertFalse(prefs.contains("bt"));
+        assertFalse(prefs.contains("eq"));
+        assertFalse(prefs.contains("obdAddress"));
+    }
+    @Test public void sevenDarkThemesRememberTheSelectionAndStayOnHome() {
+        assertSame(Dashboard.NIGHT,app.palette);
+        assertEquals("wagon",app.palette.key);
+        assertEquals(7,Dashboard.THEMES.length);
+        prefs.edit().putBoolean("slide",true).apply();
+        for(Dashboard.Palette choice:Dashboard.THEMES){
+            tap("Themes");
+            assertFalse(choice.light);
+            assertTrue(get(app.palette.name).isSelected());
+            tap(choice.name);
+            assertSame(choice,app.palette);
+            assertEquals(choice.key,prefs.getString("theme",null));
+            assertFalse(prefs.getBoolean("light",true));
+            ShadowLooper.getShadowMainLooper().idleFor(10,TimeUnit.SECONDS);
+            get("All apps");
+        }
+        controller.recreate();
+        app=controller.get();
+        assertSame(Dashboard.THEMES[6],app.palette);
+    }
+    @Test public void lightModePreservesPreviousDarkChoiceAndBackRestoresTab() {
+        tap("Themes");
+        tap(Dashboard.THEMES[1].name);
+        tap("Themes");
+        tap("Light mode");
+        assertSame(Dashboard.DAY,app.palette);
+        assertTrue(prefs.getBoolean("light",false));
+        controller.recreate();
+        app=controller.get();
+        assertSame(Dashboard.DAY,app.palette);
+        tap("Bluetooth");
+        tap("Themes");
+        tap("Back");
+        get("Devices");
+        tap("Audio player");
+        tap("Themes");
+        tap("Back");
+        get("Next");
+        tap("Settings");
+        tap("Themes");
+        tap("Back");
+        get("Preview home");
+        tap("Themes");
+        tap("Dark mode");
+        assertSame(Dashboard.THEMES[1],app.palette);
+        assertFalse(prefs.getBoolean("light",true));
+        get("All apps");
+    }
+    @Test public void themeFallbackAndLegacyLightChoice() {
+        prefs.edit().putString("theme","removed").putBoolean("light",true).apply();
+        controller.recreate();
+        app=controller.get();
+        assertSame(Dashboard.DAY,app.palette);
+        tap("Themes");
+        tap("Dark mode");
+        assertSame(Dashboard.NIGHT,app.palette);
+    }
+    @Test public void speedStaysOffUntilExplicitAdapterConfirmationAndCanBeForgotten() throws Exception {
+        ShadowApplication grants=Shadow.extract(app.getApplication());
+        grants.grantPermissions(Devices.permission());
+        BluetoothManager manager=(BluetoothManager)app.getSystemService(Context.BLUETOOTH_SERVICE);
+        ShadowBluetoothAdapter radio=Shadow.extract(manager.getAdapter());
+        radio.setState(BluetoothAdapter.STATE_ON);
+        BluetoothDevice peer=ShadowBluetoothDevice.newInstance("02:00:00:00:00:41");
+        ShadowBluetoothDevice adapter=Shadow.extract(peer);
+        adapter.setBondState(BluetoothDevice.BOND_BONDED);
+        adapter.setName("Test ELM327");
+        radio.setBondedDevices(java.util.Collections.singleton(peer));
+        tap("Settings");
+        tap("Vehicle speed    Off");
+        await(()->find(content(),"Test ELM327")!=null);
+        assertNull(find(content(),"Turn off and forget"));
+        assertNull(find(content(),peer.getAddress()));
+        tap("Test ELM327");
+        AlertDialog ask=ShadowAlertDialog.getLatestAlertDialog();
+        ask.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        assertFalse(prefs.contains("obdAddress"));
+        tap("Test ELM327");
+        // Simulate losing the adapter before accepting. No hardware connection.
+        radio.setState(BluetoothAdapter.STATE_OFF);
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        get("All apps");
+        assertEquals(peer.getAddress(),prefs.getString("obdAddress",null));
+        controller.pause().resume();
+        tap("Settings");
+        tap("Vehicle speed    On");
+        tap("Turn off and forget");
+        get("Vehicle speed    Off");
+        assertFalse(prefs.contains("obdAddress"));
+    }
+
+    @Test public void settingsSurviveRestart() {
+        tap("Settings");
+        tap("Car animation");
+        tap("Playback controls");
+        tap("Show system bar");
+        tap("Preview home");
+        assertFalse(prefs.getBoolean("motion", true));
+        controller.recreate();
+        app = controller.get();
+        assertEquals(0, app.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        assertNull(find(content(), "Play or pause"));
+        assertNull(find(content(), "Next track"));
+        assertNull(find(content(), "Previous track"));
+        tap("Settings");
+        tap("Playback controls");
+        tap("Back");
+        get("Play or pause");
+    }
+
+    @Test public void backAndHomeReturnFromSubpages() {
+        tap("All apps");
+        get("Back");
+        app.onBackPressed();
+        assertTrue(get("Bluetooth").performLongClick());
+        get("Choose Bluetooth app");
+        tap("Back");
+        tap("Settings");
+        tap("Equalizer app");
+        get("Choose Equalizer app");
+        tap("Back");
+        get("Car animation");
+        controller.newIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));
+        get("All apps");
+        app.onBackPressed();
+        assertFalse(app.isFinishing());
+        controller.newIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER));
+        app.onBackPressed();
+        assertTrue(app.isFinishing());
+    }
+
+    @Test public void systemSettingsAndHomeSelectionAreExplicit() {
+        ShadowActivity shadow = Shadow.extract(app);
+        assertNull(shadow.getNextStartedActivity());
+        tap("Settings");
+        tap("System settings");
+        assertEquals(Settings.ACTION_SETTINGS, shadow.getNextStartedActivity().getAction());
+        tap("Default home app");
+        assertEquals(Settings.ACTION_HOME_SETTINGS, shadow.getNextStartedActivity().getAction());
+    }
+
+    @Test public void mediaButtonsSendDownAndUp() {
+        AudioManager manager = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+        ShadowAudioManager audio = Shadow.extract(manager);
+        int[] codes = {KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_NEXT};
+        for (int i = 0; i < codes.length; i++) {
+            audio.clearDispatchedMediaKeyEvents();
+            tap(CONTROLS[3 + i]);
+            List<KeyEvent> events = audio.getDispatchedMediaKeyEvents();
+            assertEquals(2, events.size());
+            assertEquals(KeyEvent.ACTION_DOWN, events.get(0).getAction());
+            assertEquals(KeyEvent.ACTION_UP, events.get(1).getAction());
+            for (KeyEvent event : events) assertEquals(codes[i], event.getKeyCode());
+        }
+    }
+
+    private ComponentName install(String pkg, String label) {
+        ShadowPackageManager pm = Shadow.extract(app.getPackageManager());
+        ComponentName component = new ComponentName(pkg, pkg + ".Main");
+        ActivityInfo info = new ActivityInfo();
+        info.enabled = info.exported = true;
+        info.applicationInfo = new ApplicationInfo();
+        info.packageName = info.applicationInfo.packageName = pkg;
+        info.name = component.getClassName();
+        info.nonLocalizedLabel = label;
+        ResolveInfo item = new ResolveInfo();
+        item.activityInfo = info;
+        item.nonLocalizedLabel = label;
+        Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        pm.addResolveInfoForIntent(query, item);
+        return component;
+    }
+    // Give the app's executor time to enumerate packages and post back to the main looper.
+    private void await(BooleanSupplier check) throws InterruptedException {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!check.getAsBoolean() && System.nanoTime() < end) {
+            Thread.sleep(10);
+            ShadowLooper.getShadowMainLooper().idle();
+        }
+        assertTrue(check.getAsBoolean());
+    }
+    @Test public void fullBluetoothTakesPriorityAndIsRemembered() throws Exception {
+        install("test.music", "BT Music");
+        ComponentName suite = install("test.calls", "Bluetooth");
+        if (find(content(), "Stereo Bluetooth") == null) tap("Bluetooth");
+        tap("Stereo Bluetooth");
+        await(() -> prefs.contains("bt"));
+        assertEquals(suite.flattenToString(), prefs.getString("bt", null));
+        ShadowActivity shadow = Shadow.extract(app);
+        assertEquals(suite, shadow.getNextStartedActivity().getComponent());
+        if (find(content(), "Stereo Bluetooth") == null) tap("Bluetooth");
+        tap("Stereo Bluetooth");
+        assertEquals(suite, shadow.getNextStartedActivity().getComponent());
+    }
+    @Test public void bluetoothDetailsOnlyListRelevantShortcutsAndRespectSelection() throws Exception {
+        ComponentName full = install("test.calls", "Bluetooth");
+        ComponentName audio = install("test.music", "BT Audio");
+        install("test.radio", "Radio");
+        tap("Settings");
+        tap("Bluetooth details");
+        await(() -> find(content(), "Suggested app") != null);
+        String summary = ((TextView) get("Suggested app")).getText().toString();
+        assertTrue(summary.startsWith("Suggested app\n" + full.flattenToString()));
+        assertTrue(summary.contains(audio.flattenToString()));
+        assertFalse(summary.contains("test.radio"));
+        assertFalse(prefs.contains("bt"));
+        app.onBackPressed();
+        prefs.edit().putString("bt", audio.flattenToString()).apply();
+        tap("Bluetooth details");
+        await(() -> find(content(), "Selected app") != null);
+        summary = ((TextView) get("Selected app")).getText().toString();
+        assertTrue(summary.startsWith("Selected app\n" + audio.flattenToString()));
+        tap("Back");
+        get("Bluetooth app");
+        tap("Back");
+        if (find(content(), "Stereo Bluetooth") == null) tap("Bluetooth");
+        tap("Stereo Bluetooth");
+        ShadowActivity shadow = Shadow.extract(app);
+        assertEquals(audio, shadow.getNextStartedActivity().getComponent());
+    }
+    @Test public void musicShortcutStillWorksWithoutAPhoneSuite() throws Exception {
+        ComponentName music = install("test.music", "BT Music");
+        if (find(content(), "Stereo Bluetooth") == null) tap("Bluetooth");
+        tap("Stereo Bluetooth");
+        await(() -> prefs.contains("bt"));
+        assertEquals(music.flattenToString(), prefs.getString("bt", null));
+    }
+    private GridView appGrid(int count) throws InterruptedException {
+        ViewGroup screen = (ViewGroup) content().getChildAt(0);
+        GridView grid = (GridView) screen.getChildAt(1);
+        await(() -> grid.getAdapter() != null);
+        assertEquals(count, grid.getCount());
+        return grid;
+    }
+
+    @Test public void allAppsOpensStockAppWithoutChangingShortcuts() throws Exception {
+        ComponentName radio = install("test.radio", "Radio");
+        tap("All apps");
+        GridView grid = appGrid(1);
+        View row = grid.getAdapter().getView(0, null, grid);
+        assertEquals("Radio", ((TextView) row).getText().toString());
+        assertTrue(grid.performItemClick(row, 0, 0));
+        ShadowActivity shadow = Shadow.extract(app);
+        assertEquals(radio, shadow.getNextStartedActivity().getComponent());
+        assertFalse(prefs.contains("eq") || prefs.contains("bt"));
+    }
+
+    @Test public void ambiguousEqualizerRequiresSelection() throws Exception {
+        install("test.audio", "EQ");
+        ComponentName eq = install("test.dsp", "Equalizer");
+        tap("Equalizer");
+        await(() -> find(content(), "Choose Equalizer app") != null);
+        assertFalse(prefs.contains("eq"));
+        ShadowActivity shadow = Shadow.extract(app);
+        assertNull(shadow.getNextStartedActivity());
+        GridView grid = appGrid(2);
+        for (int i = 0; i < grid.getCount(); i++) {
+            View row = grid.getAdapter().getView(i, null, grid);
+            if ("Equalizer".contentEquals(((TextView) row).getText())) {
+                assertTrue(grid.performItemClick(row, i, i));
+                break;
+            }
+        }
+        assertEquals(eq.flattenToString(), prefs.getString("eq", null));
+        tap("Equalizer");
+        assertEquals(eq, shadow.getNextStartedActivity().getComponent());
+    }
+
+    @Test public void threeTabsAndPhoneMenu() {
+        tap("Bluetooth");
+        get("Devices");
+        get("Stereo Bluetooth");
+        tap("Contacts");
+        get("Find someone to call");
+        tap("Back");
+        tap("Recents");
+        get("See your recent calls");
+        app.onBackPressed();
+        tap("Dial pad");
+        get("Dial pad");
+        app.onBackPressed();
+        tap("Audio player");
+        get("Next");
+        get("Previous");
+        tap("Home");
+        get("All apps");
+    }
+
+    @Test public void optionalPlayerAndSwitchSettings() {
+        tap("Settings");
+        tap("Automatic slide");
+        tap("Show car");
+        tap("Back");
+        assertTrue(prefs.getBoolean("slide",false));
+        assertFalse(prefs.getBoolean("car",true));
+        tap("Audio player");
+        app.onBackPressed();
+        get("All apps");
+    }
+
+    @Test public void touchingThePictureCancelsThePendingBluetoothSlide() {
+        tap("Settings");
+        tap("Automatic slide");
+        tap("Preview home");
+        ShadowLooper.getShadowMainLooper().idleFor(2,TimeUnit.SECONDS);
+        long now=android.os.SystemClock.uptimeMillis();
+        for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}) {
+            MotionEvent event=MotionEvent.obtain(now,now,action,700,300,0);
+            try {app.dispatchTouchEvent(event);}
+            finally {event.recycle();}
+        }
+        ShadowLooper.getShadowMainLooper().idleFor(8,TimeUnit.SECONDS);
+        get("All apps");
+        assertNull(find(content(),"Stereo Bluetooth"));
+    }
+
+    @Test public void automaticSlideOnceThenManualHomeStays() {
+        tap("Settings");
+        tap("Preview home");
+        ShadowLooper.getShadowMainLooper().idleFor(20,TimeUnit.SECONDS);
+        get("All apps");
+        tap("Settings");
+        tap("Automatic slide");
+        tap("Preview home");
+        ShadowLooper.getShadowMainLooper().idleFor(8,TimeUnit.SECONDS);
+        get("All apps");
+        ShadowLooper.getShadowMainLooper().idleFor(1,TimeUnit.SECONDS);
+        get("Stereo Bluetooth");
+        get("Devices");
+        tap("Home");
+        ShadowLooper.getShadowMainLooper().idleFor(12,TimeUnit.SECONDS);
+        get("All apps");
+        tap("Settings");
+        tap("Automatic slide");
+        tap("Preview home");
+        ShadowLooper.getShadowMainLooper().idleFor(12,TimeUnit.SECONDS);
+        get("All apps");
+    }
+}

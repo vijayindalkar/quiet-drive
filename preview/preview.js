@@ -1,0 +1,385 @@
+'use strict';
+
+// Browser-only simulation. Only the selected appearance is saved between visits.
+const $ = selector => document.querySelector(selector);
+const canvas = $('#canvas'), overlay = $('#overlay'), notice = $('#notice');
+const viewport = $('#viewport'), screenArea = $('#screen');
+const themeKey = 'quietdrive.preview.theme';
+const byId = id => THEMES.find(t=>t.id===id);
+const themes = THEMES.filter(t=>t.id!=='day');
+let theme = themes[0];
+try {
+  const saved = localStorage.getItem(themeKey);
+  theme = byId(saved==='light'?'day':saved) || theme;
+} catch { /* Storage is optional. */ }
+let dark = theme.id==='day'?themes[0]:theme;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+function fit() { screenArea.style.transform = `scale(${viewport.getBoundingClientRect().width / 1280})`; }
+new ResizeObserver(fit).observe(viewport);
+fit();
+
+const state = {page:'home', tab:'Devices', private:false, digits:'', filter:'All',
+  playing:true, session:true, track:0, time:78, bt:'Bluetooth', eq:'Equalizer', speed:'off', animated:true};
+const preferences = {'Car animation':true,'Automatic slide':false,'Playback controls':true,
+  'Show system bar':false,'Show car':true};
+const tracks = [
+  ['Night Drive','Mira Sen','After Hours',217],
+  ['Western Ghats — A Night Run Through the Mountains','Aaro & Co.','Open Roads',194],
+  ['Quiet Corners','The Ferns','First Light',246]
+];
+const contacts = ['Aarav','Dev','Isha','Maya','Nikhil','Priya','Ravi','Tara'];
+const recents = [[5,'Incoming','11 min ago'],[1,'Missed','35 min ago'],[3,'Outgoing','Yesterday'],[0,'Incoming','Yesterday']];
+const actions = {home:'Home', bluetooth:'Bluetooth', player:'Audio player', settings:'Settings',
+  eq:'Equalizer', apps:'All apps', prev:'Previous track', play:'Play or pause', next:'Next track'};
+const paths = {
+  Devices:'M7 2h10v20H7zM11 18h2',Contacts:'M4 4h16v17H4zM2 8h3M2 12h3M2 16h3M9 17c0-4 6-4 6 0M14.5 9a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
+  Recents:'M3 4v6h6M3.4 10a9 9 0 1 1 2 8M12 7v5l3 2',
+  'Dial pad':'M5 4h.6M12 4h.6M19 4h.6M5 10h.6M12 10h.6M19 10h.6M5 16h.6M12 16h.6M19 16h.6M12 22h.6',
+  bt:'M5 5l14 14-7 4V1l7 5L5 19', eq:'M5 3v9m0 5v4M12 3v4m0 5v9M19 3v9m0 5v4M3 14h4M10 10h4M17 14h4',
+  prev:'M5 4v16M19 4L8 12l11 8Z',next:'M19 4v16M5 4l11 8-11 8Z',
+  play:'M6 3l14 9-14 9Z',pause:'M6 4h4v16H6zM14 4h4v16h-4z',
+  back:'M10 5l-7 7 7 7M3 12h18', clear:'M9 5h13v14H9L2 12ZM12 9l6 6m-6 0 6-6',
+  arrow:'M9 6l6 6-6 6', home:'M3 10l9-8 9 8v11H3Z'
+};
+const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[key]}" ${['play','pause','prev','next'].includes(key)?'fill="currentColor"':''}/></svg>`;
+const btn = (key,label,style='',attrs='') => `<button class="btn ${style}" data-do="${key}" ${attrs}>${label}</button>`;
+const hot = (key,x,y,w,h) => `<button data-do="${key}" aria-label="${actions[key]}" class="hot" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"></button>`;
+const nav = hot('home',65,49,230,119)+hot('bluetooth',319,49,313,119)+hot('player',656,49,319,119)+
+  '<button data-do="theme" class="hot theme" aria-label="Themes"></button>'+hot('settings',1113,49,119,119);
+
+const still = (key='plate') => `<img class="backdrop" draggable="false" src="${theme[key]}" alt="">`;
+function swatch(t) {
+  return `<button data-do="choose-${t.id}" aria-pressed="${theme===t}" style="--paint:${t.accent};--paint2:${t.accent2};--tint:${t.tab};--ground:${t.base}">
+    <img alt="" draggable="false" src="${t.poster}"><span>${t.name}</span></button>`;
+}
+$('#finishes').innerHTML = themes.map(swatch).join('');
+function appearance() {
+  viewport.dataset.theme = theme.id;
+  viewport.dataset.mode = theme.id==='day'?'light':'dark';
+  const root = document.documentElement.style;
+  for (const prop of ['base','accent','accent2','panel','line','tab','edge','play']) root.setProperty('--'+prop, theme[prop]);
+  for (const el of $('#finishes').children) el.setAttribute('aria-pressed',el.dataset.do==='choose-'+theme.id);
+}
+appearance();
+function selectTheme(t) {
+  theme=t;
+  if (t.id!=='day') dark=t;
+  appearance();
+  render('home');
+  try { localStorage.setItem(themeKey,t.id); } catch { toast('Theme changed for this visit only'); }
+}
+function garage() {
+  return `<section class="settings garage"><div class="row">${btn('back',icon('back')+'Back')}<h2>Themes</h2>${btn('mode',theme.id==='day'?'Dark mode':'Light mode')}</div>
+    <div class="garage-grid">${themes.map(swatch).join('')}</div></section>`;
+}
+const mayMove = () => state.animated && !reduced.matches && !document.hidden && ['off','0'].includes(state.speed);
+let motionTimer, scrollTitle;
+function stopMotion() {
+  clearTimeout(motionTimer);
+  if (scrollTitle) scrollTitle.cancel();
+  scrollTitle=null;
+  const patch=$('.patch');
+  if (patch) patch.hidden=true;
+  $('.ticker')?.classList.remove('moving');
+}
+function startMotion() {
+  stopMotion();
+  $('header [data-do=replay]').disabled = !mayMove() || !preferences['Car animation'] || !preferences['Show car'];
+  if (!mayMove()) return;
+  const text=$('.ticker');
+  if (text) document.fonts.ready.then(()=>{
+    if (!text.isConnected || !mayMove()) return;
+    const extra=text.scrollWidth-text.clientWidth;
+    if (extra<=1 || scrollTitle) return;
+    text.classList.add('moving');
+    const travel=Math.max(1500,1100*extra/parseFloat(getComputedStyle(text).fontSize));
+    const duration=3300+2*travel;
+    const end='translateX(-'+extra+'px)';
+    scrollTitle=text.animate([{transform:'none'},{offset:1800/duration,transform:'none'},
+      {offset:(1800+travel)/duration,transform:end},{offset:(3300+travel)/duration,transform:end},
+      {transform:'none'}],{duration,iterations:state.page==='home'?Infinity:1});
+  });
+  const patch=$('.patch');
+  if (!patch || !preferences['Car animation']) return;
+  const asset=byId(theme.key);
+  let start=performance.now();
+  function tick() {
+    if (!mayMove() || !patch.isConnected) return;
+    const elapsed=performance.now()-start;
+    const index=Math.floor((elapsed-950)/asset.step);
+    if (index>=20) {
+      patch.hidden=true;
+      start+=18000;
+    } else if (index>=0) {
+      patch.src=asset.frames[asset.mirror && index>=10?19-index:index];
+      patch.hidden=false;
+    }
+    const next=start+950+(index>=20?0:(Math.max(-1,index)+1)*asset.step);
+    motionTimer=setTimeout(tick,Math.max(1,Math.ceil(next-performance.now())));
+  }
+  motionTimer=setTimeout(tick,950);
+}
+let timer, tip, returnFocus;
+function cancel() { clearTimeout(timer); }
+function toast(text) {
+  clearTimeout(tip);
+  notice.textContent = text;
+  notice.hidden = false;
+  tip = setTimeout(()=>notice.hidden=true,2400);
+}
+function closeDialog() {
+  if (overlay.hidden) return;
+  overlay.hidden = true;
+  overlay.replaceChildren();
+  canvas.inert = false;
+  if (returnFocus?.isConnected) returnFocus.focus({preventScroll:true});
+}
+function dialog(title,content,action='') {
+  closeDialog();
+  returnFocus = document.activeElement;
+  canvas.inert = true;
+  overlay.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <h2 id="dialog-title">${title}</h2>${content}<div class="row">${btn('close',action?'Cancel':'Done')}${action}</div></div>`;
+  overlay.hidden = false;
+  overlay.querySelector('button').focus({preventScroll:true});
+}
+function external(title,body) { dialog(title,`<p class="message">${body}</p>`); }
+
+
+function gauge() {
+  if (state.speed==='off') return '';
+  const unknown=state.speed==='-1';
+  return `<div class="speed"><div>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-dasharray="1 3.15" d="M2 16a10 10 0 1 1 20 0"/><path d="M11 15l6-7"/></svg>
+    <strong>${unknown?'––':state.speed}</strong>km/h</div>${unknown?'No signal':''}</div>`;
+}
+function stage(known) {
+  const asset=byId(theme.key);
+  const [x,y,w,h]=asset.rect;
+  const [song,artist,,length]=tracks[state.track];
+  return `<div class="stage ${theme.key}" aria-label="${asset.name}">
+    <img class="poster" src="${asset.poster}" alt="${asset.name}" draggable="false">
+    <img class="patch" hidden alt="" style="left:${100*x/836}%;top:${100*y/470}%;width:${100*w/836}%;height:${100*h/470}%">
+    </div><div class="track-label ${state.speed!=='off'?'with-speed':''}">
+      <div class="label"><span><i></i><i></i><i></i><i></i></span>${known?(state.playing?'NOW PLAYING':'PAUSED'):'AUDIO SOURCE'}</div>
+      <h2 class="clip"><span class="ticker">${known?song:'Bluetooth'}</span></h2>
+      <p>${known?artist:'Play from your phone'}</p>
+      ${known?`<div class="meter"><div id="progress" style="width:${100*state.time/length}%"></div>
+      <div class="times"><span id="elapsed">${format(state.time)}</span><span>${format(length)}</span></div></div>`:''}
+      ${gauge()}</div>`;
+}
+function home() {
+  const known=state.session && !state.private;
+  return (preferences['Show car']?still()+stage(known):still('Ribbon')+gauge()) + nav +
+    hot('eq',60,535,275,150)+hot('apps',945,535,275,150) +
+    (preferences['Playback controls'] ?
+       (known ? `<div class="home-control">${state.playing?'<i></i><i></i>':icon('play')}</div>`:'') +
+       hot('prev',430,535,125,150)+hot('play',571,535,139,150)+hot('next',725,535,125,150)
+       : '<div class="hide-controls"></div>');
+}
+function bookRows(query='') {
+  const recent = state.tab==='Recents';
+  const rows = recent ? recents.filter(r=>state.filter==='All'||r[1]===state.filter) : contacts.map((_,i)=>[i]);
+  return rows.filter(([i])=>(contacts[i]+' 00000 0000'+i).toLowerCase().includes(query.trim().toLowerCase()))
+    .map(([i,type,time])=>btn('person-'+i,`${contacts[i]} <span class="subtle">${recent?type+' · '+time:'00000 0000'+i}</span>`))
+    .join('') || '<p class="message">No matches</p>';
+}
+function phonePanel() {
+  const tab = state.tab;
+  if (tab==='Dial pad') return `<div class="row">${btn('clear','Clear')}<output id="digits">${state.digits||'Enter number'}</output>
+    ${btn('erase',icon('clear'),'','aria-label="Delete digit"')}</div>
+    <div class="digits">${[...'123456789*0#'].map(n=>btn('digit-'+n,n)).join('')}</div>${btn('dial','Open dialer','primary')}`;
+  const title = `<h2>${tab}</h2>`;
+  if (state.private) return title+`<p class="message">The stereo keeps Bluetooth data inside its own app. Open Stereo Bluetooth to see ${tab==='Recents'?'recent calls':tab.toLowerCase()}.</p>${btn('stock','Open Bluetooth','primary')}`;
+  if (tab==='Devices') return title +
+    ['iPhone','Pixel 8','Galaxy A54'].map((name,i)=>`<div class="device ${i?'':'chosen'}">${name}<span>${i?'Paired':'Connected'}</span></div>`).join('')+
+    btn('manage','Manage devices','primary');
+  const search = '<input type="search" class="field" id="search" placeholder="Search name or number" aria-label="Search contacts" autocomplete="off">';
+  const filters = `<div class="row">${['All','Incoming','Outgoing','Missed'].map(kind=>btn('filter-'+kind,kind,state.filter===kind?'chosen':'')).join('')}</div>`;
+  return title+(tab==='Contacts'?search:filters)+`<div id="rows" class="list">${bookRows()}</div>`;
+}
+function bluetooth() {
+  return still('Bluetooth')+nav+`<div class="content">
+    <aside class="stack">${['Devices','Contacts','Recents','Dial pad'].map(t=>btn('tab-'+t,icon(t)+t,state.tab===t?'chosen':'')).join('')}
+    ${btn('stock',icon('bt')+'Stereo Bluetooth')}</aside>
+    <div class="panel">${phonePanel()}</div></div>`;
+}
+function format(t) { return Math.floor(t/60)+':'+String(t%60).padStart(2,'0'); }
+function player() {
+  const [song,artist,album,length] = tracks[state.track];
+  const metadata = state.private ? '<h2>Bluetooth audio</h2><p class="message">Track details are only available in the stereo app.</p>' :
+    `<h2 class="clip"><span class="ticker">${song}</span></h2><p>${artist} · ${album}</p>
+    <input type="range" id="seek" min="0" max="${length}" value="${state.time}" aria-label="Seek">
+    <label for="seek"><span id="elapsed">${format(state.time)}</span><span>${format(length)}</span></label>`;
+  return still('Player')+nav+`<div class="content player"><div class="song">
+    <div class="source">${icon('bt')}${state.private?'Stereo Bluetooth':'iPhone · Bluetooth'}</div>
+    ${metadata}<div class="transport">${['prev','play','next'].map(key=>
+      btn(key,icon(key==='play'&&state.playing&&!state.private?'pause':key),key==='play'?'primary':'',`aria-label="${actions[key]}"`)).join('')}</div></div>
+    <aside>${btn('eq',icon('eq')+'Equalizer')}${btn('stock',icon('bt')+'Stereo Bluetooth')}</aside></div>`;
+}
+
+const speeds = {off:'Off','0':'0 km/h','48':'48 km/h','-1':'No signal'};
+function setSpeed(value) {
+  state.speed=value;
+  $('#speed').value=value;
+  render('home');
+}
+function settings(apps) {
+  const link = (id,label,detail='') => btn(id,label+(detail?'<span>'+detail+'</span>':icon('arrow')));
+  const items = apps ? ['Bluetooth','Equalizer','Music','Radio','Files','Settings'].map((label,i)=>
+    link(['stock','eq','player','radio','files','settings'][i],label)).join('') :
+    link('theme','Themes',theme.name)+link('checks','Setup &amp; checks')+link('pick-bt','Bluetooth app',state.bt)+link('pick-eq','Equalizer app',state.eq)+
+    link('speed','Vehicle speed',speeds[state.speed])+link('songs','Song access')+
+    Object.entries(preferences).filter(([key])=>state.animated || !['Car animation','Automatic slide'].includes(key))
+      .map(([key,value])=>btn('pref-'+key,key+'<span>'+(value?'On':'Off')+'</span>','',`aria-pressed="${value}"`)).join('')+
+    link('system','System settings')+link('default','Default home app')+link('details','Bluetooth details')+link('replay','Preview home');
+  return `<div class="settings"><div class="row">${btn('back',icon('back')+'Back')}<h2>${apps?'All apps':'Settings'}</h2></div><div class="grid">${items}</div></div>`;
+}
+let fromThemes='home';
+function render(page, intro=false, slide=false) {
+  cancel();
+  stopMotion();
+  closeDialog();
+  notice.hidden = true;
+  if (page!=='bluetooth') { state.digits=''; state.tab='Devices'; }
+  if (page==='themes' && state.page!=='themes') fromThemes=state.page;
+  state.page = page;
+  const old = canvas.lastElementChild;
+  const view = document.createElement('div');
+  view.className = 'page';
+  view.innerHTML = page==='home'?home():page==='bluetooth'?bluetooth():page==='player'?player():page==='themes'?garage():settings(page==='apps');
+  if (preferences['Show system bar']) view.insertAdjacentHTML('beforeend',
+    `<div class="system-bar"><button data-do="back" aria-label="System back">${icon('back')}</button><button data-do="home" aria-label="System home">${icon('home')}</button><button data-do="system">Android settings</button></div>`);
+  if (old && slide) {
+    old.inert = true;
+    old.classList.add('old');
+    view.classList.add('switching');
+    canvas.append(view);
+    setTimeout(()=>old.remove(),450);
+  } else canvas.replaceChildren(view);
+  startMotion();
+  if (intro && mayMove() && preferences['Automatic slide'] && preferences['Car animation'])
+    timer=setTimeout(()=>render('bluetooth',false,true),8600);
+}
+function transport(action) {
+  if (state.private) { toast('Media button simulated · Stereo Bluetooth'); return; }
+  state.session = true;
+  if (action==='play') state.playing = !state.playing;
+  else {
+    state.track = (state.track+(action==='prev'?tracks.length-1:1))%tracks.length;
+    state.time = 0;
+  }
+  render(state.page);
+}
+setInterval(()=>{
+  if (document.hidden || !state.playing || state.private) return;
+  state.time++;
+  if (state.time>=tracks[state.track][3]) {
+    state.track = (state.track+1)%tracks.length;
+    state.time = 0;
+    if (overlay.hidden && ['home','player'].includes(state.page)) render(state.page);
+  }
+  if ($('#seek')) $('#seek').value=state.time;
+  if ($('#elapsed')) $('#elapsed').textContent=format(state.time);
+  if ($('#progress')) $('#progress').style.width=(100*state.time/tracks[state.track][3])+'%';
+},1000);
+function askDial(who) {
+  if (!who) { toast('Enter a number first'); return; }
+  dialog('Open dialer?',`<p class="message">${who}<br>This preview cannot place calls.</p>`,btn('confirm','Simulate','primary'));
+}
+function doAction(key) {
+  switch(key) {
+    case 'theme': render('themes');return;
+    case 'mode': selectTheme(theme.id==='day'?dark:byId('day'));return;
+    case 'static': case 'animated':
+      state.animated=key==='animated';
+      for (const el of document.querySelectorAll('header .segment button')) el.setAttribute('aria-pressed',el.dataset.do===key);
+      render('home');return;
+    case 'checks':
+      dialog('Setup &amp; checks',`<p class="message">Browser preview · ${state.animated?'Animated':'Still'}<br>
+        Bluetooth shortcut · ${state.bt}<br>Song access · ${state.private?'Private':'Visible'}<br>
+        Media · ${state.private?'Unavailable':tracks[state.track][0]}<br>Speed · ${speeds[state.speed]}</p>`+btn('default','Default home app'));return;
+    case 'speed':
+      dialog('Vehicle speed',`<p class="message">Simulation only. The stereo uses a paired OBD-II adapter.</p>
+        <div class="grid">${[...$('#speed').options].map(o=>btn('speed-'+o.value,o.text,state.speed===o.value?'chosen':'')).join('')}</div>`);return;
+    case 'replay': render('home',true); return;
+    case 'expand': {
+      const wide = document.body.classList.toggle('expanded');
+      const b = $('button[data-do="expand"]');
+      b.title = wide?'Restore size':'Expand preview';
+      b.setAttribute('aria-label',b.title);
+      b.querySelector('path').setAttribute('d',wide?'M4 10h6V4m4 0v6h6m0 4h-6v6m-4 0v-6H4':'M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6');
+      return;
+    }
+    case 'visible': case 'private':
+      state.private = key==='private';
+      for (const el of document.querySelectorAll('footer .segment button')) el.setAttribute('aria-pressed',el.dataset.do===key);
+      render(['player','home'].includes(state.page)?state.page:'bluetooth');return;
+    case 'home': case 'player': case 'settings': case 'apps': render(key); return;
+    case 'bluetooth': state.tab='Devices'; render('bluetooth'); return;
+    case 'back':
+      if (!overlay.hidden) closeDialog();
+      else if (state.page==='themes') render(fromThemes);
+      else if (state.page==='bluetooth' && state.tab!=='Devices') doAction('bluetooth');
+      else render('home');
+      return;
+    case 'prev': case 'next': case 'play': transport(key); return;
+    case 'close': closeDialog(); return;
+    case 'confirm': closeDialog(); toast('Dialer preview complete · No call placed'); return;
+    case 'stock': external(state.bt,'On the stereo, this opens your selected Bluetooth app for pairing, calls and audio.'); return;
+    case 'details': external('Bluetooth details','Selected app · '+state.bt+'<br>Android 9 · '+(state.private?'Private stereo module':'Visible to Android')); return;
+    case 'songs': external('Song access','On the stereo, notification access can let Quiet Drive read track details from supported media sessions. The preview uses sample tracks only.'); return;
+    case 'manage': external('Manage devices','Pair or disconnect a phone in the stereo’s Bluetooth settings. This preview cannot change your devices.'); return;
+    case 'eq': external(state.eq,'This shortcut opens the stereo’s own sound controls. Equalizer adjustments stay on the stereo.'); return;
+    case 'radio': case 'files': external(key==='radio'?'Radio':'Files','This shortcut opens an installed stereo app.'); return;
+    case 'system': case 'default': external(key==='system'?'System settings':'Default home app','On the stereo this opens Android settings. Your browser settings are unchanged.'); return;
+    case 'dial': askDial(state.digits);return;
+    case 'clear': case 'erase': state.digits=key==='clear'?'':state.digits.slice(0,-1);break;
+    default:
+      if (key.startsWith('choose-')) { selectTheme(byId(key.slice(7)));return; }
+      if (key.startsWith('speed-')) { setSpeed(key.slice(6));return; }
+      if (key.startsWith('person-')) { askDial(contacts[Number(key.slice(7))]); return; }
+      if (key.startsWith('digit-')) state.digits=(state.digits+key.slice(6)).slice(0,18);
+      else if (key.startsWith('tab-')) { state.tab=key.slice(4);state.digits='';render('bluetooth');return; }
+      else if (key.startsWith('filter-')) { state.filter=key.slice(7);render('bluetooth');return; }
+      else if (key.startsWith('pref-')) { const k=key.slice(5);preferences[k]=!preferences[k];render('settings');return; }
+      else if (key.startsWith('pick-')) {
+        const id=key.slice(5), bt=id==='bt';
+        const choices=bt?['Bluetooth','BT Music']:['Equalizer','Sound settings'];
+        dialog(bt?'Bluetooth app':'Equalizer app',choices.map(c=>btn('set-'+id+'-'+c,c,state[id]===c?'chosen':'')).join(''));return;
+      } else if (key.startsWith('set-')) {state[key.slice(4,6)]=key.slice(7);render('settings');return;}
+  }
+  if ($('#digits')) $('#digits').textContent=state.digits||'Enter number';
+}
+document.addEventListener('pointerdown',cancel,true);
+document.addEventListener('keydown',e=>{
+  cancel();
+  if (e.key==='Escape') doAction('back');
+  if (e.target.matches('input, select') || !overlay.hidden) return;
+  if (state.page==='bluetooth' && state.tab==='Dial pad') {
+    if (/^[0-9*#]$/.test(e.key)) doAction('digit-'+e.key);
+    if (e.key==='Backspace') doAction('erase');
+  }
+});
+document.addEventListener('click',e=>{
+  cancel();
+  const b=e.target.closest('button[data-do]');
+  if (b) doAction(b.dataset.do);
+  else if (e.target===overlay) closeDialog();
+});
+document.addEventListener('input',e=>{
+  if (e.target.id==='search') $('#rows').innerHTML=bookRows(e.target.value);
+  if (e.target.id==='seek') {
+    state.time=Number(e.target.value);state.session=true;
+    $('#elapsed').textContent=format(state.time);
+  }
+});
+$('#speed').addEventListener('change',e=>setSpeed(e.target.value));
+function updateMotion() {
+  cancel();
+  startMotion();
+}
+document.addEventListener('visibilitychange', updateMotion);
+reduced.addEventListener('change', updateMotion);
+render('home',true);
+

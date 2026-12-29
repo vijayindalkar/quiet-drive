@@ -1,0 +1,65 @@
+# Building Quiet Drive 2.1
+
+Run these commands in the launcher folder. Neither build connects to a stereo.
+
+```sh
+./build.sh
+./build.sh --static
+(cd dist && shasum -a 256 -c QuietDrive-2.1.apk.sha256 QuietDrive-2.1-Static.apk.sha256)
+```
+
+The signed outputs are `dist/QuietDrive-2.1.apk` and `dist/QuietDrive-2.1-Static.apk`. Both use `in.quietdrive.home`, version code 4 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo.
+
+## Tools
+
+The project uses Bash, Python 3.9 or later, [libwebp](https://developers.google.com/speed/webp/download) with `cwebp` on PATH, JDK 21, Android SDK Platform 35 and Android Build Tools 36.0.0. It compiles Java 8 sources for devices running Android 6.0 or later, with Android 15 as its target. There are no app dependencies to download at build time.
+
+Install [Temurin JDK 21](https://adoptium.net/temurin/releases/?version=21) and [Android SDK Manager](https://developer.android.com/tools/sdkmanager). Point `JAVA_HOME` at the JDK and `ANDROID_HOME` at the SDK. Set `QD_JAVA_HOME` or `QD_SDK_ROOT` to override the local tool directories. Use SDK Manager to install the two required Android packages.
+
+```sh
+sdkmanager "platforms;android-35" "build-tools;36.0.0"
+```
+
+[Android Asset Packaging Tool](https://developer.android.com/tools/aapt2) links resources and the manifest. The JDK compiles the Java sources. The script runs `com.android.tools.r8.R8` from `build-tools/36.0.0/lib/d8.jar` to shrink and optimize DEX, keeping the manifest entry points `HomeActivity` and `MediaAccess`. Save each edition’s `mapping.txt` with its build records to interpret crash traces. [zipalign](https://developer.android.com/tools/zipalign) aligns the archive. [apksigner](https://developer.android.com/tools/apksigner) signs and verifies the final package. File alignment, signature and package metadata are checked before replacing an earlier output. These checks do not exercise physical Bluetooth, audio or camera hardware.
+
+### Original Mac toolchain
+
+The 2.1 release build used Eclipse Temurin 21.0.13.1+2 for macOS ARM64, Android Platform 35 revision 2 and Build Tools 36.0.0. The downloads were checked against the [Adoptium release](https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13.1%2B2) and [Google SDK repository](https://dl.google.com/android/repository/repository2-3.xml). For reference, the SHA-256 digests of the downloaded archives are below.
+
+```text
+48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14  OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz
+0988cacad01b38a18a47bac14a0695f246bc76c1b06c0eeb8eb0dc825ab0c8e0  platform-35_r02.zip
+04e7f3a72044de4926fa038fa0e251a37bba1e1c3fb8beab6f8401bfd9eb4bf3  build-tools_r36_macosx.zip
+```
+
+## Preserving app updates
+
+Keep a private encrypted backup of the **entire** `../.tools/quietdrive-signing/` directory. The folder and files are owner-only on creation and are excluded from the project’s Git records. Do not include them in public archives. The signing key and password file are both needed for future updates. A source-only copy generates a different identity on its first build unless you restore this folder or point `QD_SIGNING_DIR` at the backup first.
+
+For each release increase `android:versionCode`, change `android:versionName`, keep `in.quietdrive.home` as the package and sign with the same key. Android uses the package and signing identity to decide whether it can update an installed copy. Signing is local and independent of the Car Home publisher.
+
+## Artwork and motion
+
+Use the bundled assets. The build runs `cwebp` on `assets/drive.webp` and `assets/garage/*.webp`, staging one resized image per car. Only these images, Manrope and licence notices enter the APK assets. Desktop overlay frames, previews and videos stay out.
+
+[Dashboard](src/in/quietdrive/home/Dashboard.java) defines colors and geometry. [DashboardView](src/in/quietdrive/home/DashboardView.java) handles Home drawing and long titles. [DriveFrames](src/in/quietdrive/home/DriveFrames.java) caches the active car image. Animated draws details on Android Canvas with [CarMotion](src/in/quietdrive/home/CarMotion.java) and [MovingParts](src/in/quietdrive/home/MovingParts.java). Static substitutes [a disabled implementation](static/CarMotion.java) at compile time and skips car and ribbon motion, title scrolling and automatic slides.
+
+If you edit [the audio bar SVG](assets/audio.svg), run `python3 test/import_svg.py` before building to regenerate [AudioMotion.java](src/in/quietdrive/home/AudioMotion.java).
+
+## Verification and desktop previews
+
+After `./build.sh`, run `python3 qa/run.py` once to fetch dependencies verified against [dependencies.lock](qa/dependencies.lock). Repeat with `python3 qa/run.py --offline`. The [Robolectric suite](qa/) uses Animated classes and resources on simulated Android 9. See [performance and verification](PERFORMANCE.md) for measured results and [speed checks](OBD.md) for hardware limits.
+
+For the browser demo, use the JDK, Python and the libwebp command-line tools. The optional video export also needs `img2webp` and FFmpeg with libx264.
+
+```sh
+./preview.sh --still
+python3 preview/pack.py
+PLAYWRIGHT=/path/to/node_modules/playwright node test/Browser.cjs
+```
+
+[Preview.java](test/Preview.java) checks geometry and renders stills with `dwebp`. The packer embeds those layouts and desktop overlays in `dist/QuietDrive.html`. The last command needs Node.js, Playwright and Chrome for a browser smoke test. Run `./preview.sh` without `--still` to also generate the silent clips in `dist/animations/` and the `dist/QuietDrive-Themes.mp4` reel. Desktop rendering can differ from Android’s native drawing.
+
+To render the separate transparent WagonR clip from the supplied preview layers, run `PLAYWRIGHT=/path/to/node_modules/playwright node wink/character.cjs`.
+
+The artwork needed to build both editions and the browser demo is included in `assets/`. The optional original-art import scripts in `wink/` require source images that are not included.

@@ -1,0 +1,649 @@
+package in.quietdrive.home;
+
+import android.app.Activity;
+import android.media.session.PlaybackState;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.widget.FrameLayout;
+import android.view.MotionEvent;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.BaseAdapter;
+import android.widget.Button;
+import android.widget.GridView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import static in.quietdrive.home.Dashboard.*;
+
+public final class HomeActivity extends Activity {
+    private static final int CHECKS=-10, GARAGE=-9, SPEED=-8, SPEED_PERMISSION=5403;
+    private static final String OBD_ADDRESS="obdAddress";
+    private static final int PHONE=-7, PLAYER_PAGE=-6, BT_PAGE=-5, DETAILS=-4, HOME=-3, PREFS=-2, DRAWER=-1;
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private int page=HOME,previous=HOME,generation;
+    private SharedPreferences prefs;
+    Palette palette;
+    private DashboardView dashboard;
+    private float unit;
+    Typeface body,headline;
+    private int span;
+    private boolean active;
+    private Playback playback;
+    private Stereo stereo;
+    private PhoneBook phone;
+    private ObdSpeed speed;
+    private interface Received { void ready(List<Apps.Item> apps); }
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        prefs=getSharedPreferences("quiet",MODE_PRIVATE);
+        applyTheme(prefs.getBoolean("light",false)?DAY:darkTheme());
+        body=DashboardView.Drawing.font(this,"Manrope",Typeface.DEFAULT_BOLD);
+        headline=Typeface.SERIF;
+        sizes();
+        playback=new Playback(this,this::audioChanged);
+        home(saved==null);
+    }
+    private void sizes() {
+        int w=getResources().getDisplayMetrics().widthPixels;
+        int h=getResources().getDisplayMetrics().heightPixels;
+        unit=Math.max(.55f,Math.min(w/700f,h/465f));
+        span=w>1.28f*h?2:1;
+    }
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);setIntent(i);
+        if(page!=HOME)showHome();
+    }
+    @Override public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        sizes();
+        if(page==CHECKS)checks();
+        else if(page==PREFS)settings();
+        else if(page==DETAILS)bluetoothDetails();
+        else if(page==GARAGE)themes();
+        else if(page==SPEED)speedSettings();
+        else if(page!=HOME)showHome();
+    }
+    @Override protected void onResume(){
+        super.onResume();active=true;
+        playback.start();
+        if(stereo!=null)stereo.resume();
+        if(phone!=null)phone.resume();
+        if(page==SPEED)speedSettings();
+        else if(page==CHECKS)checks();
+        else startSpeed();
+        if(dashboard!=null)dashboard.resume();
+        audioChanged();
+    }
+    @Override protected void onPause(){
+        active=false;
+        if(dashboard!=null)dashboard.settle();
+        stopPanels();
+        playback.stop();
+        super.onPause();
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent e){
+        if(dashboard!=null&&e.getActionMasked()==MotionEvent.ACTION_DOWN)dashboard.cancelAutomatic();
+        return super.dispatchTouchEvent(e);
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent e){
+        if(dashboard!=null&&e.getAction()==KeyEvent.ACTION_DOWN)dashboard.cancelAutomatic();
+        return super.dispatchKeyEvent(e);
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] names,int[] grants) {
+        super.onRequestPermissionsResult(code,names,grants);
+        if(!active)return;
+        if((code==5400||code==5401)&&phone!=null)phone.resume();
+        if(code==5402&&stereo!=null)stereo.permissionsChanged();
+        if(code==SPEED_PERMISSION&&page==SPEED)speedSettings();
+    }
+    private void stopPanels(){
+        if(speed!=null){
+            speed.stop();
+            if(page==HOME&&dashboard!=null)dashboard.speed(true,-1,"Disconnected");
+        }
+        if(phone!=null)phone.stop();
+        if(stereo!=null)stereo.stop();
+    }
+    private void leave(){
+        if(dashboard!=null)dashboard.settle();
+        stopPanels();
+        phone=null;stereo=null;dashboard=null;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        generation++;
+    }
+    @Override protected void onDestroy(){leave();worker.shutdownNow();super.onDestroy();}
+    @Override public void onBackPressed(){
+        if(page==DETAILS||page==SPEED||page==CHECKS)settings();
+        else if((page==BLUETOOTH||page==EQUALIZER)&&previous==CHECKS)checks();
+        else if(page==GARAGE&&previous==PLAYER_PAGE)tab(PLAYER,false);
+        else if(page==GARAGE&&previous==BT_PAGE)tab(BLUETOOTH,false);
+        else if(page==PHONE)tab(BLUETOOTH,false);
+        else if(page==PREFS||page==DRAWER||page==BT_PAGE||page==PLAYER_PAGE)showHome();
+        else if(page!=HOME){if(previous==PREFS)settings();else showHome();}
+        else if(!getIntent().hasCategory(Intent.CATEGORY_HOME))finish();
+    }
+    @SuppressWarnings("deprecation")
+    private void applyTheme(Palette theme) {
+        palette=theme;
+        android.view.Window window=getWindow();
+        window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(palette.base));
+        window.setStatusBarColor(palette.base);
+        int flags=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if(android.os.Build.VERSION.SDK_INT>=26) {
+            flags|=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            window.setNavigationBarColor(palette.base);
+        }
+        View decor=window.getDecorView();
+        int current=decor.getSystemUiVisibility();
+        decor.setSystemUiVisibility(palette.light?current|flags:current&~flags);
+    }
+    private Palette darkTheme(){
+        String selected=prefs.getString("theme",NIGHT.key);
+        for(Palette theme:THEMES)if(theme.key.equals(selected))return theme;
+        return NIGHT;
+    }
+    private void themes(){
+        if(page!=GARAGE)previous=page;
+        page=GARAGE;
+        Button mode=button(palette.light?"Dark mode":"Light mode",()->pickTheme(palette.light?darkTheme():DAY));
+        mode.setGravity(Gravity.CENTER);
+        LinearLayout frame=frame("Themes",mode);
+        ThemePicker picker=new ThemePicker(this,span>1?4:2,worker,this::pickTheme);
+        frame.addView(picker,new LinearLayout.LayoutParams(-1,0,1));
+    }
+    private void pickTheme(Palette theme){
+        SharedPreferences.Editor edit=prefs.edit().putBoolean("light",theme.light);
+        if(!theme.light)edit.putString("theme",theme.key);
+        edit.apply();
+        applyTheme(theme);
+        showHome();
+    }
+    private void systemBar(boolean hide) {
+        int flag=WindowManager.LayoutParams.FLAG_FULLSCREEN;
+        if(hide)getWindow().addFlags(flag);else getWindow().clearFlags(flag);
+    }
+    void showHome(){home(false);}
+    private void home(boolean intro){
+        leave();
+        page=HOME;
+        systemBar(!prefs.getBoolean("bar",false));
+        boolean motion=CarMotion.ENABLED&&prefs.getBoolean("motion",true);
+        boolean auto=CarMotion.ENABLED&&intro&&prefs.getBoolean("slide",false);
+        dashboard=new DashboardView(this,palette,motion,prefs.getBoolean("transport",true),
+            this::act,HOME_TAB,null,prefs.getBoolean("car",true),auto?this::automaticSlide:null);
+        setContentView(dashboard);
+        startSpeed();
+        audioChanged();
+    }
+    private void automaticSlide(){
+        if(active&&page==HOME&&prefs.getBoolean("slide",false))tab(BLUETOOTH,true);
+    }
+    void tab(int id,boolean slide){
+        DashboardView last=dashboard;
+        leave();
+        page=id==BLUETOOTH?BT_PAGE:PLAYER_PAGE;
+        systemBar(!prefs.getBoolean("bar",false));
+        stereo=new Stereo(this,playback,id);
+        dashboard=new DashboardView(this,palette,false,false,this::act,id,stereo.view(),false,null);
+        if(CarMotion.ENABLED&&slide&&last!=null&&last.getWidth()>0) {
+            FrameLayout deck=new FrameLayout(this);
+            int width=last.getWidth();
+            ((ViewGroup)last.getParent()).removeView(last);
+            last.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            deck.addView(last,-1,-1);
+            deck.addView(dashboard,-1,-1);
+            dashboard.setTranslationX(width);
+            setContentView(deck);
+            last.animate().translationX(-width).setDuration(410).withEndAction(()->deck.removeView(last)).start();
+            dashboard.animate().translationX(0).setDuration(410).start();
+        }else setContentView(dashboard);
+        if(active)stereo.resume();
+    }
+    void phonePage(int mode){
+        page=PHONE;
+        LinearLayout body=frame(mode==PhoneBook.CONTACTS?"Contacts":mode==PhoneBook.RECENTS?"Recent calls":"Dial pad");
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        phone=new PhoneBook(this,mode,this::stock);
+        body.addView(phone.view(),new LinearLayout.LayoutParams(-1,0,1));
+        if(active)phone.resume();
+    }
+    void stock(){shortcut(BLUETOOTH);}
+    void eq(){shortcut(EQUALIZER);}
+    void audioChanged(){
+        if(!active)return;
+        if(page==HOME&&dashboard!=null)dashboard.track(playback.snapshot());
+        if(page==PLAYER_PAGE&&stereo!=null)stereo.media();
+    }
+    private void act(int id,boolean held) {
+        if(dashboard!=null)dashboard.cancelAutomatic();
+        switch(id) {
+            case BLUETOOTH: if(held)list(id);else tab(id,false);break;
+            case HOME_TAB:showHome();break;
+            case PLAYER:tab(id,false);break;
+            case EQUALIZER:if(held)list(id);else shortcut(id);break;
+            case SETTINGS:settings();break;
+            case THEME:themes();break;
+            case APPS:list(DRAWER);break;
+            case PLAY:playback.press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);break;
+            case PREV:playback.press(KeyEvent.KEYCODE_MEDIA_PREVIOUS);break;
+            case NEXT:playback.press(KeyEvent.KEYCODE_MEDIA_NEXT);break;
+        }
+    }
+    private void enumerate(Received done) {
+        final int request=++generation;
+        worker.execute(()->{
+            List<Apps.Item> rows;
+            try{rows=Apps.available(getApplicationContext());}
+            catch(RuntimeException e){rows=Collections.emptyList();}
+            final List<Apps.Item> items=rows;
+            runOnUiThread(()->{
+                if(request==generation&&!isFinishing()&&!isDestroyed())done.ready(items);
+            });
+        });
+    }
+    private String keyFor(int slot){return slot==BLUETOOTH?"bt":"eq";}
+    private void shortcut(int slot) {
+        String id=prefs.getString(keyFor(slot),null);
+        if(id!=null) {
+            if(!launch(id)) {
+                prefs.edit().remove(keyFor(slot)).remove(keyFor(slot)+"Label").apply();
+                list(slot);
+            }
+            return;
+        }
+        enumerate(items->{
+            if(!active)return;
+            Apps.Item guess=Apps.likely(items,slot);
+            if(guess==null||!launch(guess.id))list(slot);
+            else save(slot,guess);
+        });
+    }
+    private boolean launch(String id) {
+        try{startActivity(Apps.intent(id));return true;}
+        catch(RuntimeException e){return false;}
+    }
+    private void save(int slot, Apps.Item item) {
+        String k=keyFor(slot);
+        prefs.edit().putString(k,item.id).putString(k+"Label",item.label).apply();
+    }
+    private void openSystem(boolean chooseHome) {
+        try {
+            startActivity(new Intent(chooseHome?Settings.ACTION_HOME_SETTINGS:Settings.ACTION_SETTINGS));
+        } catch(RuntimeException e) {
+            if(chooseHome)openSystem(false);else toast("Use the stereo’s Settings button.");
+        }
+    }
+    private void toast(String text){Toast.makeText(this,text,Toast.LENGTH_SHORT).show();}
+
+    // The app drawer and settings use ordinary Android views for focus, scrolling and text.
+    int px(float s){return Math.round(unit*s);}
+    private LinearLayout layout(boolean column){
+        LinearLayout v=new LinearLayout(this);
+        v.setOrientation(column?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
+        v.setGravity(Gravity.CENTER_VERTICAL);return v;
+    }
+    private GradientDrawable shape(int color,int border){
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(px(15));
+        d.setStroke(Math.max(px(1),1),border);return d;
+    }
+    StateListDrawable surface() {
+        StateListDrawable s=new StateListDrawable();
+        s.addState(new int[]{android.R.attr.state_pressed},shape(palette.active,palette.accent));
+        s.addState(new int[]{android.R.attr.state_focused},shape(palette.active,palette.accent));
+        s.addState(new int[]{},shape(palette.panel,palette.line));return s;
+    }
+    Button button(String title, Runnable tap) {
+        Button v=new Button(this);
+        v.setAllCaps(false);v.setText(title);v.setTypeface(body);v.setTextColor(palette.ink);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(18));v.setElevation(0);
+        v.setStateListAnimator(null);v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END);
+        v.setBackground(surface());v.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+        v.setPadding(px(18),0,px(18),0);
+        v.setOnClickListener(b->tap.run());
+        return v;
+    }
+    private LinearLayout frame(String title) {return frame(title,null);}
+    private LinearLayout frame(String title,Button action) {
+        leave();
+        systemBar(false);
+        LinearLayout main=layout(true);main.setBackgroundColor(palette.base);
+        main.setPadding(px(22),px(10),px(22),px(12));
+        LinearLayout header=layout(false);
+        TextView t=new TextView(this);t.setText(title);t.setTypeface(headline);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(31));t.setTextColor(palette.ink);
+        t.setSingleLine(true);t.setEllipsize(TextUtils.TruncateAt.END);
+        header.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+        if(action!=null){
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-2,px(52));
+            params.rightMargin=px(10);header.addView(action,params);
+        }
+        Button back=button("Back",this::onBackPressed);back.setGravity(Gravity.CENTER);
+        header.addView(back,px(103),px(52));
+        main.addView(header,-1,px(75));
+        setContentView(main);return main;
+    }
+    void list(int slot) {
+        previous=page;
+        page=slot;
+        LinearLayout frame=frame(slot==DRAWER?"All apps":"Choose "+NAMES[slot]+" app");
+        GridView grid=new GridView(this);
+        grid.setNumColumns(slot==DRAWER&&span>1?3:span);
+        grid.setVerticalSpacing(px(10));grid.setHorizontalSpacing(px(10));
+        grid.setSelector(android.R.color.transparent);
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        frame.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
+        TextView empty=new TextView(this);empty.setTextColor(palette.ink);empty.setText("Finding apps…");
+        empty.setGravity(Gravity.CENTER);
+        frame.addView(empty,new LinearLayout.LayoutParams(-1,0,1));grid.setEmptyView(empty);
+        enumerate(items->{
+            empty.setText("No app shortcuts available. Use Back to return.");
+            grid.setAdapter(new Drawer(items,slot));
+            grid.setOnItemClickListener((p,view,pos,id)->{
+                Apps.Item item=items.get(pos);
+                if(slot==DRAWER) {
+                    if(!launch(item.id))toast("This app can’t open from a launcher.");
+                } else {
+                    save(slot,item);
+                    if(previous==PREFS)settings();else if(previous==CHECKS)checks();else showHome();
+                }
+            });
+        });
+    }
+    private final class Drawer extends BaseAdapter {
+        final List<Apps.Item> items;final int slot;
+        Drawer(List<Apps.Item> items,int slot){this.items=items;this.slot=slot;}
+        public int getCount(){return items.size();}
+        public Apps.Item getItem(int i){return items.get(i);}
+        public long getItemId(int i){return i;}
+        public View getView(int i,View old,ViewGroup parent){
+            TextView v=(TextView)old;
+            if(v==null) {
+                v=new TextView(HomeActivity.this);
+                v.setBackground(surface());v.setTypeface(body);
+                v.setGravity(Gravity.CENTER_VERTICAL);
+                v.setPadding(px(15),0,px(14),0);
+                v.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(18));
+                v.setHeight(px(72));v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END);
+                v.setCompoundDrawablePadding(px(12));
+            }
+            Apps.Item item=getItem(i);
+            v.setText(item.label);v.setTextColor(slot!=DRAWER&&item.id.equals(prefs.getString(keyFor(slot),""))?palette.accent:palette.ink);
+            android.graphics.drawable.Drawable icon=null;
+            try {
+                icon=item.info.loadIcon(getPackageManager());
+                if(icon!=null)icon.setBounds(0,0,px(32),px(32));
+            }catch(RuntimeException ignored){}
+            v.setCompoundDrawables(icon,null,null,null);
+            return v;
+        }
+    }
+    private void addRow(LinearLayout parent,View... entries) {
+        LinearLayout row=layout(false);
+        for(View v:entries){
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(span>1?0:-1,px(65),span>1?1:0);
+            lp.setMargins(px(4),px(4),px(4),px(4));
+            if(span>1)row.addView(v,lp);
+            else parent.addView(v,lp);
+        }
+        if(span>1)parent.addView(row,-1,-2);
+    }
+    private Button toggle(String name,String pref,boolean fallback) {
+        Button v=button("",()->{});
+        Runnable refresh=()->{
+            boolean yes=prefs.getBoolean(pref,fallback);
+            v.setText(name+"    "+(yes?"On":"Off"));
+            v.setTextColor(yes?palette.accent:palette.ink);
+        };
+        refresh.run();
+        v.setOnClickListener(view->{
+            prefs.edit().putBoolean(pref,!prefs.getBoolean(pref,fallback)).apply();
+            refresh.run();
+        });
+        return v;
+    }
+    // Only show public launcher components. No paired names, media, calls or contacts.
+    private void bluetoothDetails() {
+        page=DETAILS;
+        LinearLayout frame=frame("Bluetooth details");
+        ScrollView scroll=new ScrollView(this);
+        TextView details=new TextView(this);
+        details.setTextColor(palette.ink);
+        details.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(17));
+        details.setTypeface(body);
+        details.setPadding(px(18),px(16),px(18),px(16));
+        details.setLineSpacing(px(4),1);
+        details.setBackground(shape(palette.panel,palette.line));
+        details.setText("Checking app shortcuts…");
+        scroll.addView(details,-1,-2);
+        frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        enumerate(items->{
+            String chosen=prefs.getString("bt",null);
+            Apps.Item likely=Apps.likely(items,BLUETOOTH);
+            String id=chosen!=null?chosen:likely==null?null:likely.id;
+            StringBuilder out=new StringBuilder(chosen!=null?"Selected app":"Suggested app");
+            out.append("\n").append(id!=null?id:"No unique match. Choose Bluetooth app in Settings.");
+            out.append("\n\nOther Bluetooth shortcuts");
+            int count=0;
+            for(Apps.Item item:items) {
+                if(item.id.equals(id))continue;
+                boolean related=id!=null&&id.startsWith(item.info.activityInfo.packageName+"/");
+                if(!related && Shortcuts.score(BLUETOOTH,item.label)==0)continue;
+                out.append("\n").append(item.label).append("   ").append(item.id);
+                count++;
+            }
+            if(count==0)out.append("\nNone identified");
+            PackageManager pm=getPackageManager();
+            out.append("\n\nAndroid API ").append(android.os.Build.VERSION.SDK_INT);
+            out.append("    Bluetooth ").append(pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)?"listed":"unlisted");
+            out.append("    BLE ").append(pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)?"listed":"unlisted");
+            out.append("\nLow RAM restriction   ").append(lowRamLimit()?"Yes":"No");
+            Playback.Snapshot now=playback.snapshot();
+            out.append("\nSong access   ").append(now.allowed?"On":"Off");
+            out.append("    Player   ").append(now.active?now.player:"None reported");
+            out.append("\nTitle   ").append(now.title.isEmpty()?"Unavailable":"Available");
+            if(now.active)out.append("    Artist   ").append(now.artist.isEmpty()?"Unavailable":"Available");
+            if(now.active){
+                out.append("\nPlayer controls   ");
+                int start=out.length();
+                if(now.supports(PlaybackState.ACTION_SKIP_TO_PREVIOUS))out.append("Previous  ");
+                if(now.supports(PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE))out.append("Play/pause  ");
+                if(now.supports(PlaybackState.ACTION_SKIP_TO_NEXT))out.append("Next  ");
+                if(now.canSeek)out.append("Seek  ");
+                if(out.length()==start)out.append("None listed. Trying media keys.");
+            }
+            out.append("\nThese are Android features. The stereo may use a separate module.");
+            details.setText(out.toString());
+        });
+    }
+    boolean lowRamLimit(){
+        android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
+        return android.os.Build.VERSION.SDK_INT<=29&&am!=null&&am.isLowRamDevice();
+    }
+    void allowSongs(){
+        if(lowRamLimit()){toast("Low RAM mode limits song access. Try the original Bluetooth player.");return;}
+        new android.app.AlertDialog.Builder(this,palette.light?android.R.style.Theme_Material_Light_Dialog_Alert:android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Song information")
+            .setMessage("Android grants broad notification access. Quiet Drive uses it for media sessions only. It does not save notifications or send data. You can turn access off again in the same settings.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Open settings",(dialog,id)->{
+                try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}
+                catch(RuntimeException e){toast("Media access settings unavailable on this stereo.");}
+            }).show();
+    }
+    // No scan, location access or implicit device selection. Open the serial
+    // link only while Home can actually display a reading.
+    private void startSpeed(){
+        if(!active||page!=HOME||dashboard==null)return;
+        String address=prefs.getString(OBD_ADDRESS,null);
+        if(address==null)return;
+        if(speed==null)speed=new ObdSpeed(this,(kmh,status)->{
+            if(active&&page==HOME&&dashboard!=null)dashboard.speed(true,kmh,status);
+        });
+        speed.start(address);
+    }
+    private TextView speedNote(String text){
+        TextView t=new TextView(this);
+        t.setTypeface(body);t.setTextColor(palette.detail);t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(17));
+        t.setLineSpacing(px(3),1);t.setPadding(px(8),px(10),px(8),px(12));
+        return t;
+    }
+    private void confirmAdapter(ObdSpeed.Adapter adapter){
+        new android.app.AlertDialog.Builder(this,palette.light?android.R.style.Theme_Material_Light_Dialog_Alert:
+                android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Use this OBD adapter?")
+            .setMessage(adapter.name+"\n\nChoose only your ELM327 adapter. Quiet Drive will read speed on Home and save the adapter’s Bluetooth address on this stereo until you turn the feature off.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Use adapter",(dialog,id)->{
+                if(page!=SPEED||!active)return;
+                prefs.edit().putString(OBD_ADDRESS,adapter.address).apply();
+                showHome();
+            }).show();
+    }
+    private void speedSettings(){
+        page=SPEED;
+        LinearLayout frame=frame("Vehicle speed");
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout content=layout(true);
+        scroll.addView(content,-1,-2);
+        frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        String saved=prefs.getString(OBD_ADDRESS,null);
+        content.addView(speedNote("For speed in km/h on Home, pair a Bluetooth Classic ELM327 adapter in Android settings while parked. Use the car’s speedometer when driving."));
+        Button manage=button("Bluetooth settings",()->{
+            try{startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));}
+            catch(RuntimeException e){openSystem(false);}
+        });
+        if(saved!=null){
+            Button off=button("Turn off and forget",()->{
+                prefs.edit().remove(OBD_ADDRESS).apply();
+                speed=null;
+                settings();
+            });
+            off.setTextColor(palette.accent);addRow(content,off,manage);
+        }else addRow(content,manage);
+        Devices radio=new Devices(this,()->{});
+        if(!radio.supported()){
+            content.addView(speedNote("Android Bluetooth is unavailable. A separate stereo Bluetooth app may still play music."));
+        }else if(!radio.allowed()&&android.os.Build.VERSION.SDK_INT>=31){
+            addRow(content,button("Allow nearby devices",()->requestPermissions(new String[]{Devices.permission()},SPEED_PERMISSION)));
+        }else if(!radio.enabled()){
+            content.addView(speedNote("Android Bluetooth is off or unavailable."));
+        }else{
+            TextView label=speedNote("Checking paired devices…");
+            content.addView(label);
+            int request=++generation;
+            worker.execute(()->{
+                List<ObdSpeed.Adapter> adapters=ObdSpeed.paired(getApplicationContext());
+                runOnUiThread(()->{
+                    if(!active||page!=SPEED||request!=generation)return;
+                    boolean found=false;
+                    for(ObdSpeed.Adapter adapter:adapters){
+                        Button choose=button(adapter.name,()->confirmAdapter(adapter));
+                        if(adapter.address.equals(saved)){
+                            found=true;
+                            choose.setSelected(true);choose.setTextColor(palette.accent);
+                            choose.setText("Selected    "+adapter.name);
+                        }
+                        addRow(content,choose);
+                    }
+                    label.setText(saved!=null&&!found?"Saved adapter unavailable. Check pairing in Android settings.":
+                        adapters.isEmpty()?"No compatible paired devices found.":"Select your OBD adapter from these paired devices.");
+                });
+            });
+        }
+    }
+    // A manual check, not a boot wizard. No identifiers or song titles in the report.
+    private Button check(String title,boolean ready,String pending,Runnable tap){
+        Button item=button(title+"    "+(ready?"✓":pending),tap);
+        if(ready)item.setTextColor(palette.accent);
+        return item;
+    }
+    private boolean shortcutReady(int slot){
+        String id=prefs.getString(keyFor(slot),null);
+        if(id==null)return false;
+        try{return Apps.intent(id).resolveActivityInfo(getPackageManager(),0)!=null;}
+        catch(RuntimeException unavailable){return false;}
+    }
+    private boolean isHome(){
+        try{
+            Intent home=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            android.content.pm.ResolveInfo r=getPackageManager().resolveActivity(home,PackageManager.MATCH_DEFAULT_ONLY);
+            return r!=null&&r.activityInfo!=null&&getPackageName().equals(r.activityInfo.packageName);
+        }catch(RuntimeException unavailable){return false;}
+    }
+    private void checks(){
+        page=CHECKS;
+        LinearLayout frame=frame("Setup & checks",button("Refresh",this::checks));
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout body=layout(true);
+        scroll.addView(body,-1,-2);
+        frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        TextView reading=speedNote(CarMotion.ENABLED?"Animated":"Static");
+        reading.setTextColor(palette.accent);
+        body.addView(reading);
+        Playback.Snapshot now=playback.snapshot();
+        addRow(body,check("Bluetooth app",shortcutReady(BLUETOOTH),"Choose",()->list(BLUETOOTH)),
+            check("Equalizer app",shortcutReady(EQUALIZER),"Choose",()->list(EQUALIZER)));
+        addRow(body,check("Song access",now.allowed,lowRamLimit()?"Limited":"Optional",this::allowSongs),
+            check("Song title",!now.title.isEmpty(),"Check player",this::bluetoothDetails));
+        addRow(body,button("Vehicle speed    "+(prefs.contains(OBD_ADDRESS)?"Configured":"Optional"),this::speedSettings),
+            check("Default home",isHome(),"Optional",()->openSystem(true)));
+        body.addView(speedNote(now.title.isEmpty()?
+            "Play a song on your phone, then tap Refresh. If the title stays unavailable, use the stereo’s Bluetooth app.":
+            "Android shared a title. Skip a track on your phone and check the new title on Home."));
+        final int request=++generation;
+        worker.execute(()->{
+            String label=CarMotion.ENABLED?"Animated":"Static";
+            try{
+                long bytes=new java.io.File(getApplicationInfo().sourceDir).length();
+                if(bytes>0)label+=String.format(java.util.Locale.ROOT,"    •    APK %.1f kB",bytes/1000.0);
+                long pss=android.os.Debug.getPss();
+                if(pss>0)label+=String.format(java.util.Locale.ROOT,"    •    RAM %.1f MiB (PSS)",pss/1024.0);
+            }catch(RuntimeException ignored){}
+            final String summary=label+"    •    API "+android.os.Build.VERSION.SDK_INT;
+            runOnUiThread(()->{if(request==generation&&page==CHECKS&&active)reading.setText(summary);});
+        });
+    }
+    void settings() {
+        page=PREFS;
+        LinearLayout frame=frame("Settings",button("Setup & checks",this::checks));
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout body=layout(true);
+        scroll.addView(body,-1,-2);
+        frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        Button theme=button("Themes    "+(palette.light?"Light":palette.name),this::themes);
+        theme.setTextColor(palette.accent);
+        addRow(body,theme,button("Preview home",()->home(true)));
+        addRow(body,button("Vehicle speed    "+(prefs.contains(OBD_ADDRESS)?"On":"Off"),this::speedSettings),
+            button("Bluetooth details",this::bluetoothDetails));
+        addRow(body,button("Bluetooth app",()->list(BLUETOOTH)),button("Equalizer app",()->list(EQUALIZER)));
+        Button playbackControls=toggle("Playback controls","transport",true);
+        Button songAccess=button("Song access",this::allowSongs);
+        if(CarMotion.ENABLED)addRow(body,toggle("Car animation","motion",true),playbackControls);
+        else addRow(body,playbackControls,songAccess);
+        addRow(body,toggle("Show system bar","bar",false),toggle("Show car","car",true));
+        addRow(body,button("Default home app",()->openSystem(true)),button("System settings",()->openSystem(false)));
+        if(CarMotion.ENABLED)addRow(body,toggle("Automatic slide","slide",false),songAccess);
+    }
+}

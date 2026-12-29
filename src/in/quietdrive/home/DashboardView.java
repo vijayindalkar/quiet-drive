@@ -1,0 +1,345 @@
+package in.quietdrive.home;
+
+import android.animation.ValueAnimator;
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.graphics.Bitmap;
+import android.text.TextUtils;
+import android.text.TextPaint;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.os.Build;
+import android.os.SystemClock;
+import android.graphics.RadialGradient;
+import android.provider.Settings;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.animation.LinearInterpolator;
+import android.widget.Button;
+
+final class DashboardView extends ViewGroup {
+    interface Action { void click(int id,boolean held); }
+    private final boolean motion,transport;
+    private final Action listener;
+    private final int section;
+    private final View panel;
+    private final Runnable after;
+    private boolean automatic=true;
+    private int frame=-1;
+    private Playback.Snapshot music;
+    private boolean suspended,hasSpeed;
+    private int kmh=-1;
+    private String speedLabel="";
+    private long musicAt,scrollAt;
+    private final Runnable refresh=this::invalidate;
+    private final Runnable repeat=this::showMotion;
+    private void showMotion(){
+        if(!CarMotion.ENABLED)return;
+        removeCallbacks(repeat);
+        if(!sceneAvailable||!motion||!isAttachedToWindow()||!isShown()||!animatable())return;
+        frames.start();
+        postDelayed(repeat,Dashboard.INTERVAL);
+    }
+    private boolean animatable(){
+        return !suspended&&(!hasSpeed||kmh==0)&&allowAnimation();
+    }
+    void speed(boolean enabled,int value,String status){
+        if(enabled==hasSpeed&&value==kmh&&status.equals(speedLabel))return;
+        boolean blocked=hasSpeed&&kmh!=0;
+        hasSpeed=enabled;kmh=value;speedLabel=status;
+        if(hasSpeed&&kmh!=0){
+            removeCallbacks(repeat);
+            if(frames!=null)frames.stop();
+            if(intro!=null){intro.removeAllListeners();intro.cancel();intro=null;progress=1;}
+        }else if(blocked&&shown&&!suspended){
+            scrollAt=SystemClock.uptimeMillis();showMotion();
+        }
+        sync();invalidate();
+    }
+    void resume(){
+        if(!suspended)return;
+        suspended=false;scrollAt=SystemClock.uptimeMillis();
+        if(shown)showMotion();
+        invalidate();
+    }
+    private final Runnable switchTab=this::finishOpening;
+    private void finishOpening(){
+        if(automatic&&after!=null&&isAttachedToWindow())after.run();
+    }
+    void cancelAutomatic(){automatic=false;removeCallbacks(switchTab);}
+    void track(Playback.Snapshot current) {
+        musicAt=SystemClock.uptimeMillis();
+        if(music==null||!music.title.equals(current.title))scrollAt=musicAt;
+        music=current;sync();
+        if(keys[Dashboard.PLAY]!=null)keys[Dashboard.PLAY].invalidate();
+        invalidate();
+    }
+    private void sync(){
+        if(layout==null)return;
+        layout.showSpeed=hasSpeed;layout.speed=kmh;layout.speedStatus=speedLabel;
+        if(music==null)return;
+        layout.hasSession=music.active;
+        layout.playing=music.playing;
+        layout.song=music.title;
+        layout.secondary=music.artist.isEmpty()?music.album:music.artist;
+        layout.duration=music.duration;layout.elapsed=music.position;
+    }
+    private final Drawing drawing;
+    private final Dashboard.Palette palette;
+    private final DriveFrames frames;
+    private final boolean sceneAvailable;
+    private final Paint edge=new Paint();
+    private Dashboard layout;
+    private float progress=1;
+    private ValueAnimator intro;
+    private boolean shown;
+    private final View[] keys=new View[Dashboard.NAMES.length];
+
+    DashboardView(Context c,Dashboard.Palette palette,boolean motion,boolean transport,Action listener,
+                  int section,View panel,boolean car,Runnable after) {
+        super(c);
+        this.section=section;this.panel=panel;this.after=CarMotion.ENABLED?after:null;
+        this.transport=transport;
+        this.motion=CarMotion.ENABLED&&motion;
+        this.listener=listener;
+        this.palette=palette;
+        frames=car&&section==Dashboard.HOME_TAB?new DriveFrames(c,palette,this::invalidate):null;
+        sceneAvailable=frames!=null&&frames.still!=null;
+        drawing=new Drawing(c,frames);
+        setWillNotDraw(false);
+        setBackgroundColor(palette.base);
+        for(int i=0;i<keys.length;i++){
+            if(panel!=null&&!Dashboard.inHeader(i))continue;
+            if(!transport && (i==Dashboard.PREV||i==Dashboard.NEXT||i==Dashboard.PLAY))continue;
+            keys[i]=new Key(c,i);
+            if(i==section)keys[i].setSelected(true);
+            addView(keys[i],new LayoutParams(1,1));
+        }
+        if(panel!=null)addView(panel,new LayoutParams(-1,-1));
+    }
+    @Override protected void onMeasure(int width,int height) {
+        int w=MeasureSpec.getSize(width),h=MeasureSpec.getSize(height);
+        setMeasuredDimension(w,h);
+        if(w<1||h<1)return;
+        if(layout==null||w!=layout.w||h!=layout.h) {
+            layout=new Dashboard(w,h,transport,palette);
+            layout.section=section;layout.showCar=sceneAvailable;
+            sync();
+            if(!sceneAvailable&&panel==null)edge.setShader(new LinearGradient(0,0,w,0,
+                new int[]{palette.base,palette.alpha(149),palette.alpha(0),palette.alpha(0),palette.alpha(149),palette.base},
+                new float[]{0,.055f,.24f,.76f,.945f,1},Shader.TileMode.CLAMP));
+        }
+        for(int i=0;i<keys.length;i++) if(keys[i]!=null) {
+            Dashboard.Box b=layout.boxes[i];
+            keys[i].measure(MeasureSpec.makeMeasureSpec(b.w,MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(b.h,MeasureSpec.EXACTLY));
+        }
+        if(panel!=null)panel.measure(MeasureSpec.makeMeasureSpec(w,MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(Math.max(0,h-layout.headerHeight),MeasureSpec.EXACTLY));
+    }
+    @Override protected void onLayout(boolean change,int l,int t,int r,int b) {
+        if(layout==null)return;
+        for(int i=0;i<keys.length;i++) if(keys[i]!=null) {
+            Dashboard.Box k=layout.boxes[i];
+            keys[i].layout(k.x,k.y,k.x+k.w,k.y+k.h);
+        }
+        if(panel!=null)panel.layout(0,layout.headerHeight,r-l,b-t);
+        if(CarMotion.ENABLED&&!shown) {
+            shown=true;
+            if(automatic&&after!=null&&allowAnimation())postDelayed(switchTab,Dashboard.DURATION);
+            if(panel==null&&motion&&animatable())begin();
+        }
+    }
+    private boolean allowAnimation() {
+        if(Build.VERSION.SDK_INT>=26)return ValueAnimator.areAnimatorsEnabled();
+        return Settings.Global.getFloat(getContext().getContentResolver(),
+            Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0;
+    }
+    private void begin() {
+        if(!CarMotion.ENABLED)return;
+        if(sceneAvailable){showMotion();return;}
+        progress=0;
+        intro=ValueAnimator.ofFloat(0f,1f);
+        intro.setDuration(Dashboard.DURATION);
+        intro.setInterpolator(new LinearInterpolator());
+        intro.addUpdateListener(v->{
+            float f=v.getAnimatedFraction();
+            int slot=(int)(24*Dashboard.DURATION*f/1000);
+            if(slot!=frame||f==1){
+                progress=f;frame=slot;
+                invalidate();
+                keys[Dashboard.PLAYER].invalidate();
+            }
+        });
+        intro.addListener(new AnimatorListenerAdapter(){
+            @Override public void onAnimationEnd(Animator a){
+                progress=1;intro=null;invalidate();
+
+            }
+        });
+        intro.start();
+    }
+    void settle() {
+        suspended=true;
+        removeCallbacks(repeat);
+        removeCallbacks(refresh);
+        cancelAutomatic();
+        if(frames!=null){frames.stop();invalidate();}
+        if(intro!=null) {
+            intro.cancel();intro=null;
+            progress=1;invalidate();
+        }
+    }
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if(!shown||suspended)return;
+        if(visibility!=VISIBLE) {
+            removeCallbacks(repeat);removeCallbacks(refresh);
+            if(frames!=null)frames.stop();
+        }else showMotion();
+    }
+    @Override protected void onDetachedFromWindow() {
+        settle();
+        super.onDetachedFromWindow();
+    }
+    @Override protected void onDraw(Canvas c) {
+        if(layout==null)return;
+        if(panel!=null)return;
+        removeCallbacks(refresh);
+        long now=SystemClock.uptimeMillis();
+        boolean ticking=!suspended&&sceneAvailable&&music!=null&&music.playing&&music.position>=0&&music.duration>0;
+        if(ticking)layout.elapsed=Math.min(music.duration,music.position+now-musicAt);
+        drawing.c=c;
+        drawing.scroll=motion&&animatable()?now-scrollAt:-1;
+        drawing.next=Long.MAX_VALUE;
+        drawing.glows=0;
+        layout.wave(drawing,progress);
+        if(!suspended&&getWindowVisibility()==VISIBLE){
+            long delay=Math.min(ticking&&layout.elapsed<music.duration?1000L:Long.MAX_VALUE,drawing.next);
+            if(delay<Long.MAX_VALUE)postDelayed(refresh,delay);
+        }
+        if(!layout.showCar)c.drawRect(0,0,getWidth(),getHeight(),edge);
+        drawing.c=null;
+    }
+    private final class Key extends View {
+        final int id;
+        Key(Context c,int id){
+            super(c);
+            this.id=id;
+            setContentDescription(Dashboard.NAMES[id]);
+            setFocusable(true);
+            setOnClickListener(v->listener.click(id,false));
+            if(id==Dashboard.BLUETOOTH||id==Dashboard.EQUALIZER) {
+                setOnLongClickListener(v->{listener.click(id,true);return true;});
+            }
+        }
+        @Override public CharSequence getAccessibilityClassName(){return Button.class.getName();}
+        @Override protected void drawableStateChanged(){super.drawableStateChanged();invalidate();}
+        @Override protected void onDraw(Canvas c) {
+            if(layout==null)return;
+            int mark=c.save();
+            c.scale(layout.scale(id),layout.scale(id));
+            drawing.c=c;
+            layout.button(drawing,id,isPressed(),isFocused());
+            drawing.c=null;
+            c.restoreToCount(mark);
+        }
+    }
+    static final class Drawing implements Dashboard.Ink {
+        Canvas c;
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
+        final RectF rect=new RectF();
+        // Use exactly the same transform for the eye as for the 836 x 470 still.
+        final CarMotion carMotion;
+        int glows;
+        long scroll=-1,next;
+        final RadialGradient[] lights=new RadialGradient[2];
+        final Path path=new Path();
+        final Typeface serif,sans;
+        final DriveFrames frames;
+        final Paint vehicle=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+        final TextPaint words=new TextPaint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
+        Drawing(Context ctx,DriveFrames frames) {
+            this.frames=frames;
+            carMotion=CarMotion.ENABLED&&frames!=null?new CarMotion(frames.theme):null;
+            serif=Typeface.SERIF;
+            sans=font(ctx,"Manrope",Typeface.DEFAULT_BOLD);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+        }
+        public void glow(int color,float x,float y,float rx,float ry){
+            int i=glows++;
+            if(lights[i]==null)lights[i]=new RadialGradient(0,0,1,color,color&0xffffff,Shader.TileMode.CLAMP);
+            int save=c.save();c.translate(x,y);c.scale(rx,ry);
+            p.setStyle(Paint.Style.FILL);p.setColor(0xffffffff);p.setShader(lights[i]);
+            c.drawCircle(0,0,1,p);p.setShader(null);c.restoreToCount(save);
+        }
+        public void title(String value,float x,float y,float size,float max,int color){
+            words.setColor(color);words.setTextSize(size);words.setTypeface(sans);
+            float overflow=words.measureText(value)-max;
+            if(overflow<=0){c.drawText(value,x,y,words);return;}
+            if(!CarMotion.ENABLED||scroll<0){fit(value,x,y,size,max,color);return;}
+            long travel=Math.max(1500,(long)(1100*overflow/size));
+            long period=travel*2+3300;
+            long time=scroll%period;
+            float q;
+            if(time<1800){q=0;next=1800-time;}
+            else if(time<1800+travel){q=(time-1800)/(float)travel;next=50;}
+            else if(time<3300+travel){q=1;next=3300+travel-time;}
+            else{q=(period-time)/(float)travel;next=50;}
+            int mark=c.save();c.clipRect(x,y-1.25f*size,x+max,y+.45f*size);
+            c.drawText(value,x-overflow*q,y,words);c.restoreToCount(mark);
+        }
+        public void fit(String label,float x,float y,float size,float width,int color){
+            words.setColor(color);words.setTextSize(size);words.setTypeface(sans);
+            c.drawText(TextUtils.ellipsize(label,words,width,TextUtils.TruncateAt.END).toString(),x,y,words);
+        }
+        public void car(float x,float y,float width,float amount){
+            if(frames==null||frames.still==null)return;
+            int mark=c.save();
+            c.translate(x-width*.5f,y-width*(235f/836f));
+            c.scale(width/836,width/836);
+            rect.set(0,0,836,470);
+            c.drawBitmap(frames.still,null,rect,vehicle);
+            if(CarMotion.ENABLED){
+                float t=frames.phase();
+                if(t>=0)carMotion.draw(c,frames.still,t);
+            }
+            c.restoreToCount(mark);
+        }
+        static Typeface font(Context c,String name,Typeface fallback) {
+            try{return Typeface.createFromAsset(c.getAssets(),name+".ttf");}
+            catch(RuntimeException e){return fallback;}
+        }
+        void paint(int color,float width){
+            p.setStyle(width>0?Paint.Style.STROKE:Paint.Style.FILL);
+            p.setColor(color);p.setStrokeWidth(width);
+        }
+        @Override public void box(int fill,int border,float line,float x,float y,float w,float h,float r){
+            rect.set(x,y,x+w,y+h);
+            if(fill!=0){paint(fill,0);c.drawRoundRect(rect,r,r,p);}
+            if(border!=0){paint(border,line);c.drawRoundRect(rect,r,r,p);}
+        }
+        @Override public void text(String value,boolean display,float x,float y,float size,int color){
+            paint(color,0);p.setTypeface(display?serif:sans);p.setTextSize(size);
+            c.drawText(value,x,y,p);
+        }
+        @Override public void path(int color,float line,boolean close,float... xy){
+            path.rewind();path.moveTo(xy[0],xy[1]);
+            for(int i=2;i<xy.length;i+=2)path.lineTo(xy[i],xy[i+1]);
+            if(close)path.close();
+            paint(color,line);c.drawPath(path,p);
+        }
+        @Override public void strand(int color,float line,float[] xy){
+            path.rewind();path.moveTo(xy[0],xy[1]);
+            for(int i=2;i<xy.length;i+=6)path.cubicTo(xy[i],xy[i+1],xy[i+2],xy[i+3],xy[i+4],xy[i+5]);
+            paint(color,line);c.drawPath(path,p);
+        }
+    }
+}

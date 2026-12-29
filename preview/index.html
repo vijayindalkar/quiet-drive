@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; img-src 'self' file: data:; connect-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; style-src 'self' file: 'unsafe-inline'">
+  <title>Quiet Drive · Interactive preview</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="preview.css">
+  <script src="preview.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1><i class="stripes" aria-hidden="true"></i>Quiet Drive <small id="version"></small></h1>
+    <div class="tools">
+      <div class="segment" role="group" aria-label="App edition">
+        <button data-do="animated" aria-pressed="true">Animated</button>
+        <button data-do="static" aria-pressed="false">Still</button>
+      </div>
+      <button class="shell-button" data-do="replay" aria-label="Replay animation" title="Replay animation">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3.3 10A9 9 0 1 1 5 18"/></svg>
+        <span>Replay</span>
+      </button>
+      <button class="shell-button" data-do="expand" aria-label="Expand preview" title="Expand preview">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0v-6H4"/></svg>
+      </button>
+    </div>
+  </header>
+  <section id="bezel" aria-label="Interactive stereo preview">
+    <div id="viewport">
+      <div id="screen">
+        <div id="canvas"></div>
+        <div id="overlay" hidden></div>
+        <div id="notice" role="status" hidden></div>
+      </div>
+    </div>
+  </section>
+  <nav id="finishes" aria-label="Dark themes"></nav>
+  <footer>
+    <p>Simulated data <span>·</span> No sound or calls</p>
+    <div class="tools">
+      <label class="speed-control">Speed
+        <select id="speed" aria-label="Simulated vehicle speed">
+          <option value="off">Off</option>
+          <option value="0">0 km/h</option>
+          <option value="48">48 km/h</option>
+          <option value="-1">No signal</option>
+        </select>
+      </label>
+      <span>Bluetooth</span>
+      <div class="segment" role="group" aria-label="Simulated Bluetooth access">
+        <button data-do="visible" aria-pressed="true">Visible</button>
+        <button data-do="private" aria-pressed="false">Private</button>
+      </div>
+    </div>
+  </footer>
+</main>
+</body>
+</html>

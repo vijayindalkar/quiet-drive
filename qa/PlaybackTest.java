@@ -1,0 +1,289 @@
+package in.quietdrive.home;
+
+import android.app.Application;
+import android.app.NotificationManager;
+import android.content.ComponentName;
+import android.media.AudioManager;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSession;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
+import android.os.SystemClock;
+import android.view.KeyEvent;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.ConscryptMode;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.annotation.SQLiteMode;
+import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowAudioManager;
+import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowMediaController;
+import org.robolectric.shadows.ShadowMediaSessionManager;
+import org.robolectric.shadows.ShadowNotificationManager;
+import org.robolectric.util.ReflectionHelpers;
+import static org.junit.Assert.*;
+
+/** Simulated Android 9 media sessions. No player, head unit, or live notifications. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=28, manifest=Config.NONE)
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+@SQLiteMode(SQLiteMode.Mode.LEGACY)
+@ConscryptMode(ConscryptMode.Mode.OFF)
+public class PlaybackTest {
+    private Application app;
+    private ShadowNotificationManager notifications;
+    private ShadowMediaSessionManager sessions;
+    private ShadowAudioManager audio;
+    private Playback playback;
+    private int changes;
+    private final List<String> commands=new ArrayList<>();
+    private final List<String> targets=new ArrayList<>();
+    private final List<KeyEvent> buttons=new ArrayList<>();
+    private boolean acceptDown,acceptUp,failUp;
+
+    @Before public void setup() {
+        app=RuntimeEnvironment.getApplication();
+        notifications=Shadow.extract(app.getSystemService(NotificationManager.class));
+        sessions=Shadow.extract(app.getSystemService(MediaSessionManager.class));
+        audio=Shadow.extract(app.getSystemService(AudioManager.class));
+        playback=new Playback(app,()->changes++);
+        grant(true);
+    }
+    @After public void teardown() {
+        playback.stop();
+        sessions.clearControllers();
+        ShadowLooper.idleMainLooper();
+    }
+    private void grant(boolean yes) {
+        notifications.setNotificationListenerAccessGranted(new ComponentName(app,MediaAccess.class),yes);
+    }
+    private static PlaybackState state(int mode,long position,long actions) {
+        return new PlaybackState.Builder().setState(mode,position,1f).setActions(actions).build();
+    }
+    private static MediaMetadata track(String title,long duration) {
+        return new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,title)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION,duration).build();
+    }
+    private ShadowMediaController add(String appId,PlaybackState state,MediaMetadata data) throws Exception {
+        // Robolectric 4.14's empty MediaSession constructor supplies no controller.
+        // Use an in-memory stand-in for Android 9's player endpoint in this test only.
+        Class<?> endpoint=Class.forName("android.media.session.ISessionController");
+        Object player=Proxy.newProxyInstance(endpoint.getClassLoader(),new Class<?>[]{endpoint},
+                (target,method,args)->{
+                    String name=method.getName();
+                    if(name.equals("sendMediaButton")) {
+                        KeyEvent event=(KeyEvent)args[args.length-1];
+                        targets.add(appId);
+                        buttons.add(event);
+                        if(event.getAction()==KeyEvent.ACTION_DOWN)return acceptDown;
+                        if(failUp)throw new IllegalStateException("Player disconnected");
+                        return acceptUp;
+                    }
+                    if(name.equals("seekTo"))commands.add("seek "+args[args.length-1]);
+                    if(Arrays.asList("next","previous","play","pause").contains(name))commands.add(name);
+                    return null;
+                });
+        MediaSession.Token token=Shadow.newInstanceOf(MediaSession.Token.class);
+        ReflectionHelpers.setField(token,"mBinder",player);
+        MediaController controller=new MediaController(app,token);
+        ShadowMediaController shadow=Shadow.extract(controller);
+        shadow.setPackageName(appId);
+        shadow.setPlaybackState(state);
+        shadow.setMetadata(data);
+        sessions.addController(controller);
+        return shadow;
+    }
+    private static void assertPair(List<KeyEvent> events,int key) {
+        assertEquals(2,events.size());
+        assertEquals(KeyEvent.ACTION_DOWN,events.get(0).getAction());
+        assertEquals(KeyEvent.ACTION_UP,events.get(1).getAction());
+        assertEquals(events.get(0).getDownTime(),events.get(1).getDownTime());
+        for(KeyEvent event:events)assertEquals(key,event.getKeyCode());
+    }
+
+    @Test public void deniedAccessUsesOneKeyPairAndNeverReadsTheSession() throws Exception {
+        grant(false);
+        ShadowMediaController player=add("player",state(PlaybackState.STATE_PLAYING,10,0),track("Song",1000));
+        playback.start();
+        Playback.Snapshot s=playback.snapshot();
+        assertFalse(s.allowed);
+        assertFalse(s.active);
+        assertEquals("",s.title);
+        assertEquals(-1,s.position);
+        assertTrue(player.getCallbacks().isEmpty());
+        playback.seek(500);
+        playback.press(KeyEvent.KEYCODE_MEDIA_NEXT);
+        assertPair(audio.getDispatchedMediaKeyEvents(),KeyEvent.KEYCODE_MEDIA_NEXT);
+        assertTrue(buttons.isEmpty());
+        assertTrue(commands.isEmpty());
+    }
+
+    @Test public void tracksLiveMetadataAndClearsOldFieldsOnTrackChange() throws Exception {
+        playback.start();
+        assertTrue(playback.snapshot().allowed);
+        assertFalse(playback.snapshot().active);
+        MediaMetadata data=new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE,"internal")
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE," Song ")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST,"Artist")
+                .putString(MediaMetadata.METADATA_KEY_ALBUM,"Album")
+                .putLong(MediaMetadata.METADATA_KEY_DURATION,15000).build();
+        ShadowMediaController player=add("music",state(PlaybackState.STATE_PAUSED,1050,0),data);
+        Playback.Snapshot s=playback.snapshot();
+        assertTrue(s.active);
+        assertFalse(s.playing);
+        assertEquals("music",s.player);
+        assertEquals("Song",s.title);
+        assertEquals("Artist",s.artist);
+        assertEquals("Album",s.album);
+        assertEquals(15000,s.duration);
+        assertEquals(1050,s.position);
+        int before=changes;
+        player.executeOnMetadataChanged(track("Next",0));
+        player.executeOnPlaybackStateChanged(state(PlaybackState.STATE_PLAYING,-1,0));
+        ShadowLooper.idleMainLooper();
+        s=playback.snapshot();
+        assertTrue(changes>before);
+        assertTrue(s.playing);
+        assertEquals("Next",s.title);
+        assertEquals("",s.artist);
+        assertEquals("",s.album);
+        assertEquals(-1,s.duration);
+        assertEquals(-1,s.position);
+        assertFalse(s.canSeek);
+    }
+
+    @Test public void prefersPlayingThenMostRecentlyStartedAndExcludesTelecom() throws Exception {
+        add("com.android.server.telecom",state(PlaybackState.STATE_PLAYING,0,0),null);
+        ShadowMediaController first=add("first",state(PlaybackState.STATE_PAUSED,100,0),track("One",5000));
+        add("second",state(PlaybackState.STATE_PLAYING,0,0),track("Two",5000));
+        playback.start();
+        assertEquals("second",playback.snapshot().player);
+        first.executeOnPlaybackStateChanged(state(PlaybackState.STATE_PLAYING,0,0));
+        ShadowLooper.idleMainLooper();
+        assertEquals("first",playback.snapshot().player);
+        first.executeOnSessionDestroyed();
+        ShadowLooper.idleMainLooper();
+        assertEquals("second",playback.snapshot().player);
+        assertTrue(first.getCallbacks().isEmpty());
+    }
+
+    @Test public void advancesOnlyWhileMovingAndClampsToDuration() throws Exception {
+        long now=SystemClock.elapsedRealtime();
+        PlaybackState running=new PlaybackState.Builder()
+                .setState(PlaybackState.STATE_PLAYING,1500,1.5f,now).build();
+        ShadowMediaController player=add("radio",running,track("One",4000));
+        playback.start();
+        SystemClock.sleep(1000);
+        assertEquals(3000,playback.snapshot().position);
+        SystemClock.sleep(2000);
+        assertEquals(4000,playback.snapshot().position);
+        player.executeOnPlaybackStateChanged(state(PlaybackState.STATE_BUFFERING,500,0));
+        ShadowLooper.idleMainLooper();
+        SystemClock.sleep(800);
+        assertEquals(500,playback.snapshot().position);
+    }
+
+    @Test public void sendsOnlySupportedTransportsAndBoundsSeeks() throws Exception {
+        long actions=PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_PAUSE;
+        ShadowMediaController player=add("music",state(PlaybackState.STATE_PLAYING,0,actions),track("One",5000));
+        playback.start();
+        assertTrue(playback.snapshot().canSeek);
+        assertEquals(actions,playback.snapshot().actions);
+        assertTrue(playback.snapshot().supports(PlaybackState.ACTION_PAUSE));
+        assertFalse(playback.snapshot().supports(PlaybackState.ACTION_PLAY));
+        playback.seek(-1);
+        playback.seek(2000);
+        playback.seek(9000);
+        playback.press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        playback.press(KeyEvent.KEYCODE_MEDIA_NEXT);
+        assertEquals(Arrays.asList("seek 0","seek 2000","seek 5000","pause","next"),commands);
+        assertTrue(buttons.isEmpty());
+        assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+        player.executeOnPlaybackStateChanged(state(PlaybackState.STATE_PAUSED,0,0));
+        ShadowLooper.idleMainLooper();
+        assertFalse(playback.snapshot().canSeek);
+        playback.seek(50);
+        playback.press(KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+        assertEquals(5,commands.size());
+        assertEquals(0,playback.snapshot().actions);
+        assertPair(buttons,KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+        assertPair(audio.getDispatchedMediaKeyEvents(),KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+    }
+
+    @Test public void sendsToggleOnlyToSelectedPlayerAndFollowsPlaybackSwitch() throws Exception {
+        acceptDown=acceptUp=true;
+        ShadowMediaController other=add("radio",state(PlaybackState.STATE_PAUSED,0,0),null);
+        add("bluetooth",state(PlaybackState.STATE_PLAYING,-1,PlaybackState.ACTION_PLAY_PAUSE),null);
+        playback.start();
+        playback.press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        assertPair(buttons,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        assertEquals(Arrays.asList("bluetooth","bluetooth"),targets);
+        buttons.clear();
+        targets.clear();
+        other.executeOnPlaybackStateChanged(state(PlaybackState.STATE_PLAYING,0,0));
+        ShadowLooper.idleMainLooper();
+        playback.press(KeyEvent.KEYCODE_MEDIA_NEXT);
+        assertPair(buttons,KeyEvent.KEYCODE_MEDIA_NEXT);
+        assertEquals(Arrays.asList("radio","radio"),targets);
+        assertTrue(commands.isEmpty());
+        assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+    }
+
+    @Test public void neverRepeatsGloballyWhenEitherHalfWasAccepted() throws Exception {
+        add("bluetooth",state(PlaybackState.STATE_PAUSED,-1,0),null);
+        playback.start();
+        for(int i=0;i<3;i++) {
+            acceptDown=i!=1;
+            acceptUp=i==1;
+            failUp=i==2;
+            buttons.clear();
+            playback.press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+            assertPair(buttons,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+            assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+        }
+    }
+
+    @Test public void rechecksAccessBeforeSendingTargetedKeys() throws Exception {
+        acceptDown=acceptUp=true;
+        add("bluetooth",state(PlaybackState.STATE_PLAYING,0,0),null);
+        playback.start();
+        grant(false);
+        playback.press(KeyEvent.KEYCODE_MEDIA_NEXT);
+        assertFalse(playback.snapshot().allowed);
+        assertTrue(buttons.isEmpty());
+        assertPair(audio.getDispatchedMediaKeyEvents(),KeyEvent.KEYCODE_MEDIA_NEXT);
+    }
+
+    @Test public void stopAndRevocationDetachAndIgnoreQueuedCallbacks() throws Exception {
+        ShadowMediaController player=add("music",state(PlaybackState.STATE_PLAYING,0,0),track("One",5000));
+        playback.start();
+        playback.start();
+        assertEquals(1,player.getCallbacks().size());
+        MediaController.Callback stale=player.getCallbacks().get(0);
+        playback.stop();
+        int before=changes;
+        stale.onMetadataChanged(track("Queued",5000));
+        assertEquals(before,changes);
+        assertFalse(playback.snapshot().active);
+        assertTrue(player.getCallbacks().isEmpty());
+        playback.start();
+        grant(false);
+        player.executeOnMetadataChanged(track("Hidden",5000));
+        ShadowLooper.idleMainLooper();
+        assertFalse(playback.snapshot().allowed);
+        assertEquals("",playback.snapshot().title);
+        assertTrue(player.getCallbacks().isEmpty());
+    }
+}
