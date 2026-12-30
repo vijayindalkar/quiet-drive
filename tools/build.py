@@ -1,4 +1,4 @@
-"""Build the thirteen self-contained previews from verified assets.
+"""Build the fourteen self-contained previews from verified assets.
 
 Usage from this directory
     python3 build.py --releases /path/to/releases
@@ -321,6 +321,93 @@ def termux_preview(html):
                  '#screen .recommendations .btn span{font-size:34px}')
 
 
+def skip_preview(html):
+    """Send every skip command and ask for one new sample after the final tap."""
+    polling = html[html.index('Object.assign(factory,{auto:'):html.index('function removeLink()')]
+    changes = [
+        # A delayed title can overflow even when the initial Bluetooth label fits.
+        # Restart only its scroll and leave the current car expression untouched.
+        ('  stopExpression();\n  if (scrollTitle)', '  stopExpression();\n  stopTicker();\n}\nfunction stopTicker() {\n  if (scrollTitle)'),
+        ("  const text=$('.ticker');", "  startTicker();\n  armGesture();\n}\nfunction startTicker() {\n  const text=$('.ticker');"),
+        ('  });\n  armGesture();\n}', '  });\n}'),
+        ("  panel.querySelector('h2 .ticker').textContent=home && !factory.title?'Bluetooth':track;",
+         "  stopTicker();\n  panel.querySelector('h2 .ticker').textContent=home && !factory.title?'Bluetooth':track;\n  startTicker();"),
+        (polling, (ROOT / 'skip-titles.js').read_text()),
+        ('    clearReport();\n    state.track=(state.track+', '    userSkipped();\n    state.track=(state.track+'),
+        ("      btn('auto-titles','Auto titles", """      btn('skip-titles','Refresh after skip · '+(factory.afterSkip?'On':'Off'),factory.afterSkip?'chosen':'','aria-pressed="'+factory.afterSkip+'"')+
+      btn('auto-titles','Auto titles"""),
+        ("    case 'auto-titles':", """    case 'skip-titles':
+      if(factory.linked && verifiedStereo()){
+        factory.afterSkip=!factory.afterSkip;
+        if(!factory.afterSkip){clearReport();paintReport();}
+        detailsDemo();
+      }
+      break;
+    case 'auto-titles':"""),
+        ('Try a compatible factory player using sample tracks. Buttons will control Bluetooth only. Turn off BT player in Bluetooth details to restore Android controls.',
+         'Use sample Bluetooth controls. By default, Quiet Drive asks for the title and artist after a skip. Other apps may receive them. Turn off Refresh after skip in Bluetooth details.'),
+        ("          btn('link-now','Use Bluetooth','primary'));", """          btn('link-now','Use Bluetooth','primary'));
+        overlay.querySelector('.dialog').classList.add('bt-demo');"""),
+        ('</style>', """#screen .bt-options [data-do=skip-titles]{grid-column:1/-1;grid-row:3}
+</style>"""),
+    ]
+    for before, after in changes:
+        html = patch(html, before, after)
+    return html
+
+
+def tap_preview(html):
+    """Reuse the seven parked rigs and their existing gesture sequence."""
+    changes = [
+        ("const repeatMs = 10000; // Start to start, including the animation.", (ROOT / 'car-tap.js').read_text().rstrip()),
+        ('function armGesture(){', 'function armGesture(immediate=false){'),
+        ("  const poster=stage.querySelector('.poster');\n  async function play()", """  const poster=stage.querySelector('.poster');
+  enableCarTap(stage,poster);
+  async function play()"""),
+        ('  motionTimer=setTimeout(play,950);', '  if(immediate)play();else motionTimer=setTimeout(play,950);'),
+        ('  if (!mayMove()) return;', "  if (!mayMove()) { $('.car-tap')?.remove();return; }"),
+        ("    (state.animated?link('shuffle',shuffleLabel,shuffleOptions.get(shuffleSeconds)):'')+",
+         """    (state.animated?link('shuffle',shuffleLabel,shuffleOptions.get(shuffleSeconds))+
+      link('expression-timer','Expression timer',repeatMs/1000+' sec'):'')+"""),
+        ("    case 'shuffle':", "    case 'expression-timer': toggleExpressionTimer();return;\n    case 'shuffle':"),
+        ('savedShuffle(location.hash.slice(1))', "savedShuffle(location.hash.slice(1).split(',')[0])"),
+        ('</style>', """.stage .car-tap{position:absolute;inset:0;pointer-events:auto;touch-action:manipulation}
+.stage.arriving .car-tap,#screen.racing .car-tap{display:none}
+.stage .car-tap:focus-visible{outline:4px solid var(--accent);outline-offset:-4px;border-radius:24px}
+</style>"""),
+    ]
+    for before, after in changes:
+        html = patch(html, before, after)
+    return html
+
+
+def browser_preview(html):
+    """Keep the browser choice instructional. The preview cannot change a device default."""
+    links = """<a class="btn app-source einkbro" href="https://f-droid.org/repo/info.plateaukao.einkbro_160800.apk" target="_blank" rel="noopener noreferrer">
+        <div>EinkBro<span>WebView browser · F-Droid · 4.6 MiB</span></div><span>Download APK ↓</span>
+      </a>"""
+    changes = [
+        ('</a>${apps.map', '</a>\n      ' + links + '${apps.map'),
+        ("link('default','Default home app')+link('details'", "link('default','Default home app')+link('default-browser','Default browser','System settings')+link('details'"),
+        ("    case 'system':", """    case 'default-browser':
+      external('Default browser','On the stereo, install EinkBro, then open System settings → Default apps → Browser app → EinkBro. This preview leaves your browser unchanged.');
+      overlay.querySelector('.dialog').classList.add('bt-demo');return;
+    case 'system':"""),
+        ('gap:4px;min-height:99px;font-size:31px;', 'gap:0;min-height:86px;font-size:30px;'),
+        ('gap:12px 20px;width:890px;padding:32px', 'gap:6px 16px;width:960px;padding:20px 28px'),
+        ('grid-column:1/-1;margin-top:8px', 'grid-column:1/-1;margin-top:4px;gap:8px'),
+        ('.dialog.app-links{width:1220px;padding:28px;', '.dialog.app-links{width:1220px;padding:18px 26px;'),
+        ('.app-links .message{font-size:36px}', '.app-links .message{font-size:32px}'),
+        ('.app-links .recommendations{gap:9px}', '.app-links .recommendations{gap:6px}'),
+        ('#screen .recommendations .btn{min-height:108px;font-size:42px}',
+         '#screen .recommendations .btn{min-height:93px;font-size:36px}'),
+        ('#screen .recommendations .btn span{font-size:34px}', '#screen .recommendations .btn span{font-size:30px}'),
+    ]
+    for before, after in changes:
+        html = patch(html, before, after)
+    return html
+
+
 def write_preview(version, source, expected=None):
     """Only change files whose generated contents differ."""
     target = OUT / f'{version}.html'
@@ -366,10 +453,15 @@ def main():
             preview = patch(maps, 'Quiet Drive 2.6.8 · Google Maps Go simulation', 'Quiet Drive 2.6.9 · Shuffle timer simulation')
             preview = patch(preview, 'id="version">2.6.8<', 'id="version">2.6.9<')
             preview = termux_preview(preview)
-            write_preview('2.6.9', protect_script(auto_titles_preview(shuffle_preview(preview))))
+            timer = protect_script(auto_titles_preview(shuffle_preview(preview)))
+            write_preview('2.6.9', timer, 'c07c02bfb1b6ecd190c7b9426f19d1ece1e70158d0a504662058d268407f868a')
+            preview = patch(timer, 'Quiet Drive 2.6.9 · Shuffle timer simulation', 'Quiet Drive 2.6.10 · Skip refresh simulation')
+            preview = patch(preview, 'id="version">2.6.9<', 'id="version">2.6.10<')
+            preview = browser_preview(preview)
+            write_preview('2.6.10', protect_script(tap_preview(skip_preview(preview))))
         if not target.is_file() or target.read_bytes() != data:
             target.write_bytes(data)
-    print('Verified six releases and generated test previews 2.6.3 through 2.6.9.')
+    print('Verified six releases and generated test previews 2.6.3 through 2.6.10.')
 
 
 if __name__ == '__main__':

@@ -12,7 +12,7 @@ async function main(){
     page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push(r.url());});
     await page.clock.install({time:new Date('2026-03-01T00:00:00Z')});
     await page.clock.pauseAt(new Date('2026-03-01T00:00:01Z'));
-    await page.goto(pathToFileURL(path.resolve(__dirname,'../previews/2.6.9.html')).href);
+    await page.goto(pathToFileURL(path.resolve(__dirname,'../previews/2.6.10.html')).href);
     const tick=ms=>page.clock.fastForward(ms);
     const tap=id=>page.evaluate(id=>document.querySelector('[data-do="'+id+'"]').click(),id);
     const title=()=>page.locator('.song h2,.track-label h2').first().textContent();

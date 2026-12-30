@@ -29,7 +29,7 @@ async function main(){
     page.on('console',e=>{if(e.type()==='error')errors.push(e.text().slice(0,140));});
     await page.clock.install({time:new Date('2026-03-01T00:00:00Z')});
     await page.clock.pauseAt(new Date('2026-03-01T00:00:01Z'));
-    await page.goto(pathToFileURL(path.resolve(__dirname,'../previews/2.6.9.html')).href);
+    await page.goto(pathToFileURL(path.resolve(__dirname,'../previews/2.6.10.html')).href);
     const tick=ms=>page.clock.fastForward(ms);
     const action=id=>page.evaluate(id=>document.querySelector('[data-do="'+id+'"]').click(),id);
     const ready=()=>page.evaluate(async()=>{
@@ -132,13 +132,13 @@ async function main(){
         await tick(925);
         assert.equal(await active(),1);
         await tick(1100);assert.equal(await active(),0);
-        if(mood<4)await tick(7975);
+        if(mood<4)await tick(2975);
       }
     }
     const records=await page.evaluate(()=>window.samples);
     assert.equal(records.length,35);
-    records.forEach(([k,m,t],i)=>{if(m)assert.equal(t-records[i-1][2],10000,k);});
-    console.log('PASS 35 gestures, 950 ms post-roll delay, 2 s performances, 10 s cadence and no gestures on five stills');
+    records.forEach(([k,m,t],i)=>{if(m)assert.equal(t-records[i-1][2],5000,k);});
+    console.log('PASS 35 gestures, 950 ms post-roll delay, 2 s performances, 5 s cadence and no gestures on five stills');
     for(const car of mobile){
       await choose(car);await tick(2120);
       await action('replay');await ready();await checkSide(car,'entry');

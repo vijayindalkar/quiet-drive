@@ -15,7 +15,7 @@ async function main(){
     await page.clock.install({time:new Date('2026-03-01T00:00:00Z')});
     await page.clock.pauseAt(new Date('2026-03-01T00:00:01Z'));
     const tick=ms=>page.clock.fastForward(ms);
-    await page.goto(url('previews/2.6.9.html'));
+    await page.goto(url('previews/2.6.10.html'));
     let f=page.mainFrame();
     const tap=id=>f.evaluate(id=>document.querySelector('[data-do="'+id+'"]').click(),id);
     const car=()=>f.evaluate(()=>theme.key);
