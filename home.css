@@ -1,0 +1,16 @@
+/* Reflow the navigation on Home alone. The new controls fully cover the old header. */
+.dash-head{position:absolute;inset:0 0 auto;height:145px;background:linear-gradient(var(--base) 0 116px,transparent);color:var(--muted);font-size:25px}
+.dash-head button{display:grid;place-items:center;position:absolute;top:25px;height:110px;border-radius:55px}
+.dash-head span,.dash-head i{display:flex;align-items:center;justify-content:center;white-space:nowrap;height:70px;border-radius:44px;gap:11px}
+.dash-head span{width:100%}
+.dash-head [data-do=home] span{color:var(--accent);background:var(--tab);border:1.25px solid var(--edge)}
+.dash-head i{width:70px;background:var(--panel);color:var(--ink);border:1.25px solid var(--line)}
+.dash-head .stripes{display:block;box-shadow:-.414em 0 var(--accent),.414em 0 var(--ink);font-size:32px}
+.dash-head [data-do=wifi] svg{width:110px;height:110px;color:var(--ink)}
+.dash-head button:hover{background:var(--hot)}
+#race{left:735px;width:190px;color:#231807;font-weight:750}
+#race span{width:185px;background:#ffc344;gap:6px;box-shadow:0 2px 16px #f4b5352b}
+#race[aria-pressed=true] span,#race:hover span{background:#ffdc85}
+#race svg{fill:currentColor;stroke:none}
+#sprint{position:absolute;bottom:156px;left:0;z-index:1;width:100%;pointer-events:none}
+#screen.racing #notice,#screen.racing .stage,#screen.racing .track-label,#screen.racing .page>.speed{visibility:hidden}

@@ -231,7 +231,8 @@
     for(const wheel of layers.wheels)wheel(c,distance,blurDistance);
     c.save();bodyTransform(c,key,ride);c.drawImage(layers.body,0,0);c.restore();
   }
-  const trigger=document.getElementById('race');
+  // Used by the archive shell and embedded in the standalone Home preview.
+  const panel=document.getElementById('screen');
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
   const duration=2850;
   let current=null;
@@ -300,10 +301,10 @@
 
   function paint(run,t) {
     const {canvas,c,images}=run;
-    const w=document.documentElement.clientWidth, vh=innerHeight;
+    const w=panel?panel.clientWidth:document.documentElement.clientWidth, vh=panel?panel.clientHeight:innerHeight;
     const size=Math.min(414, vh*.55, w*.48,Math.max(224,w*.29));
     const h=Math.ceil(Math.min(vh,size*.86+Math.min(82,vh*.1)));
-    const dpr=Math.min(2,devicePixelRatio||1);
+    const dpr=panel?1:Math.min(2,devicePixelRatio||1);
     const rw=Math.round(w*dpr),rh=Math.round(h*dpr);
     if(canvas.width!==rw||canvas.height!==rh) {
       canvas.width=rw;canvas.height=rh;canvas.style.height=h+'px';
@@ -337,7 +338,7 @@
         heave:1.45*Math.sin(roll/97)+.62*Math.cos(roll/44),
         pitch:-.007*Math.sin(TAU*t)+.002*Math.sin(roll/109)
       };
-      if (reduced.matches) c.drawImage(images[key],0,0,W,H);
+      if (run.still) c.drawImage(images[key],0,0,W,H);
       else draw(c,images[key],key,roll,velocity/scale/125,ride);
       c.restore();
     }
@@ -349,25 +350,32 @@
     cancelAnimationFrame(current.frame);
     clearTimeout(current.timeout);
     current.canvas.remove();
+    current.trigger.setAttribute('aria-pressed','false');
+    if(panel)panel.classList.remove('racing');
     current=null;
-    trigger.setAttribute('aria-pressed','false');
   }
-  async function start() {
+  async function start(trigger) {
+    if(panel && !['off','0'].includes(state.speed)) {
+      toast('Ka-Chow! is available while parked');
+      return;
+    }
+    const still=reduced.matches || (panel && (!state.animated || !preferences['Car animation']));
     const canvas=document.createElement('canvas');
     canvas.id='sprint';canvas.setAttribute('aria-hidden','true');
-    const run={canvas,c:canvas.getContext('2d'),images:{},frame:0,timeout:0};
+    const run={canvas,trigger,still,c:canvas.getContext('2d'),images:{},frame:0,timeout:0};
     current=run;trigger.setAttribute('aria-pressed','true');
     try{
       await Promise.all(['flash','wagon'].map(async key=>{
         const img=new Image();
         await new Promise((resolve,reject)=>{
-          img.onload=resolve;img.onerror=reject;img.src=key+'.webp';
+          img.onload=resolve;img.onerror=reject;img.src=panel?byId(key).poster:key+'.webp';
         });
         run.images[key]=img;
       }));
       if(run!==current)return;
-      document.body.append(canvas);
-      if(reduced.matches) {
+      (panel||document.body).append(canvas);
+      if(panel)panel.classList.add('racing');
+      if(still) {
         paint(run,.5);
         run.timeout=setTimeout(stop,1800);
         return;
@@ -389,8 +397,18 @@
       if(run===current)stop();
     }
   }
-  trigger.addEventListener('click',()=>current?stop():start());
-  window.addEventListener('keydown',e=>{if(e.key==='Escape')stop();});
+  document.addEventListener('click',e=>{
+    const button=e.target.closest('#race');
+    if(button)current?stop():start(button);
+    else if(panel)stop();
+  });
+  if(panel)document.addEventListener('dashboard-change',stop);
+  window.addEventListener('keydown',e=>{
+    if(current && e.key==='Escape'){
+      e.stopPropagation();
+      stop();
+    }
+  },true);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
   window.addEventListener('pagehide',stop);
   window.addEventListener('blur',()=>{if(document.activeElement && document.activeElement.tagName==='IFRAME')stop();});

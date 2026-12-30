@@ -1,4 +1,4 @@
-"""Build the seven self-contained previews from hash-verified public release assets.
+"""Build the eight self-contained previews from hash-verified public release assets.
 
 Usage from this directory
     python3 build.py --releases /path/to/releases
@@ -67,11 +67,32 @@ def simulation(html):
     ]
     for before, after in changes:
         html = patch(html, before, after)
+    return protect_script(html)
+
+
+def protect_script(html):
     # Protect the simulated player with the same policy as the original.
     script = html.split('<script>')[1].split('</script>')[0]
     digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
     old = re.search("script-src 'sha256-([^']+)'", html).group(1)
     return patch(html, "script-src 'sha256-" + old + "'", "script-src 'sha256-" + digest + "'")
+
+
+def home_preview(html):
+    """Extend only the 2.6.4 dashboard. Embed wheel code and reuse its own car cutouts."""
+    def read(name):
+        return (ROOT.parent / name).read_text(encoding='utf-8')
+
+    html = patch(html, 'Quiet Drive 2.6.3 · Bluetooth simulation', 'Quiet Drive 2.6.4 · Ka-Chow! simulation')
+    html = patch(html, 'id="version">2.6.3<', 'id="version">2.6.4<')
+    html = patch(html, '</style>', read('home.css') + '\n</style>')
+    html = patch(html, 'function home() {', read('home.js') + '\nfunction home() {')
+    html = patch(html, "still('Ribbon')+gauge()) + nav +\n    (preferences[wifiLabel]?hot('wifi'):'') +",
+                 "still('Ribbon')+gauge()) + homeHeader() +")
+    html = patch(html, '  cancel();\n  stopMotion();',
+                 "  document.dispatchEvent(new Event('dashboard-change'));\n  cancel();\n  stopMotion();")
+    html = patch(html, '</script>', '\n' + read('sprint.js') + '\n</script>')
+    return protect_script(html)
 
 
 def main():
@@ -94,10 +115,12 @@ def main():
             raise ValueError(f'{asset} differs from the public release')
         if version == '2.6':
             race_posters(data.decode())
-            (OUT / '2.6.3.html').write_bytes(simulation(data.decode()).encode())
+            bluetooth = simulation(data.decode())
+            (OUT / '2.6.3.html').write_bytes(bluetooth.encode())
+            (OUT / '2.6.4.html').write_bytes(home_preview(bluetooth).encode())
         if not target.is_file() or target.read_bytes() != data:
             target.write_bytes(data)
-    print('Verified six releases and generated the 2.6.3 Bluetooth simulation.')
+    print('Verified six releases and generated the 2.6.3 Bluetooth and 2.6.4 Home simulations.')
 
 
 if __name__ == '__main__':

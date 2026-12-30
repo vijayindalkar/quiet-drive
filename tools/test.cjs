@@ -41,9 +41,11 @@ async function main(){
     }
     await p.goto(root);
     const widths=[320,390,480,640,768,854,1024,1120,1310,1440,1600];
-    for (const v of ['2.6.3','2.6','2.5','2.4','2.3','2.2','2.1']) {
-      if(v!=='2.6.3') await p.locator('#history a[href="#'+v+'"]').click();
+    for (const v of ['2.6.4','2.6.3','2.6','2.5','2.4','2.3','2.2','2.1']) {
+      if(v!=='2.6.4') await p.locator('#history a[href="#'+v+'"]').click();
       await verify(v);
+      assert.equal(await one('#race').count(),v==='2.6.4'?1:0);
+      assert.equal(await p.locator('#race').isVisible(),v!=='2.6.4');
       await action('next'); await action('play'); await action('prev');
       await action('player'); await one('.player').waitFor();
       await action('bluetooth'); await action('tab-Contacts');
@@ -68,6 +70,70 @@ async function main(){
       assert.deepEqual(errors,[]);
       console.log('PASS',v,'interactive controls, version routes, downloads and '+widths.length+' viewport widths');
     }
+    const homeRace=async(scope,standalone)=>{
+      const button=scope.getByRole('button',{name:'Ka-Chow!',exact:true});
+      const sprint=scope.locator('#sprint');
+      const tap=key=>scope.locator('[data-do="'+key+'"]').first().click();
+      const speed=scope.locator('#speed');
+      const stopped=async()=>{
+        await sprint.waitFor({state:'detached'});
+        assert.equal(await button.getAttribute('aria-pressed'),'false');
+        assert(await scope.locator('.track-label h2').isVisible());
+      };
+      await button.waitFor();
+      assert.equal(await sprint.count(),0);
+      assert.equal(await button.evaluate(el=>getComputedStyle(el.querySelector('span')).backgroundColor),'rgb(255, 195, 68)');
+      const reading=()=>scope.locator('#elapsed').textContent();
+      const initial=await reading();
+      await button.click();await sprint.waitFor();
+      assert.equal(await sprint.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+      assert.equal(await scope.locator('.stage').isVisible(),false);
+      assert.equal(await scope.locator('.track-label h2').isVisible(),false);
+      assert.equal(await scope.locator('.dock').isVisible(),true);
+      assert.equal(await scope.locator('.dash-head').isVisible(),true);
+      await p.waitForTimeout(1350);
+      assert.notEqual(await reading(),initial);
+      await stopped();
+      await button.click();await sprint.waitFor();
+      await p.keyboard.press('Escape');await stopped();
+      await button.click();await sprint.waitFor();await button.click();await stopped();
+      await tap('play');
+      const paused=await reading();
+      await button.click();await sprint.waitFor();await p.waitForTimeout(1150);await button.click();await stopped();
+      assert.equal(await reading(),paused);
+      await button.click();await sprint.waitFor();await tap('next');await stopped();
+      await button.click();await sprint.waitFor();await tap('player');
+      assert.equal(await button.count(),0);assert.equal(await sprint.count(),0);
+      await tap('home');
+      for(const motion of ['reduce','static','animation-off']){
+        if(motion==='reduce')await p.emulateMedia({reducedMotion:'reduce'});
+        if(motion==='static')await tap('static');
+        if(motion==='animation-off'){await tap('settings');await tap('pref-Car animation');await tap('back');}
+        await button.click();await sprint.waitFor();
+        const frame=await sprint.evaluate(el=>el.toDataURL());
+        await p.waitForTimeout(230);assert.equal(frame,await sprint.evaluate(el=>el.toDataURL()));
+        await button.click();await stopped();
+        if(motion==='reduce')await p.emulateMedia({reducedMotion:'no-preference'});
+        if(motion==='static')await tap('animated');
+        if(motion==='animation-off'){await tap('settings');await tap('pref-Car animation');await tap('back');}
+      }
+      for(const v of ['48','-1']){
+        await speed.selectOption(v);await button.click();
+        assert.equal(await sprint.count(),0);
+        assert((await scope.locator('#notice').textContent()).includes('parked'));
+      }
+      await speed.selectOption('0');await button.click();await sprint.waitFor();await button.click();await stopped();
+      await tap('settings');await tap('pref-Show car');await tap('back');
+      assert.equal(await scope.locator('.stage').count(),0);
+      await button.click();await sprint.waitFor();await button.click();
+      await tap('settings');await tap('pref-Show car');await tap('back');
+      await speed.selectOption('off');
+      await tap('settings');await tap('pref-Wi-Fi shortcut');await tap('back');
+      assert.equal(await scope.locator('[data-do=wifi]').count(),0);
+      assert.equal(await button.count(),1);
+      await tap('brightness');await button.click();await sprint.waitFor();await button.click();await stopped();
+      console.log('PASS',standalone?'standalone':'archive','Home amber button, race, display restoration, running and paused media, skip, Escape, navigation, speed guard, hidden car/Wi-Fi and reduced motion');
+    };
     await p.goBack(); await verify('2.2'); await p.goForward(); await verify('2.1');
     await p.setViewportSize({width:390,height:844});
     await p.selectOption('#picker','2.6.3'); await verify('2.6.3');
@@ -134,6 +200,15 @@ async function main(){
     await action('player');
     assert.equal(await p.locator('audio,video').count(),0);
     console.log('PASS lazy race images, Escape, second click, dashboard access, one-shot completion, narrow layout and reduced motion');
+    await p.goto(root+'#2.6.4');
+    await verify('2.6.4');await homeRace(f,false);
+    await p.setViewportSize({width:390,height:844});
+    await p.goto(root+'previews/2.6.4.html');
+    await homeRace(p,true);
+    assert.equal(raceImages.length,2, 'The standalone Home preview must reuse its embedded cutouts');
+    await p.setViewportSize({width:1440,height:960});
+    await p.goto(root+'#2.6.4');
+    await verify('2.6.4');await action('player');await action('link');await action('link-now');
     await p.clock.install();
     await action('title'); await action('report');
     await expectText('.song h2','Night Drive');
