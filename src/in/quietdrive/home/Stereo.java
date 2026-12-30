@@ -141,7 +141,7 @@ final class Stereo {
                 !allowed?"Allow nearby devices to show phones Android can see.":
                 !devices.enabled()?"Android Bluetooth is off. The stereo may use its own Bluetooth module.":
                 saved?"No saved devices reported by Android.":
-                "No live connection reported by Android. Check Stereo Bluetooth.";
+                "No live connection reported by Android. Open Stereo Bluetooth to see the active phone.";
             TextView empty=label(tip,18,host.palette.detail,false);
             empty.setSingleLine(false);empty.setMaxLines(6);empty.setLineSpacing(px(3),1);
             entries.addView(empty,-1,-2);
@@ -221,7 +221,7 @@ final class Stereo {
         String info=s.artist.isEmpty()?s.album:s.album.isEmpty()?s.artist:s.artist+"  ·  "+s.album;
         artist.setText(!info.isEmpty()?info:s.linked&&!s.active?"Use the music tab in Stereo Bluetooth.":limited?"Low RAM mode limits song access. Use Stereo Bluetooth.":
             !s.allowed?"Enable song access for Android players or open Stereo Bluetooth.":
-            !s.active?"Open Stereo Bluetooth and tap the music note. Keep it open if audio stops.":
+            !s.active?"Android isn’t sharing a player. Use the music tab in Stereo Bluetooth for track controls.":
             "No artist information shared");
         toggle.setText(!s.known?"Play / pause":s.playing?"Pause":"Play");
         allow.setText(s.allowed||limited?"Bluetooth details":"Song access");

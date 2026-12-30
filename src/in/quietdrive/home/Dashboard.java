@@ -73,8 +73,8 @@ final class Dashboard {
         new Palette(THEMES[10],0xffedf7df,0xff395d16,0xff762689),
         new Palette(THEMES[11],0xffe3faf7,0xff035961,0xff9e224d)};
     final Palette palette;
-    static final int BLUETOOTH=0, SETTINGS=1, EQUALIZER=2, PREV=3, PLAY=4, NEXT=5, APPS=6, HOME_TAB=7, PLAYER=8, THEME=9;
-    static final String[] NAMES={"Bluetooth","Settings","Equalizer","Previous track","Play or pause","Next track","All apps","Home","Audio player","Themes"};
+    static final int BLUETOOTH=0, SETTINGS=1, EQUALIZER=2, PREV=3, PLAY=4, NEXT=5, APPS=6, HOME_TAB=7, PLAYER=8, THEME=9, WIFI=10;
+    static final String[] NAMES={"Bluetooth","Settings","Equalizer","Previous track","Play or pause","Next track","All apps","Home","Audio player","Themes","Wi-Fi"};
     static final int DURATION=8600;
     static final int INTERVAL=10000; // Start to start, including the animation.
     int section=HOME_TAB;
@@ -89,7 +89,7 @@ final class Dashboard {
     static boolean inHeader(int key){
         return key==HOME_TAB||key==PLAYER||key==BLUETOOTH||key==SETTINGS||key==THEME;
     }
-    float scale(int key){return inHeader(key)?navUnit:u;}
+    float scale(int key){return inHeader(key)||key==WIFI?navUnit:u;}
     final float navUnit;
     final int headerHeight;
     static final class Box {
@@ -131,6 +131,7 @@ final class Dashboard {
         boxes[HOME_TAB]=new Box(120*n,navY,160*n,88*n);
         boxes[BLUETOOTH]=new Box(312*n,navY,208*n,88*n);
         boxes[PLAYER]=new Box(544*n,navY,232*n,88*n);
+        boxes[WIFI]=new Box(w-264*n,navY,88*n,88*n);
         boxes[THEME]=new Box(w-168*n,navY,88*n,88*n);
         boxes[SETTINGS]=new Box(w-72*n,navY,88*n,88*n);
         headerHeight=Math.round(navY+48*n);
@@ -275,7 +276,7 @@ final class Dashboard {
         }
         String title=song.isEmpty()?(hasSession?"Title unavailable":"Bluetooth"):song;
         p.title(title,left,mid+4*k,(showSpeed?SUBHEAD:HEADLINE)*k,width,palette.ink);
-        p.fit(secondary.isEmpty()?(hasSession?"Bluetooth audio":"Play from your phone"):secondary,
+        p.fit(secondary.isEmpty()?(hasSession?"Bluetooth audio":"Use the stereo music tab"):secondary,
                 left,mid+36*k,LABEL*k,width,palette.detail);
         if(timed){
             float bar=mid+68*k;
@@ -315,6 +316,13 @@ final class Dashboard {
         switch(key) {
             case BLUETOOTH: case HOME_TAB: case PLAYER:
                 tab(p,key,x,y,pressed);
+                break;
+            case WIFI:
+                p.box(fill,palette.line,1,x-28,y-28,56,56,28);
+                p.path(palette.ink,3,false,x-15,y-5,x-11,y-8,x-6,y-10,x,y-11,x+6,y-10,x+11,y-8,x+15,y-5);
+                p.path(palette.ink,3,false,x-10,y+1,x-6,y-2,x,y-3,x+6,y-2,x+10,y+1);
+                p.path(palette.ink,3,false,x-5,y+6,x-2,y+4.5f,x+2,y+4.5f,x+5,y+6);
+                p.box(palette.accent,0,0,x-2.6f,y+9,5.2f,5.2f,2.6f);
                 break;
             case THEME:
                 p.box(fill,palette.line,1,x-28,y-28,56,56,28);

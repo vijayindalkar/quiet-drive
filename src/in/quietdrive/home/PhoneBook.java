@@ -157,7 +157,7 @@ final class PhoneBook {
     private void unavailable(boolean missing) {
         String subject=mode==CONTACTS?"contacts":"recent calls";
         notice(missing?"Can’t read "+subject:"No "+subject+" here",
-                "Your stereo may keep these in its Bluetooth app.\nOpen Bluetooth to check or sync your phone.",
+                "Android may not share the stereo’s lists.\nOpen Bluetooth to view or sync them there.",
                 "Refresh",()->{stop();resume();});
     }
     private void notice(String title,String detail,String action,Runnable run) {
@@ -368,7 +368,7 @@ final class PhoneBook {
         }
         try{host.startActivity(new Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",number,null)));}
         catch(RuntimeException unsupported) {
-            Toast.makeText(host,"No Android dialer. Use Bluetooth to dial.",Toast.LENGTH_LONG).show();
+            Toast.makeText(host,"No Android dialer. Enter the number in Stereo Bluetooth.",Toast.LENGTH_LONG).show();
             openStock.run();
         }
     }
@@ -394,7 +394,7 @@ final class PhoneBook {
         }),1);
         add(edit,button("Clear",()->number.setText("")),1);
         add(actions,edit,1);
-        Button dial=button("Open dialer",()->dial(number.getText().toString()));
+        Button dial=button("Continue to dialer",()->dial(number.getText().toString()));
         dial.setTextColor(host.palette.accent);
         add(actions,dial,1.1f);
         add(actions,button("Open Bluetooth",openStock),1);

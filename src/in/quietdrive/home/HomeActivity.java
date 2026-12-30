@@ -35,7 +35,7 @@ import java.util.concurrent.Executors;
 import static in.quietdrive.home.Dashboard.*;
 
 public final class HomeActivity extends Activity {
-    private static final int UPDATES=-11, CHECKS=-10, GARAGE=-9, SPEED=-8, SPEED_PERMISSION=5403;
+    private static final int RECOMMENDED=-12, UPDATES=-11, CHECKS=-10, GARAGE=-9, SPEED=-8, SPEED_PERMISSION=5403;
     private static final String OBD_ADDRESS="obdAddress";
     private static final int PHONE=-7, PLAYER_PAGE=-6, BT_PAGE=-5, DETAILS=-4, HOME=-3, PREFS=-2, DRAWER=-1;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -91,6 +91,7 @@ public final class HomeActivity extends Activity {
         sizes();
         if(page==CHECKS)checks();
         else if(page==PREFS)settings();
+        else if(page==RECOMMENDED)recommended();
         else if(page==DETAILS){if(audioCheck==null||!audioCheck.pending())bluetoothDetails();}
         else if(page==GARAGE)themes();
         else if(page==SPEED)speedSettings();
@@ -107,6 +108,7 @@ public final class HomeActivity extends Activity {
         if(updates!=null)updates.resume();
         if(page==SPEED)speedSettings();
         else if(page==CHECKS)checks();
+        else if(page==RECOMMENDED)recommended();
         else startSpeed();
         if(dashboard!=null)dashboard.resume();
         audioChanged();
@@ -172,7 +174,7 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onDestroy(){link.stop();if(returnPosted)ReturnShortcut.clear(this);leave();worker.shutdownNow();super.onDestroy();}
     @Override public void onBackPressed(){
-        if(page==DETAILS||page==SPEED||page==CHECKS||page==UPDATES)settings();
+        if(page==DETAILS||page==SPEED||page==CHECKS||page==UPDATES||page==RECOMMENDED)settings();
         else if((page==BLUETOOTH||page==EQUALIZER)&&previous==CHECKS)checks();
         else if(page==GARAGE&&previous==PLAYER_PAGE)tab(PLAYER,false);
         else if(page==GARAGE&&previous==BT_PAGE)tab(BLUETOOTH,false);
@@ -321,6 +323,7 @@ public final class HomeActivity extends Activity {
             case HOME_TAB:showHome();break;
             case PLAYER:tab(id,false);break;
             case EQUALIZER:if(held)list(id);else shortcut(id);break;
+            case WIFI:openWifi();break;
             case SETTINGS:settings();break;
             case THEME:themes();break;
             case APPS:list(DRAWER);break;
@@ -374,6 +377,17 @@ public final class HomeActivity extends Activity {
         if(slot==BLUETOOTH)link.stop();
         String k=keyFor(slot);
         prefs.edit().putString(k,item.id).putString(k+"Label",item.label).apply();
+    }
+    // Use the Android chooser. The launcher never scans, stores credentials or
+    // changes the active network. Some head units omit the dedicated screen.
+    private void openWifi(){
+        if(android.os.Build.VERSION.SDK_INT>=29&&openSettingsPage(Settings.Panel.ACTION_WIFI))return;
+        if(openSettingsPage(Settings.ACTION_WIFI_SETTINGS)||openSettingsPage(Settings.ACTION_WIRELESS_SETTINGS))return;
+        openSystem(false);
+    }
+    private boolean openSettingsPage(String action){
+        try{startActivity(new Intent(action));return true;}
+        catch(RuntimeException unavailable){return false;}
     }
     private void openSystem(boolean chooseHome) {
         try {
@@ -536,7 +550,7 @@ public final class HomeActivity extends Activity {
             linkButton.setTextColor(palette.accent);
             addRow(body,linkButton,test,mode);
         }else addRow(body,test,mode);
-        TextView reading=note(stereoOnly()?"Both audio tabs open the stereo app. "+returnHint():
+        TextView reading=note(stereoOnly()?"Bluetooth and Audio player open the factory app. Turn Stereo only off to test the link. "+returnHint():
                 "If music pauses on Home, try Stereo only. It turns off player monitoring, controls and automatic slide. Both audio tabs open the stereo app.");
         reading.setTextColor(palette.ink);
         reading.setBackground(shape(palette.panel,palette.line));
@@ -550,7 +564,7 @@ public final class HomeActivity extends Activity {
             linkStatus=note("");
             linkStatus.setTextColor(palette.ink);
             body.addView(linkStatus);
-            reading.setText("Park first. Test BT link checks the factory player and phone data. Test audio compares Android sound activity only.");
+            reading.setText("Park first. Test BT link checks what Android shares. Stereo only opens the factory app and hides Quiet Drive controls.");
         }
         TextView phones=note("Checking phone data…");
         body.addView(phones);
@@ -605,7 +619,7 @@ public final class HomeActivity extends Activity {
         new android.app.AlertDialog.Builder(this,palette.light?android.R.style.Theme_Material_Light_Dialog_Alert:
                 android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Test the Bluetooth link while parked")
-            .setMessage("Play a song in the factory music tab. Wait 15 seconds. Swipe down and try Test Next once if shown. Android may skip a track in another player. Tap Return to Quiet Drive or use Recent apps. Wait for the browser check.")
+            .setMessage("Play a song in the factory music tab for 15 seconds. Swipe down and tap Return to Quiet Drive, or use Recent apps. Back may stop playback. Wait 7 seconds for results. On a second run, Test Next once may skip a track in any player.")
             .setView(extra)
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Start",(dialog,which)->{
@@ -838,6 +852,67 @@ public final class HomeActivity extends Activity {
         updates=new UpdatePanel(this,content,fetch);
         updates.start();
     }
+    // Check the same exported launcher shortcuts as All apps. No network requests here.
+    private void recommended(){
+        page=RECOMMENDED;
+        LinearLayout frame=frame("Recommended apps");
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout body=layout(true);
+        scroll.addView(body,-1,-2);
+        frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        TextView guide=note("Checking installed apps…");
+        body.addView(guide);
+        enumerate(items->{
+            guide.setText("While parked, open GitHub and choose the APK under Assets.");
+            recommendation(body,items,"NewPipe","Online video while parked","org.schabi.newpipe",
+                    "TeamNewPipe/NewPipe","Standard APK");
+            recommendation(body,items,"Metrolist","Stream music","com.metrolist.music",
+                    "MetrolistGroup/Metrolist","Metrolist-foss.apk");
+            recommendation(body,items,"Auxio","Play music saved on the stereo","org.oxycblt.auxio",
+                    "OxygenCobalt/Auxio","");
+            recommendation(body,items,"LocalSend","Share files over Wi-Fi","org.localsend.localsend_app",
+                    "localsend/localsend",localSendFile());
+        });
+    }
+    private String localSendFile(){
+        for(String abi:android.os.Build.SUPPORTED_ABIS){
+            if("armeabi-v7a".equals(abi))return "android-arm32v7.apk";
+            if("arm64-v8a".equals(abi))return "android-arm64v8.apk";
+            if("x86_64".equals(abi))return "android-x64.apk";
+        }
+        return "Check CPU support";
+    }
+    private void recommendation(LinearLayout body,List<Apps.Item> items,String name,String purpose,
+                                String pkg,String repository,String hint){
+        String shortcut=null;
+        for(Apps.Item item:items){
+            if(pkg.equals(item.info.activityInfo.packageName)){shortcut=item.id;break;}
+        }
+        final String id=shortcut;
+        LinearLayout row=layout(false),label=layout(true);
+        row.setPadding(px(8),px(6),px(4),px(6));
+        TextView title=note(name);
+        title.setTextColor(palette.ink);title.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(20));
+        title.setPadding(0,0,0,0);
+        TextView detail=note(id==null&&!hint.isEmpty()?purpose+" · "+hint:purpose);
+        detail.setPadding(0,0,px(8),0);
+        label.addView(title);label.addView(detail);
+        row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        Button action=button(id==null?"GitHub":"Open",()->{
+            if(id!=null){
+                if(!launch(id)){toast("App unavailable. Checking again…");recommended();}
+                return;
+            }
+            try{startActivity(new Intent(Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://github.com/"+repository+"/releases/latest")));}
+            catch(RuntimeException missing){detail.setText("No browser. Visit github.com/"+repository+" on your phone.");}
+        });
+        action.setContentDescription(id==null?"Get "+name+" on GitHub":"Open "+name);
+        action.setGravity(Gravity.CENTER);
+        action.setTextColor(palette.accent);
+        row.addView(action,px(128),px(60));
+        body.addView(row,-1,-2);
+    }
     void settings() {
         page=PREFS;
         LinearLayout frame=frame("Settings",button("Setup & checks",this::checks));
@@ -853,6 +928,7 @@ public final class HomeActivity extends Activity {
         else addRow(body,update);
         addRow(body,button("Vehicle speed    "+(prefs.contains(OBD_ADDRESS)?"On":"Off"),this::speedSettings),
             button("Bluetooth details",this::bluetoothDetails));
+        addRow(body,toggle("Wi-Fi shortcut","wifiShortcut",true),button("Recommended apps",this::recommended));
         addRow(body,button("Bluetooth app",()->list(BLUETOOTH)),button("Equalizer app",()->list(EQUALIZER)));
         Button playbackControls=toggle("Playback controls","transport",true);
         Button songAccess=button("Song access",this::allowSongs);

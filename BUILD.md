@@ -1,14 +1,14 @@
-# Building Quiet Drive 2.5.1
+# Building Quiet Drive 2.6
 
 Run these commands in the launcher folder. Neither build connects to a stereo.
 
 ```sh
 ./build.sh
 ./build.sh --static
-(cd dist && shasum -a 256 -c QuietDrive-2.5.1.apk.sha256 QuietDrive-2.5.1-Static.apk.sha256)
+(cd dist && shasum -a 256 -c QuietDrive-2.6.apk.sha256 QuietDrive-2.6-Static.apk.sha256)
 ```
 
-The signed outputs are `dist/QuietDrive-2.5.1.apk` and `dist/QuietDrive-2.5.1-Static.apk`. Both use `in.quietdrive.home`, version code 10 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
+The signed outputs are `dist/QuietDrive-2.6.apk` and `dist/QuietDrive-2.6-Static.apk`. Both use `in.quietdrive.home`, version code 11 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
 
 ## Tools
 
@@ -40,7 +40,7 @@ For each release increase `android:versionCode`, change `android:versionName`, k
 
 ### Publish a compatible release
 
-Use a stable numeric version such as `2.5` or `2.5.1`, with a matching tag such as `v2.5`. The [updater](src/in/quietdrive/home/GitHubRelease.java) reads the [latest public GitHub release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) of `vijayindalkar/quiet-drive` on demand. Upload the signed `QuietDrive-2.5.apk` and `QuietDrive-2.5-Static.apk` under their exact versioned names before publishing. Check that GitHub supplies each uploaded asset’s SHA-256 digest. Use the same key, bump the Android version code and preserve the manifest edition field. The updater rejects mismatched builds, including alternate signing identities on private forks. It limits metadata to 256 KiB and APKs to 8 MiB. A reinstall reads the tag for the installed version and requires the exact installed version name and code. Preserve published tags, original assets and checksums so a reinstall remains available.
+Use a stable numeric version such as `2.6` with a matching tag such as `v2.6`. The [updater](src/in/quietdrive/home/GitHubRelease.java) reads the [latest public GitHub release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) of `vijayindalkar/quiet-drive` on demand. Upload the signed `QuietDrive-2.6.apk` and `QuietDrive-2.6-Static.apk` under their exact versioned names before publishing. Check that GitHub supplies each uploaded asset’s SHA-256 digest. Use the same key, bump the Android version code and preserve the manifest edition field. The updater rejects mismatched builds, including alternate signing identities on private forks. The single-release limit is 256 KiB. Latest including tests checks the seven most recent public releases with a 512 KiB total metadata limit. Both paths limit APKs to 8 MiB. A reinstall reads the tag for the installed version and requires the exact installed version name and code. Preserve published tags, original assets and checksums so a reinstall remains available.
 
 Also upload identical copies named `QuietDrive.apk` and `QuietDrive-Static.apk` to keep [latest download links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) working in old HTML previews. Include both aliases in SHA256SUMS. Mark the complete release as latest and check both downloads anonymously.
 

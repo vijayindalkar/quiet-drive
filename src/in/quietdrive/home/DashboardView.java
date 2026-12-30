@@ -120,6 +120,7 @@ final class DashboardView extends ViewGroup {
         setBackgroundColor(palette.base);
         for(int i=0;i<keys.length;i++){
             if(panel!=null&&!Dashboard.inHeader(i))continue;
+            if(i==Dashboard.WIFI&&!c.getSharedPreferences("quiet",Context.MODE_PRIVATE).getBoolean("wifiShortcut",true))continue;
             if(!transport && (i==Dashboard.PREV||i==Dashboard.NEXT||i==Dashboard.PLAY))continue;
             keys[i]=new Key(c,i);
             if(i==section)keys[i].setSelected(true);

@@ -65,7 +65,7 @@ import static org.junit.Assert.*;
 @ConscryptMode(ConscryptMode.Mode.OFF)
 public class HomeActivityTest {
     private static final String[] CONTROLS = {"Bluetooth", "Settings", "Equalizer",
-        "Previous track", "Play or pause", "Next track", "All apps", "Home", "Audio player", "Themes"};
+        "Previous track", "Play or pause", "Next track", "All apps", "Home", "Audio player", "Themes", "Wi-Fi"};
     private HomeActivity app;
     private ActivityController<HomeActivity> controller;
     private SharedPreferences prefs;
@@ -338,6 +338,130 @@ public class HomeActivityTest {
         assertEquals(Settings.ACTION_SETTINGS, shadow.getNextStartedActivity().getAction());
         tap("Default home app");
         assertEquals(Settings.ACTION_HOME_SETTINGS, shadow.getNextStartedActivity().getAction());
+    }
+
+    @Test public void wifiShortcutDefaultsToHomeOnlyAndOpensAndroidWifiSettings() {
+        ShadowActivity shadow = Shadow.extract(app);
+        assertEquals("Wi-Fi", get("Wi-Fi").getContentDescription());
+        tap("Bluetooth");
+        assertNull(find(content(), "Wi-Fi"));
+        tap("Audio player");
+        assertNull(find(content(), "Wi-Fi"));
+        tap("Home");
+        assertNull(shadow.getNextStartedActivity());
+        tap("Wi-Fi");
+        assertEquals(Settings.ACTION_WIFI_SETTINGS, shadow.getNextStartedActivity().getAction());
+        assertNull(shadow.getLastRequestedPermission());
+        assertNoLinkEffects();
+    }
+
+    @Test public void wifiShortcutCanBeHiddenAndRestoredAcrossRestarts() {
+        tap("Settings");
+        tap("Wi-Fi shortcut    On");
+        get("Wi-Fi shortcut    Off");
+        assertFalse(prefs.getBoolean("wifiShortcut", true));
+        tap("Preview home");
+        assertNull(find(content(), "Wi-Fi"));
+        controller.recreate();
+        app = controller.get();
+        assertNull(find(content(), "Wi-Fi"));
+        for (String name : CONTROLS) if (!name.equals("Wi-Fi")) get(name);
+        tap("Settings");
+        tap("Wi-Fi shortcut    Off");
+        get("Wi-Fi shortcut    On");
+        assertTrue(prefs.getBoolean("wifiShortcut", false));
+        tap("Back");
+        get("Wi-Fi");
+        controller.recreate();
+        app = controller.get();
+        get("Wi-Fi");
+    }
+
+    @Test public void recommendedAppsOnlyOpenTheMakersReleasesOnRequest() throws Exception {
+        ShadowActivity activity=Shadow.extract(app);
+        install("test.lookalike","NewPipe");
+        tap("Settings");tap("Recommended apps");
+        await(()->find(content(),"Get LocalSend on GitHub")!=null);
+        assertNoLinkEffects();
+        String[][] makers={{"NewPipe","TeamNewPipe/NewPipe"},{"Metrolist","MetrolistGroup/Metrolist"},
+            {"Auxio","OxygenCobalt/Auxio"},{"LocalSend","localsend/localsend"}};
+        for(String[] maker:makers){
+            tap("Get "+maker[0]+" on GitHub");
+            Intent browser=activity.getNextStartedActivity();
+            assertEquals(Intent.ACTION_VIEW,browser.getAction());
+            assertEquals("https://github.com/"+maker[1]+"/releases/latest",browser.getDataString());
+            assertNull(activity.getNextStartedActivity());
+        }
+        assertNull(activity.getLastRequestedPermission());
+        tap("Back");get("Setup & checks");
+        tap("Back");get("Audio player");
+    }
+
+    @Test public void recommendedAppsRefreshOnReturnAndOpenExactPackages() throws Exception {
+        ShadowActivity activity=Shadow.extract(app);
+        tap("Settings");tap("Recommended apps");
+        await(()->find(content(),"Get Auxio on GitHub")!=null);
+        controller.pause();
+        String[][] apps={{"NewPipe","org.schabi.newpipe"},{"Metrolist","com.metrolist.music"},
+            {"Auxio","org.oxycblt.auxio"},{"LocalSend","org.localsend.localsend_app"}};
+        for(String[] entry:apps)install(entry[1],"Localized name");
+        controller.resume();
+        await(()->find(content(),"Open Auxio")!=null);
+        assertNoLinkEffects();
+        for(String[] entry:apps){
+            assertNull(find(content(),"Get "+entry[0]+" on GitHub"));
+            tap("Open "+entry[0]);
+            Intent open=activity.getNextStartedActivity();
+            assertEquals(Intent.ACTION_MAIN,open.getAction());
+            assertEquals(new ComponentName(entry[1],entry[1]+".Main"),open.getComponent());
+        }
+        app.onConfigurationChanged(app.getResources().getConfiguration());
+        await(()->find(content(),"Open LocalSend")!=null);
+        app.onBackPressed();get("Setup & checks");
+    }
+
+    @Test public void recommendedAppsHandleMissingBrowserAndEarlyBack() throws Exception {
+        ShadowApplication application=Shadow.extract(app.getApplication());
+        tap("Settings");tap("Recommended apps");tap("Back");tap("Recommended apps");
+        await(()->find(content(),"Get NewPipe on GitHub")!=null);
+        application.checkActivities(true);
+        try{
+            tap("Get NewPipe on GitHub");
+            get("No browser. Visit github.com/TeamNewPipe/NewPipe");
+            assertNoLinkEffects();
+        }finally{application.checkActivities(false);}
+    }
+
+    private void registerSettings(String action) {
+        ShadowPackageManager pm = Shadow.extract(app.getPackageManager());
+        ResolveInfo result = new ResolveInfo();
+        ActivityInfo info = result.activityInfo = new ActivityInfo();
+        info.applicationInfo = new ApplicationInfo();
+        info.packageName = info.applicationInfo.packageName = "test.settings";
+        info.name = info.packageName + ".Settings";
+        info.enabled = info.exported = true;
+        info.applicationInfo.flags |= ApplicationInfo.FLAG_SYSTEM;
+        result.isDefault = true;
+        pm.addResolveInfoForIntent(new Intent(action), result);
+    }
+
+    @Test public void wifiShortcutFallsBackOnStereosWithoutDedicatedSettings() {
+        ShadowApplication application = Shadow.extract(app.getApplication());
+        ShadowActivity shadow = Shadow.extract(app);
+        application.checkActivities(true);
+        try {
+            tap("Wi-Fi");
+            assertNull(shadow.getNextStartedActivity());
+            registerSettings(Settings.ACTION_SETTINGS);
+            tap("Wi-Fi");
+            assertEquals(Settings.ACTION_SETTINGS, shadow.getNextStartedActivity().getAction());
+            registerSettings(Settings.ACTION_WIRELESS_SETTINGS);
+            tap("Wi-Fi");
+            assertEquals(Settings.ACTION_WIRELESS_SETTINGS, shadow.getNextStartedActivity().getAction());
+            assertNull(shadow.getNextStartedActivity());
+        } finally {
+            application.checkActivities(false);
+        }
     }
 
     @Test public void mediaButtonsSendDownAndUp() {

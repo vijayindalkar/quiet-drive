@@ -109,10 +109,10 @@ public class PhoneBookTest {
         host.phonePage(PhoneBook.DIAL);
         assertEquals(secure,host.getWindow().getAttributes().flags&secure);
         View content=host.findViewById(android.R.id.content);
-        assertNotNull(find(content,TextView.class,"Open dialer"));
+        assertNotNull(find(content,TextView.class,"Continue to dialer"));
         host.showHome();
         assertEquals(0,host.getWindow().getAttributes().flags&secure);
-        assertNull(find(content,TextView.class,"Open dialer"));
+        assertNull(find(content,TextView.class,"Continue to dialer"));
     }
     @Test public void permissionIsRequestedOnlyOnTapForEachSection(){
         open(PhoneBook.CONTACTS);
@@ -135,10 +135,10 @@ public class PhoneBookTest {
         assertTrue(label("9").getHeight()>=48);
         assertTrue(label("0  +").performLongClick());
         tap("1");tap("5");tap("9");tap("Delete");tap("0  +");tap("#");
-        tap("Open dialer");
+        tap("Continue to dialer");
         dialed("+150#");
         tap("Clear");
-        tap("Open dialer");
+        tap("Continue to dialer");
         assertNull(shadow.getNextStartedActivity());
         assertNull(shadow.getLastRequestedPermission());
     }
@@ -148,7 +148,7 @@ public class PhoneBookTest {
         application.checkActivities(true);
         try {
             tap("4");
-            tap("Open dialer");
+            tap("Continue to dialer");
             assertTrue(stockOpened);
         } finally {
             application.checkActivities(false);

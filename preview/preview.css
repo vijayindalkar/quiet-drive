@@ -53,6 +53,7 @@ select{padding:6px 9px;color:#eee;min-height:36px}
 .backdrop{pointer-events:none}
 #screen button:focus-visible,#screen input:focus-visible{outline:4px solid var(--accent);outline-offset:-5px}
 .hot{position:absolute;border-radius:70px;transition:background .14s}
+.hot[data-do=wifi] svg{width:100%;height:100%}
 .hot:hover{background:var(--hot)}
 .hot:active{background:var(--hot)}
 #screen .switching{animation:slide .42s cubic-bezier(.21,.8,.3,1)}
@@ -139,6 +140,7 @@ input[type=range]{appearance:auto;accent-color:var(--accent);cursor:pointer;widt
 .dialog a.btn{text-decoration:none;justify-content:center}
 .dialog .row a.btn{flex:1}
 .dialog a.btn:focus-visible{outline:4px solid currentColor;outline-offset:-7px}
+#screen .recommendations .btn{flex-direction:column;justify-content:center;gap:5px;min-height:112px;color:var(--accent)}
 #notice{position:absolute;z-index:3;bottom:36px;left:50%;transform:translateX(-50%);text-align:center;background:var(--ink);color:var(--base);padding:15px 28px;font-size:23px;border-radius:50px;box-shadow:0 4px 32px #0006;pointer-events:none}
 
 body.expanded{background:#090a0b}

@@ -4,36 +4,38 @@ A lightweight Android launcher with offline controls for aftermarket car stereos
 
 ![Quiet Drive playing a sample track with the pearl WagonR](docs/wagon.webp)
 
-## Optional Bluetooth test · 2.5.1
-
-[Install the test edition](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.5.1) · [Read the diagnostic results](BLUETOOTH.md). The stable release below remains 2.5.
-
-## Download Quiet Drive 2.5
+## Download Quiet Drive 2.6
 
 Choose one edition. Both use the same app ID and signing key, so installing one replaces the other. Android 6.0 or later is required.
 
 | Edition | Download | Home screen |
 | --- | --- | --- |
-| Animated | [QuietDrive-2.5.apk](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.5/QuietDrive-2.5.apk) · 297.5 kB | Seven car gestures, scrolling titles, optional 15-minute shuffle and automatic slide |
-| Static | [QuietDrive-2.5-Static.apk](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.5/QuietDrive-2.5-Static.apk) · 285.2 kB | All 12 themes with still artwork, fixed text and manual changes |
+| Animated | [QuietDrive-2.6.apk](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.6/QuietDrive-2.6.apk) · 305.7 kB | Seven car gestures, scrolling titles, optional 15-minute shuffle and automatic slide |
+| Static | [QuietDrive-2.6-Static.apk](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.6/QuietDrive-2.6-Static.apk) · 293.4 kB | All 12 themes with still artwork, fixed text and manual changes |
 
-[Release notes](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.5) · [SHA-256 checksums](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.5/SHA256SUMS) · [Interactive demo](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.5/QuietDrive-2.5.html)
+[Release notes](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6) · [SHA-256 checksums](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.6/SHA256SUMS) · [Interactive demo](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.6/QuietDrive-2.6.html)
 
 Open the downloaded HTML file locally to try both editions. The demo uses simulated devices, contacts, song titles and vehicle speeds. It plays no audio and makes no calls.
 
 ## Update from the stereo
 
-While parked, connect the stereo to the internet. From 2.4 or the 2.4.1 Bluetooth test build, tap **Settings → Check for updates**. Quiet Drive downloads a newer stable release of the installed edition and verifies it. Tap **Install update** and confirm in Android.
+While parked, connect the stereo to the internet. From 2.4 or later, including the 2.5.1 test build, tap **Settings → Check for updates**. Quiet Drive downloads a newer stable release of the installed edition and verifies it. Tap **Install update** and confirm in Android.
 
-Starting in 2.5, choose **Reinstall 2.5** to fetch the installed edition and version from its own published release, even if a newer version exists. Tap **Confirm reinstall** and confirm in Android. Tap **GitHub releases** for test builds. The app skips prereleases and never checks on a schedule.
+**Latest including tests** in 2.6 checks the seven most recent public releases for a newer stable or test build. It labels test builds before installation. This choice applies once. **Check again** always checks stable releases. **Reinstall 2.6** downloads the installed version and edition again. Android asks you to confirm installation in each case.
 
 For manual installation, type **[v.gd/qdrive](https://v.gd/qdrive)** and check that you reach [GitHub Releases](https://github.com/vijayindalkar/quiet-drive/releases/latest). Open **Assets**, download the matching APK and open it on the stereo. Keep the current installation in place to preserve settings. See [update steps and troubleshooting](SETUP.md#update-quiet-drive).
 
-## Bluetooth in 2.5
+## Quick access
+
+Tap the **Wi-Fi** icon on Home to choose a network in Android. Hide it in **Settings → Wi-Fi shortcut**. **Settings → Recommended apps** opens NewPipe, Metrolist, Auxio or LocalSend if installed, or links to the developer’s release page. These optional apps are separate downloads.
+
+## Bluetooth in 2.6
 
 **Bluetooth → Devices** opens **Connected now**. It shows only live connections Android reports. Tap **Saved** to see remembered pairings. Some stereos keep their phone connection and audio route inside the factory app. In that case, open **Stereo Bluetooth** to check the active phone.
 
-Version 2.5 includes the [parked audio test](SETUP.md#bluetooth-audio-test) from 2.4.1. If playback pauses when you press Home, try **Settings → Bluetooth details → Stereo only**. This opens the factory player from either audio tab and stops Quiet Drive’s usual player monitoring. The result depends on the stereo firmware.
+The [Bluetooth link test](BLUETOOTH.md) from 2.5.1 is included in both editions. For a supported factory player, open **Settings → Bluetooth details**, turn off **Stereo only** and tap **Test BT link** while parked. It checks whether Android exposes playback controls, a track title, contacts and recent calls. Music may remain audible even when Android reports no player.
+
+Use the [parked audio test](SETUP.md#bluetooth-audio-test) to compare playback when switching apps. If playback pauses when you press Home, try **Settings → Bluetooth details → Stereo only**. This opens the factory player from either audio tab and stops Quiet Drive’s usual player monitoring. The result depends on the stereo firmware.
 
 ## First drive
 

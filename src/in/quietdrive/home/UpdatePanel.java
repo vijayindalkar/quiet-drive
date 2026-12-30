@@ -23,15 +23,22 @@ final class UpdatePanel {
     static final String EDITION=CarMotion.ENABLED?"Animated":"Static";
     private final HomeActivity app;
     private final TextView status, detail;
-    private final Button action,reinstall,releases;
+    private final Button action,latest,reinstall,releases;
     private final Fetch fetch;
     private Thread job;
     private boolean ready,reinstalling;
-    private String installed;
+    private String installed,verifiedVersion;
+    private boolean testBuild;
+    enum Mode { STABLE, LATEST, REINSTALL }
+    static final class Download {
+        final String version;
+        final boolean test;
+        Download(String version,boolean test){this.version=version;this.test=test;}
+    }
 
     interface Progress { void show(String message); }
     interface Fetch {
-        String get(Context context,String current,File target,Progress progress,boolean reinstall) throws IOException;
+        Download get(Context context,String current,File target,Progress progress,Mode mode) throws IOException;
     }
 
     UpdatePanel(HomeActivity app,LinearLayout content,Fetch fetch){
@@ -49,11 +56,13 @@ final class UpdatePanel {
         content.addView(status);
         detail=app.note("");
         content.addView(detail);
-        action=app.button("",()->{if(ready)install();else start(false);});
+        action=app.button("",this::primary);
+        latest=app.button("Latest including tests",()->start(Mode.LATEST));
+        latest.setGravity(Gravity.CENTER);
         action.setTextColor(app.palette.accent);
         action.setGravity(Gravity.CENTER);
-        app.addRow(content,action);
-        reinstall=app.button("Reinstall "+(installed==null?"":installed),()->start(true));
+        app.addRow(content,action,latest);
+        reinstall=app.button("Reinstall "+(installed==null?"":installed),()->start(Mode.REINSTALL));
         releases=app.button("GitHub releases",()->openRelease(""));
         reinstall.setGravity(Gravity.CENTER);
         releases.setGravity(Gravity.CENTER);
@@ -61,20 +70,27 @@ final class UpdatePanel {
         content.addView(app.note("Update only while parked. Keep Play Protect on."));
     }
 
-    void start(){start(false);}
+    private void primary(){if(ready)install();else start();}
+    void start(){start(Mode.STABLE);}
 
-    private void start(boolean sameVersion){
+    private void start(Mode mode){
         if(job!=null)return;
         ready=false;
-        reinstalling=sameVersion;
+        reinstalling=mode==Mode.REINSTALL;
+        testBuild=false;
+        verifiedVersion=null;
+        action.setOnClickListener(v->primary());
         if(installed==null){failure("Cannot read the installed version.");return;}
-        status.setText(sameVersion?"Checking release "+installed+"…":"Checking GitHub…");
-        detail.setText(sameVersion?"Fetching the same "+EDITION+" version. Back cancels the download.":
-            "A newer stable "+EDITION+" release will download automatically. Back cancels the check.");
+        status.setText(reinstalling?"Checking release "+installed+"…":
+            mode==Mode.LATEST?"Checking stable and test releases…":"Checking stable releases…");
+        detail.setText((reinstalling?"Downloading the installed version. ":
+            mode==Mode.LATEST?"The newest "+EDITION+" update may be a test build. ":
+            "A newer stable "+EDITION+" version will download automatically. ")+"Back cancels.");
+        latest.setVisibility(View.GONE);
         action.setVisibility(View.GONE);
         reinstall.setVisibility(View.GONE);
         releases.setVisibility(View.GONE);
-        job=new Thread(()->check(sameVersion),"QuietDrive update");
+        job=new Thread(()->check(mode),"QuietDrive update");
         job.start();
     }
 
@@ -89,26 +105,30 @@ final class UpdatePanel {
         if(ready)showInstallAction();
     }
 
-    private void check(boolean sameVersion){
+    private void check(Mode mode){
         Thread request=Thread.currentThread();
         File temp=null;
         try{
             temp=File.createTempFile("qd-update-", ".apk",app.getCacheDir());
-            String next=fetch.get(app.getApplicationContext(),installed,temp,message->app.runOnUiThread(()->{
+            Download next=fetch.get(app.getApplicationContext(),installed,temp,message->app.runOnUiThread(()->{
                 if(request==job)status.setText(message);
-            }),sameVersion);
+            }),mode);
             File checked=temp;
             app.runOnUiThread(()->{
                 if(request!=job){checked.delete();return;}
                 job=null;
                 if(next==null){
                     checked.delete();
-                    status.setText("You’re up to date");
-                    detail.setText("No newer stable "+EDITION+" release. For test builds, open GitHub releases.");
+                    status.setText(mode==Mode.LATEST?"No newer release found":"No newer stable release");
+                    detail.setText(mode==Mode.LATEST?"Checked stable and test builds for "+EDITION+"."
+                        :"To check prereleases, tap Latest including tests. Reinstall keeps "+installed+".");
                     showAction("Check again");
                 }else if(checked.renameTo(UpdateProvider.apk(app))){
                     ready=true;
-                    status.setText("Quiet Drive "+next+(sameVersion?" is ready to reinstall":" is ready"));
+                    verifiedVersion=next.version;
+                    testBuild=next.test;
+                    status.setText("Quiet Drive "+verifiedVersion+(testBuild?" (test build)":"")+
+                        (reinstalling?" is ready to reinstall":" is ready"));
                     showInstallAction();
                 }else{
                     checked.delete();
@@ -126,8 +146,10 @@ final class UpdatePanel {
     }
 
     @SuppressWarnings("deprecation")
-    static String fetch(Context context,String current,File target,Progress progress,boolean reinstall) throws IOException {
+    static Download fetch(Context context,String current,File target,Progress progress,Mode mode) throws IOException {
+        boolean reinstall=mode==Mode.REINSTALL;
         GitHubRelease release=reinstall?GitHubRelease.reinstall(current,CarMotion.ENABLED):
+            mode==Mode.LATEST?GitHubRelease.newest(current,CarMotion.ENABLED):
             GitHubRelease.latest(current,CarMotion.ENABLED);
         if(release==null)return null;
         progress.show("Downloading "+release.version+"  ·  "+((release.size+999)/1000)+" kB");
@@ -141,7 +163,7 @@ final class UpdatePanel {
         try{
             PackageInfo local=pm.getPackageInfo(context.getPackageName(),flags);
             PackageInfo incoming=pm.getPackageArchiveInfo(target.getAbsolutePath(),flags|PackageManager.GET_META_DATA);
-            if(compatible(local,incoming,release.version,reinstall))return release.version;
+            if(compatible(local,incoming,release.version,reinstall))return new Download(release.version,release.prerelease);
         }catch(PackageManager.NameNotFoundException|RuntimeException invalid){ /* Fail closed. */ }
         throw new GitHubRelease.Problem("The APK does not match this app, edition, version or signing key. It was discarded.");
     }
@@ -177,6 +199,7 @@ final class UpdatePanel {
     private void showAction(String label){
         action.setText(label);
         action.setVisibility(View.VISIBLE);
+        latest.setVisibility(installed==null?View.GONE:View.VISIBLE);
         reinstall.setVisibility(installed==null||(reinstalling&&ready)?View.GONE:View.VISIBLE);
         releases.setVisibility(View.VISIBLE);
     }
@@ -190,9 +213,10 @@ final class UpdatePanel {
                 detail.setText("Download verified. Android needs permission for Quiet Drive to request installation. Review it, then return here.");
                 showAction("Review permission");
             }else{
-                detail.setText(reinstalling?"Same version verified. Confirm in Android without uninstalling Quiet Drive.":
+                detail.setText(testBuild?"Verified test build. It may be unstable. Android will ask for confirmation.":
+                    reinstalling?"Same version verified. Confirm in Android without uninstalling Quiet Drive.":
                     EDITION+" download verified. Android will ask you to confirm the update.");
-                showAction(reinstalling?"Confirm reinstall":"Install update");
+                showAction(reinstalling?"Confirm reinstall":testBuild?"Install test build":"Install update");
             }
         }catch(RuntimeException unavailable){unsupported();}
     }
@@ -225,7 +249,7 @@ final class UpdatePanel {
         failure("This stereo needs a manual install. Download the "+EDITION+" APK from the Quiet Drive GitHub release in a browser or use a USB drive.");
         showAction("Open GitHub release");
         reinstall.setVisibility(View.GONE);
-        action.setOnClickListener(v->openRelease(reinstalling?"/tag/v"+installed:"/latest"));
+        action.setOnClickListener(v->openRelease(testBuild?"/tag/v"+verifiedVersion:reinstalling?"/tag/v"+installed:"/latest"));
     }
     private void openRelease(String path){
         try{app.startActivity(new Intent(Intent.ACTION_VIEW,

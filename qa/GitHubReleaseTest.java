@@ -46,6 +46,7 @@ public class GitHubReleaseTest {
     private static final String ANIMATED=asset("QuietDrive-2.10.apk",3);
     private static final String STILL=asset("QuietDrive-2.10-Static.apk",4);
     private static final String BOTH=release(asset("QuietDrive.apk",9),STILL,ANIMATED);
+    private static final String TEST=BOTH.replace("prerelease\":false","prerelease\":true");
     private static GitHubRelease update() throws IOException {
         return GitHubRelease.select(BOTH,"2.9",true);
     }
@@ -76,12 +77,69 @@ public class GitHubReleaseTest {
             url->new Response(url,200,null,stream(BOTH.replace("false","true")))));
     }
 
-    @Test public void testBuildOnlyAllowsTheExplicitSameTagReinstall() throws Exception {
-        String json=BOTH.replace("prerelease\":false","prerelease\":true");
-        GitHubRelease.Connect tagged=url->new Response(url,200,null,stream(json));
+    @Test public void stableCheckRejectsTestBuildsButAllowsTheirExactReinstall() throws Exception {
+        GitHubRelease.Connect tagged=url->new Response(url,200,null,stream(TEST));
         assertEquals(3,GitHubRelease.lookup("2.10",true,true,tagged).size);
+        assertTrue(GitHubRelease.lookup("2.10",true,true,tagged).prerelease);
         assertThrows(GitHubRelease.Problem.class,()->GitHubRelease.lookup("2.9",true,true,tagged));
-        assertThrows(GitHubRelease.Problem.class,()->GitHubRelease.select(json,"2.9",true));
+        assertThrows(GitHubRelease.Problem.class,()->GitHubRelease.select(TEST,"2.9",true));
+    }
+
+    @Test public void optInChoosesHighestPublishedNumericTagWithoutChangingStableLookup() throws Exception {
+        String test=TEST.replace("2.10","2.10.1");
+        String list="["+BOTH+",{\"draft\":true},"+test+","+BOTH.replace("2.10","2.9.9")+","+
+            BOTH.replace("2.10","99.1-beta")+","+BOTH.replace("2.10","3.0")
+                    .replace("\"draft\"","\"published_at\":null,\"draft\"")+"]";
+        GitHubRelease.Connect recent=url->{
+            assertEquals("https://api.github.com/repos/vijayindalkar/quiet-drive/releases?per_page=7",url.toString());
+            return new Response(url,200,null,stream(list));
+        };
+        GitHubRelease result=GitHubRelease.newest("2.10",false,recent);
+        assertEquals("2.10.1",result.version);
+        assertTrue(result.prerelease);
+        assertEquals(4,result.size);
+        assertEquals(3,GitHubRelease.newest("2.9",true,recent).size);
+        assertNull(GitHubRelease.newest("2.10.1",true,recent));
+        assertNull(GitHubRelease.newest("3.0",true,recent));
+        assertNull(GitHubRelease.selectNewest("[]","2.9",true));
+        assertFalse(GitHubRelease.lookup("2.9",true,false,url->{
+            assertEquals("https://api.github.com/repos/vijayindalkar/quiet-drive/releases/latest",url.toString());
+            return new Response(url,200,null,stream(BOTH));
+        }).prerelease);
+    }
+
+    @Test public void newestAlsoOffersStableWhenItWinsOrTies() throws Exception {
+        for(String test:new String[]{"2.9.99","2.10.0"}){
+            String candidate=TEST.replace("2.10",test);
+            for(String list:new String[]{"["+candidate+","+BOTH+"]","["+BOTH+","+candidate+"]"}){
+                GitHubRelease result=GitHubRelease.selectNewest(list,"2.8",true);
+                assertEquals("2.10",result.version);
+                assertFalse(result.prerelease);
+                assertNull(GitHubRelease.selectNewest(list,"2.10",true));
+            }
+        }
+    }
+
+    @Test public void newestRejectsInvalidWinnerWithoutOfferingOlderOrWrongEdition(){
+        for(String bad:new String[]{TEST.replace(ROOT,"https://example.org/"),
+                TEST.replace(HASH,"sha256:abcd"),TEST.replace("uploaded","pending"),
+                TEST.replace("prerelease\":true","prerelease\":\"true\""),
+                TEST.replace("draft\":false","draft\":\"false\""),release(STILL),release(ANIMATED,ANIMATED)}){
+            String list="["+BOTH.replace("2.10","2.8")+","+bad+"]";
+            assertThrows(GitHubRelease.Problem.class,()->GitHubRelease.selectNewest(list,"2.7",true));
+        }
+    }
+
+    @Test public void releaseListRejectsRedirectsInvalidInputAndOversizedData(){
+        assertThrows(GitHubRelease.Problem.class,()->GitHubRelease.newest("../latest",true,url->{
+            throw new AssertionError("Invalid installed version reached GitHub");
+        }));
+        assertThrows(GitHubRelease.Problem.class,()->GitHubRelease.newest("2.9",true,
+                url->new Response(url,302,CDN,null)));
+        String large="["+TEST+"]"+" ".repeat(512*1024);
+        for(String bad:new String[]{large,"not JSON",BOTH})
+            assertThrows(GitHubRelease.Problem.class,()->GitHubRelease.newest("2.9",true,
+                    url->new Response(url,200,null,stream(bad))));
     }
 
     @Test public void refusesUnpublishedAmbiguousOrUntrustedMetadata(){

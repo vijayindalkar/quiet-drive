@@ -1,23 +1,23 @@
-# Quiet Drive 2.5 performance and verification
+# Quiet Drive 2.6 performance and verification
 
 For the T3 p1, choose **Animated** for the WagonR wink or **Static** for the smallest install. Static keeps the car, ribbon and text still and never switches tabs automatically. Switching editions uses an ordinary app update and retains the selected theme.
 
-| Version 2.5 | Signed APK bytes | Home motion |
+| Version 2.6 | Signed APK bytes | Home motion |
 | --- | ---: | --- |
-| [Animated](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.5/QuietDrive-2.5.apk) | 297,493 | 10 seconds between gestures on seven themes, optional 15-minute shuffle |
-| [Static](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.5/QuietDrive-2.5-Static.apk) | 285,205 | None |
+| [Animated](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.6/QuietDrive-2.6.apk) | 305,685 | 10 seconds between gestures on seven themes, optional 15-minute shuffle |
+| [Static](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.6/QuietDrive-2.6-Static.apk) | 293,397 | None |
 
-APK size measures the installer. Android allocates additional storage for compiled code and settings. The memory figures and Android screenshots below come from **2.1**. We still need to measure 2.5 on the 1 GB stereo.
+APK size measures the installer. Android allocates additional storage for compiled code and settings. The memory figures and Android screenshots below come from **2.1**. We still need to measure 2.6 on the 1 GB stereo.
 
-## Version 2.5 checks
+## Version 2.6 checks
 
-Both APKs passed signature and alignment checks. The Android 9 simulation ran **105 tests** against the Animated classes, including Bluetooth connection handling, audio checks, release selection, same-version reinstall, rejected downloads, installer flows, theme rotation and speed rules. The tests use simulated Bluetooth and media data. They cannot confirm speaker output, vendor Bluetooth visibility or the behavior of a physical Home button.
+Both APKs passed signature and alignment checks. The Android 9 simulation ran **152 tests** and the targeted Android 8.1 simulation ran **123 overlapping tests** against the Animated classes, including Bluetooth connection handling, audio checks, release selection, same-version reinstall, rejected downloads, installer flows, theme rotation and speed rules. The tests use simulated Bluetooth and media data. They cannot confirm speaker output, vendor Bluetooth visibility or the behavior of a physical Home button.
 
 Desktop rendering passed 50,578 layout and shortcut checks. The offline browser checks cover both editions, 24 appearances, mode persistence, shuffle timing and deferral, 10-second replay, reduced motion, simulated Bluetooth views and edition-specific download links. The full installation, Bluetooth playback and camera behavior still need a parked test on the stereo.
 
-Compared with 2.4, Animated grew by 90,895 bytes and Static by 86,799 bytes. Both remain under 300 kB. Updates use a temporary worker and stream each APK through an 8 KiB buffer. Checks run on demand. The Android simulation checks package metadata and certificate matching. The Android build tools verify the actual signatures separately.
+Compared with 2.5, each edition grew by 8,192 bytes. Both remain under 300 KiB. Updates use a temporary worker and stream each APK through an 8 KiB buffer. Checks run on demand. The Android simulation checks package metadata and certificate matching. The Android build tools verify the actual signatures separately.
 
-## How 2.5 keeps the size low
+## How 2.6 keeps the size low
 
 - [Google’s app size guide](https://developer.android.com/topic/performance/reduce-apk-size) recommends WebP and compact vector graphics. The app bundles 12 car pictures and 13 landscapes at 160 × 90 pixels each. Android draws the icons, playback and speed widgets with native paths.
 - [Android bitmap sizing](https://developer.android.com/topic/performance/graphics/load-bitmap) guided the car size. Home holds the selected car and one landscape. The 13 landscapes total 22,600 bytes on disk. A decoded landscape needs about 28 KiB in RGB565 or 56 KiB in 32-bit color for pixels alone. The glass tray uses translucent fills and strokes. The ambient lights reuse radial gradients. The gallery decodes half-size thumbnails on a worker and releases the references on exit. Android controls when the memory is reclaimed.

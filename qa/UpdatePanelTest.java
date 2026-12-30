@@ -127,17 +127,17 @@ public class UpdatePanelTest {
         registerInstaller(true);
         packages.setCanRequestPackageInstalls(true);
         AtomicInteger repeats=new AtomicInteger();
-        app.checkUpdates((context,version,file,progress,reinstall)->{
-            if(!reinstall)return null;
+        app.checkUpdates((context,version,file,progress,mode)->{
+            if(mode!=UpdatePanel.Mode.REINSTALL)return null;
             repeats.incrementAndGet();
             Files.write(file.toPath(),new byte[]{1,2,3});
-            return version;
+            return new UpdatePanel.Download(version,false);
         });
-        await("You’re up to date");
+        await("No newer stable release");
         assertEquals(0,repeats.get());
         await("GitHub releases").performClick();
         assertEquals("https://github.com/vijayindalkar/quiet-drive/releases",activity.getNextStartedActivity().getDataString());
-        await("Reinstall 2.5").performClick();
+        await("Reinstall 2.6").performClick();
         View confirm=await("Confirm reinstall");
         assertEquals(1,repeats.get());
         assertNull(activity.getNextStartedActivity());
@@ -145,10 +145,43 @@ public class UpdatePanelTest {
         assertEquals(Intent.ACTION_INSTALL_PACKAGE,activity.getNextStartedActivity().getAction());
     }
 
+    @Test public void latestIsExplicitAndLabelsTestBuildBeforeInstall() throws Exception {
+        registerInstaller(true);
+        packages.setCanRequestPackageInstalls(true);
+        AtomicInteger requests=new AtomicInteger();
+        app.checkUpdates((context,version,file,progress,mode)->{
+            requests.incrementAndGet();
+            if(mode==UpdatePanel.Mode.STABLE)return null;
+            if(mode!=UpdatePanel.Mode.LATEST)throw new IOException();
+            Files.write(file.toPath(),new byte[]{1,2,3});
+            return new UpdatePanel.Download("2.6.1",true);
+        });
+        await("No newer stable release");
+        assertEquals(1,requests.get());
+        await("Latest including tests").performClick();
+        await("Quiet Drive 2.6.1 (test build)");
+        assertEquals(2,requests.get());
+        assertNull(activity.getNextStartedActivity());
+        await("Install test build").performClick();
+        assertEquals(Intent.ACTION_INSTALL_PACKAGE,activity.getNextStartedActivity().getAction());
+    }
+
+    @Test public void testCheckNeverChangesTheDefaultChannel() throws Exception {
+        AtomicReference<UpdatePanel.Mode> seen=new AtomicReference<>();
+        app.checkUpdates((context,version,file,progress,mode)->{seen.set(mode);return null;});
+        await("Latest including tests").performClick();
+        await("No newer release found");
+        assertEquals(UpdatePanel.Mode.LATEST,seen.get());
+        await("Check again").performClick();
+        await("No newer stable release");
+        assertEquals(UpdatePanel.Mode.STABLE,seen.get());
+        assertNull(activity.getNextStartedActivity());
+    }
+
     @Test public void errorsAreLocalAndRetryDoesNotInstallTheSameVersion() throws Exception {
         AtomicInteger requests=new AtomicInteger();
         AtomicReference<File> part=new AtomicReference<>();
-        app.checkUpdates((context,version,file,progress,reinstall)->{
+        app.checkUpdates((context,version,file,progress,mode)->{
             part.set(file);
             if(requests.incrementAndGet()==1)throw new IOException("private details");
             return null;
@@ -157,7 +190,7 @@ public class UpdatePanelTest {
         assertFalse(part.get().exists());
         assertNull(find("private details"));
         await("Try again").performClick();
-        await("You’re up to date");
+        await("No newer stable release");
         assertEquals(2,requests.get());
         assertFalse(part.get().exists());
         assertNull(activity.getNextStartedActivity());
@@ -168,10 +201,10 @@ public class UpdatePanelTest {
     @Test public void leavingCancelsAndLateResultsNeverOfferAnInstall() throws Exception {
         CountDownLatch started=new CountDownLatch(1),cancelled=new CountDownLatch(1);
         AtomicReference<File> part=new AtomicReference<>();
-        app.checkUpdates((context,version,file,progress,reinstall)->{
+        app.checkUpdates((context,version,file,progress,mode)->{
             part.set(file);started.countDown();
             try{Thread.sleep(30000);}catch(InterruptedException interrupted){cancelled.countDown();}
-            return "4.1";
+            return new UpdatePanel.Download("4.1",false);
         });
         assertTrue(started.await(3,TimeUnit.SECONDS));
         app.onBackPressed();
@@ -199,7 +232,7 @@ public class UpdatePanelTest {
     @Test public void refusesThirdPartyInstallHandlers() throws Exception {
         registerInstaller(false);
         packages.setCanRequestPackageInstalls(true);
-        app.checkUpdates((context,version,file,progress,reinstall)->"4.1");
+        app.checkUpdates((context,version,file,progress,mode)->new UpdatePanel.Download("4.1",false));
         await("Install update").performClick();
         assertNull(activity.getNextStartedActivity());
         await("Open GitHub release").performClick();
@@ -211,8 +244,8 @@ public class UpdatePanelTest {
         registerInstaller(false);
         registerInstaller(true);
         packages.setCanRequestPackageInstalls(false);
-        app.checkUpdates((context,version,file,progress,reinstall)->{
-            Files.write(file.toPath(),new byte[]{1,2,3});return "4.1";
+        app.checkUpdates((context,version,file,progress,mode)->{
+            Files.write(file.toPath(),new byte[]{1,2,3});return new UpdatePanel.Download("4.1",false);
         });
         View permission=await("Review permission");
         assertNull(activity.getNextStartedActivity());

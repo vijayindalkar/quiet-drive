@@ -1,14 +1,16 @@
 'use strict';
 
-// Browser-only simulation. Remember just the selected appearance and shuffle setting.
+// Browser-only simulation. Only the appearance, shuffle and Wi-Fi shortcut preferences persist.
 const $ = selector => document.querySelector(selector);
 const canvas = $('#canvas'), overlay = $('#overlay'), notice = $('#notice');
 const viewport = $('#viewport'), screenArea = $('#screen');
 const themeKey = 'quietdrive.preview.theme';
 const shuffleKey = 'quietdrive.preview.shuffle';
+const wifiKey = 'quietdrive.preview.wifiShortcut';
+const wifiLabel = 'Wi-Fi shortcut';
 const shuffleLabel = 'Shuffle themes · 15 min';
 const shufflePeriod = 15*60*1000;
-let shuffle=false;
+let shuffle=false,wifi=true;
 const byId = id => THEMES.find(t=>t.id===id);
 const themes = THEMES.filter(t=>!t.light);
 const variant = (key,light) => byId(key+(light?'-light':''));
@@ -17,6 +19,7 @@ try {
   const saved = localStorage.getItem(themeKey);
   theme = byId(['light','day'].includes(saved)?'pearl-light':saved) || theme;
   shuffle = localStorage.getItem(shuffleKey)==='on';
+  wifi = localStorage.getItem(wifiKey)!=='off';
 } catch { /* Storage is optional. */ }
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 function fit() { screenArea.style.transform = `scale(${viewport.getBoundingClientRect().width / 1280})`; }
@@ -26,7 +29,7 @@ fit();
 const state = {page:'home', tab:'Devices', saved:false, private:false, digits:'', filter:'All',
   playing:true, session:true, track:0, time:78, bt:'Bluetooth', eq:'Equalizer', speed:'off', animated:true};
 const preferences = {[shuffleLabel]:shuffle,'Car animation':true,'Automatic slide':false,'Playback controls':true,
-  'Show system bar':false,'Show car':true};
+  'Show system bar':false,'Show car':true,[wifiLabel]:wifi};
 const tracks = [
   ['Night Drive','Mira Sen','After Hours',217],
   ['Western Ghats — A Night Run Through the Mountains','Aaro & Co.','Open Roads',194],
@@ -36,7 +39,7 @@ const contacts = ['Aarav','Dev','Isha','Maya','Nikhil','Priya','Ravi','Tara'];
 const devices = [{name:'iPhone',connected:true},{name:'Pixel 8',connected:false},{name:'Galaxy A54',connected:false}];
 const recents = [[5,'Incoming','11 min ago'],[1,'Missed','35 min ago'],[3,'Outgoing','Yesterday'],[0,'Incoming','Yesterday']];
 const actions = {home:'Home', bluetooth:'Bluetooth', player:'Audio player', settings:'Settings', theme:'Themes',
-  eq:'Equalizer', apps:'All apps', prev:'Previous track', play:'Play or pause', next:'Next track'};
+  eq:'Equalizer', apps:'All apps', prev:'Previous track', play:'Play or pause', next:'Next track', wifi:'Wi-Fi'};
 const paths = {
   updates:'M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4',
   sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
@@ -53,9 +56,14 @@ const paths = {
 const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[key]}" ${['toggle','play','pause','prev','next'].includes(key)?'fill="currentColor"':''}/></svg>`;
 const btn = (key,label,style='',attrs='') => `<button class="btn ${style}" data-do="${key}" ${attrs}>${label}</button>`;
 // Preview.java exports the native hit targets in Dashboard.NAMES order.
-const keys=['bluetooth','settings','eq','prev','play','next','apps','home','player','theme'];
+const keys=['bluetooth','settings','eq','prev','play','next','apps','home','player','theme','wifi'];
 const rect = ([x,y,w,h]) => `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
-const hot = key => `<button data-do="${key}" aria-label="${actions[key]}" class="hot" style="${rect(LAYOUT.boxes[keys.indexOf(key)])}"></button>`;
+// The optional button is separate from the rendered header so hiding it removes its hit target too.
+const wifiIcon = `<svg aria-hidden="true" viewBox="-44 -44 88 88">
+  <circle r="28" fill="var(--panel)" stroke="var(--line)" stroke-width="1"/>
+  <path stroke-width="3" d="M-15 -5L-11 -8 -6 -10 0 -11 6 -10 11 -8 15 -5M-10 1L-6 -2 0 -3 6 -2 10 1M-5 6L-2 4.5 2 4.5 5 6"/>
+  <circle cy="11.6" r="2.6" fill="var(--accent)" stroke="none"/></svg>`;
+const hot = key => `<button data-do="${key}" aria-label="${actions[key]}" class="hot" style="${rect(LAYOUT.boxes[keys.indexOf(key)])}">${key==='wifi'?wifiIcon:''}</button>`;
 const nav = ['home','bluetooth','player','theme','settings'].map(hot).join('');
 
 const still = (key='plate') => `<img class="backdrop" draggable="false" src="${theme[key]}" alt="">`;
@@ -192,20 +200,35 @@ function dialog(title,content,action='',dismiss=action?'Cancel':'Done') {
 }
 function external(title,body) { dialog(title,`<p class="message">${body}</p>`); }
 
-// Keep the preview offline. Only following an explicit download link contacts GitHub.
+// No network requests until the user follows a GitHub link.
+function github(path,label,style='') {
+  return `<a class="btn ${style}" href="https://github.com/${path}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+}
+function recommended() {
+  const apps=[
+    ['NewPipe','Video while parked','TeamNewPipe/NewPipe'],
+    ['Metrolist','Stream music','MetrolistGroup/Metrolist'],
+    ['Auxio','Offline music','OxygenCobalt/Auxio'],
+    ['LocalSend','Share files over Wi-Fi','localsend/localsend']
+  ];
+  dialog('Recommended apps',`
+    <p class="message">Each link opens the app’s latest GitHub release in a new tab. This preview can’t install apps on your stereo.</p>
+    <div class="grid recommendations">${apps.map(([name,use,repo])=>github(repo+'/releases/latest',
+      `${name}<span>${use}</span>`)).join('')}</div>`,'','Back');
+}
 function updates() {
   const edition=state.animated?'Animated':'Static';
   const version=$('#version').textContent;
   const suffix=state.animated?'.apk':'-Static.apk';
-  const releases='https://github.com/vijayindalkar/quiet-drive/releases/';
-  const href=releases+'latest/download/QuietDrive'+suffix;
-  const reinstall=releases+'download/v'+version+'/QuietDrive-'+version+suffix;
-  dialog('Quiet Drive updates',`
+  const releases='vijayindalkar/quiet-drive/releases';
+  const href=releases+'/latest/download/QuietDrive'+suffix;
+  const reinstall=releases+'/download/v'+version+'/QuietDrive-'+version+suffix;
+  dialog('App updates',`
     <p class="source">Offline preview · v${version} · ${edition}</p>
-    <p class="message">On the stereo, Quiet Drive checks GitHub and downloads updates for your edition. Confirm installation in Android.</p>
-    <p class="message">This preview skips the check. Both links download an APK directly from GitHub.</p>
-    <a class="btn" href="${reinstall}" target="_blank" rel="noopener noreferrer">Reinstall ${version}</a>`,
-    `<a class="btn primary" href="${href}" target="_blank" rel="noopener noreferrer">Download latest ${edition} APK</a>`,'Back');
+    <p class="message">This preview can’t check your stereo. Download the stable APK or browse GitHub for test builds. Install only while parked.</p>
+    ${github(href,'Download latest '+edition+' APK','primary')}
+    ${github(releases,'Latest including tests')}`,
+    github(reinstall,'Reinstall '+version),'Back');
 }
 
 function gauge() {
@@ -223,7 +246,7 @@ function stage(known) {
     </div><div class="track-label ${known?'timed':''} ${state.speed!=='off'?'with-speed':''}">
       <div class="label"><span><i></i><i></i><i></i><i></i></span>${known?(state.playing?'NOW PLAYING':'PAUSED'):'AUDIO SOURCE'}</div>
       <h2 class="clip"><span class="ticker">${known?song:'Bluetooth'}</span></h2>
-      <p>${known?artist:'Play from your phone'}</p>
+      <p>${known?artist:'Use the stereo music tab'}</p>
       ${known?`<div class="meter"><div id="progress" style="width:${100*state.time/length}%"></div>
       <div class="times"><span id="elapsed">${format(state.time)}</span><span>${format(length)}</span></div></div>`:''}
       ${gauge()}</div>`;
@@ -231,6 +254,7 @@ function stage(known) {
 function home() {
   const known=state.session && !state.private;
   return (preferences['Show car']?still()+stage(known):still('Ribbon')+gauge()) + nav +
+    (preferences[wifiLabel]?hot('wifi'):'') +
     `<img class="dock" alt="" src="${preferences['Playback controls']?theme.dock:theme.shortcuts}">` +
     hot('eq')+hot('apps') +
     (preferences['Playback controls'] ?
@@ -256,7 +280,7 @@ function devicesPanel() {
   const rows=list.map(d=>btn('manage',d.name+'<span>'+(d.connected?'Connected':'Paired')+'</span>',
     'device'+(d.connected?' chosen':''))).join('');
   return `<div class="row device-title"><h2>${title}</h2>${saved.length?btn('saved',toggle):''}</div>
-    ${rows||'<p class="message">No live connection reported by Android. Check Stereo Bluetooth.</p>'}
+    ${rows||'<p class="message">No live connection reported by Android. Open Stereo Bluetooth to see the active phone.</p>'}
     ${state.private?btn('stock','Open Bluetooth','primary'):btn('manage','Manage devices','primary')}`;
 }
 function phonePanel() {
@@ -264,7 +288,7 @@ function phonePanel() {
   if (tab==='Devices') return devicesPanel();
   if (tab==='Dial pad') return `<div class="row">${btn('clear','Clear')}<output id="digits">${state.digits||'Enter number'}</output>
     ${btn('erase',icon('clear'),'','aria-label="Delete digit"')}</div>
-    <div class="digits">${[...'123456789*0#'].map(n=>btn('digit-'+n,n)).join('')}</div>${btn('dial','Open dialer','primary')}`;
+    <div class="digits">${[...'123456789*0#'].map(n=>btn('digit-'+n,n)).join('')}</div>${btn('dial','Continue to dialer','primary')}`;
   const title = `<h2>${tab}</h2>`;
   if (state.private) return title+`<p class="message">The stereo keeps Bluetooth data inside its own app. Open Stereo Bluetooth to see ${tab==='Recents'?'recent calls':tab.toLowerCase()}.</p>${btn('stock','Open Bluetooth','primary')}`;
   const search = '<input type="search" class="field" id="search" placeholder="Search name or number" aria-label="Search contacts" autocomplete="off">';
@@ -299,12 +323,15 @@ function setSpeed(value) {
 }
 function settings(apps) {
   const link = (id,label,detail='') => btn(id,label+(detail?'<span>'+detail+'</span>':icon('arrow')));
+  const toggle = key => btn('pref-'+key,key+'<span>'+(preferences[key]?'On':'Off')+'</span>','',`aria-pressed="${preferences[key]}"`);
   const items = apps ? ['Bluetooth','Equalizer','Music','Radio','Files','Settings'].map((label,i)=>
     link(['stock','eq','player','radio','files','settings'][i],label)).join('') :
-    link('theme','Themes',theme.name+(theme.light?' · Light':' · Dark'))+link('checks','Setup &amp; checks')+link('pick-bt','Bluetooth app',state.bt)+link('pick-eq','Equalizer app',state.eq)+
+    link('theme','Themes',theme.name+(theme.light?' · Light':' · Dark'))+link('checks','Setup &amp; checks')+
+    toggle(wifiLabel)+link('recommended','Recommended apps')+
+    link('pick-bt','Bluetooth app',state.bt)+link('pick-eq','Equalizer app',state.eq)+
     link('speed','Vehicle speed',speeds[state.speed])+link('songs','Song access')+
-    Object.entries(preferences).filter(([key])=>state.animated || ![shuffleLabel,'Car animation','Automatic slide'].includes(key))
-      .map(([key,value])=>btn('pref-'+key,key+'<span>'+(value?'On':'Off')+'</span>','',`aria-pressed="${value}"`)).join('')+
+    Object.keys(preferences).filter(key=>key!==wifiLabel && (state.animated || ![shuffleLabel,'Car animation','Automatic slide'].includes(key)))
+      .map(toggle).join('')+
     link('system','System settings')+link('default','Default home app')+link('details','Bluetooth details')+link('replay','Preview home');
   return `<div class="settings"><div class="row">${btn('back',icon('back')+'Back')}<h2>${apps?'All apps':'Settings'}</h2>
     ${apps?'':btn('updates',icon('updates')+'Check for updates')}</div><div class="grid">${items}</div></div>`;
@@ -360,12 +387,14 @@ setInterval(()=>{
 },1000);
 function askDial(who) {
   if (!who) { toast('Enter a number first'); return; }
-  dialog('Open dialer?',`<p class="message">${who}<br>This preview cannot place calls.</p>`,btn('confirm','Simulate','primary'));
+  dialog('Continue to dialer?',`<p class="message">${who}<br>This preview cannot place calls.</p>`,btn('confirm','Simulate','primary'));
 }
 function doAction(key) {
   switch(key) {
     case 'theme': render('themes');return;
     case 'updates': updates();return;
+    case 'recommended': recommended();return;
+    case 'wifi': external('Wi-Fi','On the stereo, this opens Android’s Wi-Fi controls. The preview can’t change your network.');return;
     case 'mode': case 'brightness': selectTheme(variant(theme.key,!theme.light));return;
     case 'static': case 'animated':
       state.animated=key==='animated';
@@ -424,9 +453,9 @@ function doAction(key) {
         const k=key.slice(5);
         preferences[k]=!preferences[k];
         render('settings');
-        if(k===shuffleLabel){
-          try{localStorage.setItem(shuffleKey,preferences[k]?'on':'off');}
-          catch{toast('Shuffle changed for this visit only');}
+        if(k===shuffleLabel || k===wifiLabel){
+          try{localStorage.setItem(k===wifiLabel?wifiKey:shuffleKey,preferences[k]?'on':'off');}
+          catch{toast('Setting changed for this visit only');}
         }
         return;
       }

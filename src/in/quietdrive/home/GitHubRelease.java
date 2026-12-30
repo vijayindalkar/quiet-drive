@@ -23,8 +23,10 @@ import javax.net.ssl.HttpsURLConnection;
 final class GitHubRelease {
     private static final String REPO="vijayindalkar/quiet-drive";
     private static final String LATEST="https://api.github.com/repos/"+REPO+"/releases/latest";
+    private static final String RECENT="https://api.github.com/repos/"+REPO+"/releases?per_page=7";
     private static final String BY_TAG="https://api.github.com/repos/"+REPO+"/releases/tags/v";
     private static final String DOWNLOAD="https://github.com/"+REPO+"/releases/download/";
+    private static final String VERSION="[0-9]{1,9}(\\.[0-9]{1,9}){1,2}";
     private static final int MAX_APK=8*1024*1024;
     private static final String INVALID="GitHub returned an invalid release. Try again later.";
     private static final String DAMAGED="The download failed verification. Try again.";
@@ -35,12 +37,14 @@ final class GitHubRelease {
     private static final Connect HTTPS=url->(HttpsURLConnection)url.openConnection();
 
     final String version;
+    final boolean prerelease;
     final int size;
     private final String url;
     private final byte[] digest=new byte[32];
 
-    private GitHubRelease(String version,String url,int size,String hash){
+    private GitHubRelease(String version,boolean prerelease,String url,int size,String hash){
         this.version=version;
+        this.prerelease=prerelease;
         this.url=url;
         this.size=size;
         for(int i=0;i<digest.length;i++)digest[i]=(byte)Integer.parseInt(hash.substring(7+i*2,9+i*2),16);
@@ -54,19 +58,64 @@ final class GitHubRelease {
         return lookup(installedVersion,animated,true,HTTPS);
     }
 
+    /** One explicit check including test builds. Never changes the ordinary stable channel. */
+    static GitHubRelease newest(String installed,boolean animated) throws IOException {
+        return newest(installed,animated,HTTPS);
+    }
+
+    static GitHubRelease newest(String installed,boolean animated,Connect connect) throws IOException {
+        components(installed);
+        return selectNewest(metadata(RECENT,connect),installed,animated);
+    }
+
     static GitHubRelease lookup(String installed,boolean animated,boolean reinstall,Connect connect) throws IOException {
         components(installed);
+        return select(metadata(reinstall?BY_TAG+installed:LATEST,connect),installed,animated,reinstall);
+    }
+
+    private static String metadata(String source,Connect connect) throws IOException {
         ByteArrayOutputStream data=new ByteArrayOutputStream();
-        receive(reinstall?BY_TAG+installed:LATEST,data,256*1024,connect);
-        return select(new String(data.toByteArray(),StandardCharsets.UTF_8),installed,animated,reinstall);
+        receive(source,data,RECENT.equals(source)?512*1024:256*1024,connect);
+        return new String(data.toByteArray(),StandardCharsets.UTF_8);
     }
 
     // A missing patch is zero. Compare components numerically, so 2.10 follows 2.9.
     private static int[] components(String version) throws Problem {
-        if(version==null||!version.matches("[0-9]{1,9}(\\.[0-9]{1,9}){1,2}"))throw new Problem(INVALID);
+        if(version==null||!version.matches(VERSION))throw new Problem(INVALID);
         String[] parts=version.split("\\.");
         return new int[]{Integer.parseInt(parts[0]),Integer.parseInt(parts[1]),
             parts.length==3?Integer.parseInt(parts[2]):0};
+    }
+
+    private static int compare(int[] left,int[] right){
+        for(int i=0;i<3;i++)if(left[i]!=right[i])return Integer.compare(left[i],right[i]);
+        return 0;
+    }
+
+    static GitHubRelease selectNewest(String response,String installed,boolean animated) throws Problem {
+        int[] best=components(installed);
+        JSONObject selected=null;
+        try{
+            JSONArray releases=new JSONArray(response);
+            for(int i=0;i<releases.length();i++){
+                JSONObject candidate=releases.getJSONObject(i);
+                if(Boolean.TRUE.equals(candidate.get("draft")))continue;
+                if(!Boolean.FALSE.equals(candidate.get("draft"))
+                        ||!(candidate.get("prerelease") instanceof Boolean))throw new Problem(INVALID);
+                if(candidate.has("published_at")&&candidate.isNull("published_at"))continue;
+                String tag=candidate.getString("tag_name");
+                if(!tag.matches("v"+VERSION))continue;
+                int[] remote=components(tag.substring(1));
+                int order=compare(remote,best);
+                if(order>0||(order==0&&selected!=null&&selected.getBoolean("prerelease")
+                        &&!candidate.getBoolean("prerelease"))){
+                    selected=candidate;
+                    best=remote;
+                }
+            }
+            // Validate the selected release strictly. Never silently fall back to an older APK.
+            return selected==null?null:asset(selected,animated);
+        }catch(JSONException bad){throw new Problem(INVALID);}
     }
 
     static GitHubRelease select(String response,String installed,boolean animated) throws Problem {
@@ -77,7 +126,7 @@ final class GitHubRelease {
         try{
             JSONObject release=new JSONObject(response);
             String tag=release.getString("tag_name");
-            // Test builds are manual installs. Permit their exact signed reinstall only.
+            // Stable checks reject test builds. An exact reinstall preserves the installed tag.
             Object preview=release.get("prerelease");
             if(!tag.startsWith("v")||!Boolean.FALSE.equals(release.get("draft"))
                     ||!(preview instanceof Boolean)||((Boolean)preview&&!reinstall))throw new Problem(INVALID);
@@ -85,28 +134,30 @@ final class GitHubRelease {
             int[] remote=components(version),local=components(installed);
             if(reinstall){
                 if(!version.equals(installed))throw new Problem(INVALID);
-            }else for(int i=0;i<3;i++){
-                if(remote[i]>local[i])break;
-                if(remote[i]<local[i]||i==2)return null;
-            }
-            String name="QuietDrive-"+version+(animated?"":"-Static")+".apk";
-            String expected=DOWNLOAD+tag+"/"+name;
-            JSONArray assets=release.getJSONArray("assets");
-            GitHubRelease match=null;
-            for(int i=0;i<assets.length();i++){
-                JSONObject asset=assets.getJSONObject(i);
-                if(!name.equals(asset.get("name")))continue;
-                Object size=asset.get("size");
-                String hash=asset.getString("digest");
-                if(match!=null||!"uploaded".equals(asset.get("state"))
-                        ||!expected.equals(asset.get("browser_download_url"))
-                        ||!(size instanceof Integer)||(int)size<1||(int)size>MAX_APK
-                        ||!hash.matches("sha256:[0-9a-fA-F]{64}"))throw new Problem(INVALID);
-                match=new GitHubRelease(version,expected,(int)size,hash);
-            }
-            if(match==null)throw new Problem("This edition is missing from the release. Try again later.");
-            return match;
+            }else if(compare(remote,local)<=0)return null;
+            return asset(release,animated);
         }catch(JSONException bad){throw new Problem(INVALID);}
+    }
+
+    private static GitHubRelease asset(JSONObject release,boolean animated) throws JSONException,Problem {
+        String tag=release.getString("tag_name"),version=tag.substring(1);
+        String name="QuietDrive-"+version+(animated?"":"-Static")+".apk";
+        String expected=DOWNLOAD+tag+"/"+name;
+        JSONArray assets=release.getJSONArray("assets");
+        GitHubRelease match=null;
+        for(int i=0;i<assets.length();i++){
+            JSONObject asset=assets.getJSONObject(i);
+            if(!name.equals(asset.get("name")))continue;
+            Object size=asset.get("size");
+            String hash=asset.getString("digest");
+            if(match!=null||!"uploaded".equals(asset.get("state"))
+                    ||!expected.equals(asset.get("browser_download_url"))
+                    ||!(size instanceof Integer)||(int)size<1||(int)size>MAX_APK
+                    ||!hash.matches("sha256:[0-9a-fA-F]{64}"))throw new Problem(INVALID);
+            match=new GitHubRelease(version,release.getBoolean("prerelease"),expected,(int)size,hash);
+        }
+        if(match==null)throw new Problem("This edition is missing from the release. Try again later.");
+        return match;
     }
 
     /** Only pass a new, disposable private file. A failed transfer removes it. */
@@ -135,7 +186,7 @@ final class GitHubRelease {
     }
 
     private static int receive(String source,OutputStream out,int limit,Connect connect) throws IOException {
-        boolean metadata=LATEST.equals(source)||source.startsWith(BY_TAG);
+        boolean metadata=LATEST.equals(source)||RECENT.equals(source)||source.startsWith(BY_TAG);
         String next=source;
         for(int hop=0;;hop++){
             checkCancelled();
