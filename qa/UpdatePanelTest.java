@@ -100,23 +100,55 @@ public class UpdatePanelTest {
     @Test public void requiresPackageEditionTagNewerCodeAndSigningCertificate(){
         PackageInfo local=info(6,"Animated",(byte)1);
         PackageInfo next=info(7,"Animated",(byte)1);
-        assertTrue(UpdatePanel.compatible(local,next,"3.1"));
-        assertFalse(UpdatePanel.compatible(local,null,"3.1"));
-        assertFalse(UpdatePanel.compatible(local,next,"3.0"));
-        assertFalse(UpdatePanel.compatible(local,info(7,"Static",(byte)1),"3.1"));
-        assertFalse(UpdatePanel.compatible(local,info(7,"Animated",(byte)2),"3.1"));
-        for(int code:new int[]{5,6})assertFalse(UpdatePanel.compatible(local,info(code,"Animated",(byte)1),"3.1"));
+        assertTrue(UpdatePanel.compatible(local,next,"3.1",false));
+        assertFalse(UpdatePanel.compatible(local,null,"3.1",false));
+        assertFalse(UpdatePanel.compatible(local,next,"3.0",false));
+        assertFalse(UpdatePanel.compatible(local,info(7,"Static",(byte)1),"3.1",false));
+        assertFalse(UpdatePanel.compatible(local,info(7,"Animated",(byte)2),"3.1",false));
+        for(int code:new int[]{5,6})assertFalse(UpdatePanel.compatible(local,info(code,"Animated",(byte)1),"3.1",false));
         next.packageName="unrelated.package";
-        assertFalse(UpdatePanel.compatible(local,next,"3.1"));
+        assertFalse(UpdatePanel.compatible(local,next,"3.1",false));
         next.packageName=local.packageName;
         next.signingInfo=null;
-        assertFalse(UpdatePanel.compatible(local,next,"3.1"));
+        assertFalse(UpdatePanel.compatible(local,next,"3.1",false));
+    }
+
+    @Test public void explicitReinstallRequiresIdenticalVersionNameCodeSignerAndEdition(){
+        PackageInfo local=info(6,"Animated",(byte)1);
+        assertTrue(UpdatePanel.compatible(local,info(6,"Animated",(byte)1),"3.1",true));
+        for(int code:new int[]{5,7})assertFalse(UpdatePanel.compatible(local,info(code,"Animated",(byte)1),"3.1",true));
+        assertFalse(UpdatePanel.compatible(local,info(6,"Static",(byte)1),"3.1",true));
+        assertFalse(UpdatePanel.compatible(local,info(6,"Animated",(byte)2),"3.1",true));
+        local.versionName="3.0";
+        assertFalse(UpdatePanel.compatible(local,info(6,"Animated",(byte)1),"3.1",true));
+    }
+
+    @Test public void reinstallOnlyDownloadsOnTapAndStillRequiresAnInstallerConfirmation() throws Exception {
+        registerInstaller(true);
+        packages.setCanRequestPackageInstalls(true);
+        AtomicInteger repeats=new AtomicInteger();
+        app.checkUpdates((context,version,file,progress,reinstall)->{
+            if(!reinstall)return null;
+            repeats.incrementAndGet();
+            Files.write(file.toPath(),new byte[]{1,2,3});
+            return version;
+        });
+        await("You’re up to date");
+        assertEquals(0,repeats.get());
+        await("GitHub releases").performClick();
+        assertEquals("https://github.com/vijayindalkar/quiet-drive/releases",activity.getNextStartedActivity().getDataString());
+        await("Reinstall 2.5").performClick();
+        View confirm=await("Confirm reinstall");
+        assertEquals(1,repeats.get());
+        assertNull(activity.getNextStartedActivity());
+        confirm.performClick();
+        assertEquals(Intent.ACTION_INSTALL_PACKAGE,activity.getNextStartedActivity().getAction());
     }
 
     @Test public void errorsAreLocalAndRetryDoesNotInstallTheSameVersion() throws Exception {
         AtomicInteger requests=new AtomicInteger();
         AtomicReference<File> part=new AtomicReference<>();
-        app.checkUpdates((context,version,file,progress)->{
+        app.checkUpdates((context,version,file,progress,reinstall)->{
             part.set(file);
             if(requests.incrementAndGet()==1)throw new IOException("private details");
             return null;
@@ -136,7 +168,7 @@ public class UpdatePanelTest {
     @Test public void leavingCancelsAndLateResultsNeverOfferAnInstall() throws Exception {
         CountDownLatch started=new CountDownLatch(1),cancelled=new CountDownLatch(1);
         AtomicReference<File> part=new AtomicReference<>();
-        app.checkUpdates((context,version,file,progress)->{
+        app.checkUpdates((context,version,file,progress,reinstall)->{
             part.set(file);started.countDown();
             try{Thread.sleep(30000);}catch(InterruptedException interrupted){cancelled.countDown();}
             return "4.1";
@@ -167,7 +199,7 @@ public class UpdatePanelTest {
     @Test public void refusesThirdPartyInstallHandlers() throws Exception {
         registerInstaller(false);
         packages.setCanRequestPackageInstalls(true);
-        app.checkUpdates((context,version,file,progress)->"4.1");
+        app.checkUpdates((context,version,file,progress,reinstall)->"4.1");
         await("Install update").performClick();
         assertNull(activity.getNextStartedActivity());
         await("Open GitHub release").performClick();
@@ -179,7 +211,7 @@ public class UpdatePanelTest {
         registerInstaller(false);
         registerInstaller(true);
         packages.setCanRequestPackageInstalls(false);
-        app.checkUpdates((context,version,file,progress)->{
+        app.checkUpdates((context,version,file,progress,reinstall)->{
             Files.write(file.toPath(),new byte[]{1,2,3});return "4.1";
         });
         View permission=await("Review permission");

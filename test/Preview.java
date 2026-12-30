@@ -86,6 +86,24 @@ public final class Preview implements Dashboard.Ink {
         if(eye!=null)g.drawImage(eye,palette.x,palette.y,null);
         g.setTransform(old);
     }
+    // The standalone 1280 × 720 PNG includes the demo data. Keep the HTML
+    // backdrop clear so the connected/saved switch can replace the rows.
+    private void connectedDevices(){
+        String[] rail={"Devices","Contacts","Recents","Dial pad","Stereo Bluetooth"};
+        for(int i=0;i<rail.length;i++){
+            float y=152+i*111;
+            box(i==0?palette.tab:palette.panel,i==0?palette.tabLine:palette.line,1.5f,48,y,426,99,24);
+            text(rail[i],false,72,y+60,27,i==0?palette.accent:palette.ink);
+        }
+        text("Connected now",false,500,208,46,palette.ink);
+        box(palette.panel,palette.line,1.5f,1064,152,168,76,24);
+        text("Saved (3)",false,1088,200,27,palette.ink);
+        box(palette.tab,palette.tabLine,1.5f,500,240,732,76,24);
+        text("iPhone",false,524,288,27,palette.accent);
+        text("Connected",false,1082,286,22,palette.accent);
+        box(palette.accent,0,0,500,620,732,76,24);
+        text("Manage devices",false,760,668,27,palette.play);
+    }
     private void render(int w,int h,boolean transport,float progress,String name)throws IOException {
         Dashboard screen=new Dashboard(w,h,transport,palette);
         boolean movie=name==null;
@@ -115,7 +133,7 @@ public final class Preview implements Dashboard.Ink {
         if(screen.section==HOME_TAB&&!strip) {
             eye=null;
             int ms=Math.round(progress*DURATION);
-            if(screen.showCar&&ms>=950&&ms<950+palette.step*20) {
+            if(screen.showCar&&palette.pw>0&&ms>=950&&ms<950+palette.step*20) {
                 String nameEye=String.format(java.util.Locale.ROOT,"build/preview/%s-%03d.png",palette.key,palette.frame((ms-950)/palette.step));
                 eye=ImageIO.read(new File(nameEye));
             }
@@ -140,6 +158,7 @@ public final class Preview implements Dashboard.Ink {
             screen.button(this,i,false,false);
             g.setTransform(save);
         }
+        if(screen.section==BLUETOOTH&&name.startsWith("dist/"))connectedDevices();
         g.dispose();
         if(strip)image=image.getSubimage(0,h-176,w,176);
         if(movie)System.out.write(((DataBufferByte)image.getRaster().getDataBuffer()).getData());
@@ -227,7 +246,7 @@ public final class Preview implements Dashboard.Ink {
                     for(String kind:new String[]{"Bluetooth","Player","Ribbon"})
                         p.render(1280,720,true,1,"dist/QuietDrive-"+kind+main+".png");
                 }
-                if(!t.light)for(int i=0;i<20;i++)p.render(1280,720,true,
+                if(!t.light&&t.pw>0)for(int i=0;i<20;i++)p.render(1280,720,true,
                     (950f+t.step*(i+.5f))/DURATION,String.format(java.util.Locale.ROOT,"build/preview/demo-%s-%03d.png",id,i));
             }
             meta.println("]");

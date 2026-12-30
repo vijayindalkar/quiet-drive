@@ -36,7 +36,8 @@ def package(t):
         still=assets/('drive.webp' if key=='pearl' else 'garage/'+key+'.webp')
         patches=assets/('wink' if key=='pearl' else 'garage/'+key)
         t['poster']=artwork(still)
-        t['frames']=[artwork(patches/f'{idx:03}.webp') for idx in range(10 if t['mirror'] else 20)]
+        if t['rect'][2]:
+            t['frames']=[artwork(patches/f'{idx:03}.webp') for idx in range(10 if t['mirror'] else 20)]
     return t
 
 html=(here/'index.html').read_text()

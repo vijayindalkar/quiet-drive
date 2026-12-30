@@ -40,6 +40,7 @@ final class Dashboard {
             throw new IllegalStateException(key);
         }
         String still(){return key.equals("pearl")?"drive.webp":"garage/"+key+".webp";}
+        boolean hasGesture(){return pw>0&&ph>0;}
         String clip(){return key.equals("pearl")?"wink/":"garage/"+key+"/";}
         int frame(int i){return mirror&&i>=10?19-i:i;}
     }
@@ -52,7 +53,12 @@ final class Dashboard {
         new Palette("king","Dinoco",0xff061921,0xff38dafa,0xffffad65,244,255,174,189,70,false),
         new Palette("tow","Copper",0xff1b110f,0xffff994b,0xff72e1bf,90,107,196,186,62,true),
         new Palette("coast","Pacific",0xff101124,0xffacbaff,0xff6debd6,0,12,342,374,83,true),
-        PEARL};
+        PEARL,
+        new Palette("doc","Doc Hudson",0xff070f20,0xff72acff,0xffffbe5c,0,0,0,0,76,false),
+        new Palette("luigi","Luigi",0xff1b1507,0xffffd64e,0xff77dd99,0,0,0,0,60,false),
+        new Palette("ramone","Ramone",0xff1a0a24,0xffeb7bfa,0xffffad5e,0,0,0,0,80,false),
+        new Palette("fillmore","Fillmore",0xff0e1a13,0xffa3df76,0xffeea9ff,0,0,0,0,83,false),
+        new Palette("flo","Flo",0xff061d22,0xff67eddb,0xffff97ac,0,0,0,0,67,false)};
     static final Palette[] LIGHTS={
         new Palette(NIGHT,0xffe7f6f1,0xff006049,0xff835006),
         new Palette(FLASH,0xfffff1ed,0xffab1127,0xff783d00),
@@ -60,7 +66,12 @@ final class Dashboard {
         new Palette(THEMES[3],0xffe5f7fc,0xff005e80,0xff963c04),
         new Palette(THEMES[4],0xfffff0df,0xff903c14,0xff075448),
         new Palette(THEMES[5],0xffeeedff,0xff51429d,0xff005e58),
-        DAY};
+        DAY,
+        new Palette(THEMES[7],0xffe8f0fc,0xff214587,0xff854400),
+        new Palette(THEMES[8],0xfffff6da,0xff855000,0xff146438),
+        new Palette(THEMES[9],0xfffaebff,0xff812281,0xff8a380a),
+        new Palette(THEMES[10],0xffedf7df,0xff395d16,0xff762689),
+        new Palette(THEMES[11],0xffe3faf7,0xff035961,0xff9e224d)};
     final Palette palette;
     static final int BLUETOOTH=0, SETTINGS=1, EQUALIZER=2, PREV=3, PLAY=4, NEXT=5, APPS=6, HOME_TAB=7, PLAYER=8, THEME=9;
     static final String[] NAMES={"Bluetooth","Settings","Equalizer","Previous track","Play or pause","Next track","All apps","Home","Audio player","Themes"};

@@ -10,7 +10,12 @@ const places={
   king:'Banked speedway',
   tow:'Mater’s salvage yard',
   coast:'Firewall Falls',
-  pearl:'Night race finish'
+  pearl:'Night race finish',
+  doc:'Dirt oval',
+  luigi:'Tire shop',
+  ramone:'Body shop',
+  fillmore:'Desert dome',
+  flo:'V8 Café'
 };
 const themes=JSON.parse(fs.readFileSync('build/preview/themes.json','utf8'));
 const byId=new Map(themes.map(t=>[t.id,t]));

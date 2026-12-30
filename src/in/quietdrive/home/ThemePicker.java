@@ -36,7 +36,9 @@ final class ThemePicker extends ScrollView {
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);
                 lp.setMargins(gap,gap,gap,gap);row.addView(tile,lp);
             }
-            stack.addView(row,new LinearLayout.LayoutParams(-1,host.px(144),1));
+            // Fit three rows below the header on a landscape stereo. Keep larger
+            // scrolling tiles on a portrait display.
+            stack.addView(row,new LinearLayout.LayoutParams(-1,host.px(columns==4?116:144),1));
         }
     }
 

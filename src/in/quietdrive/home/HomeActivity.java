@@ -54,6 +54,10 @@ public final class HomeActivity extends Activity {
     private Stereo stereo;
     private PhoneBook phone;
     private ObdSpeed speed;
+    private int speedValue;
+    private String speedStatus;
+    private ThemeRotation rotation;
+    private boolean touching;
     private UpdatePanel updates;
     private interface Received { void ready(List<Apps.Item> apps); }
 
@@ -101,9 +105,12 @@ public final class HomeActivity extends Activity {
         else startSpeed();
         if(dashboard!=null)dashboard.resume();
         audioChanged();
+        scheduleRotation();
     }
     @Override protected void onPause(){
         active=false;
+        touching=false;
+        scheduleRotation();
         if(audioCheck!=null)audioCheck.pause();
         if(updates!=null)updates.pause();
         if(dashboard!=null)dashboard.settle();
@@ -112,8 +119,18 @@ public final class HomeActivity extends Activity {
         super.onPause();
     }
     @Override public boolean dispatchTouchEvent(MotionEvent e){
-        if(dashboard!=null&&e.getActionMasked()==MotionEvent.ACTION_DOWN)dashboard.cancelAutomatic();
+        int action=e.getActionMasked();
+        if(dashboard!=null&&action==MotionEvent.ACTION_DOWN)dashboard.cancelAutomatic();
+        if(rotation!=null&&(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)){
+            touching=action==MotionEvent.ACTION_DOWN;
+            scheduleRotation();
+        }
         return super.dispatchTouchEvent(e);
+    }
+    @Override public void onWindowFocusChanged(boolean focus){
+        super.onWindowFocusChanged(focus);
+        if(!focus)touching=false;
+        scheduleRotation();
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         if(dashboard!=null&&e.getAction()==KeyEvent.ACTION_DOWN)dashboard.cancelAutomatic();
@@ -140,6 +157,8 @@ public final class HomeActivity extends Activity {
         if(updates!=null){updates.pause();updates=null;}
         if(dashboard!=null)dashboard.settle();
         stopPanels();
+        if(rotation!=null)rotation.ready(false);
+        speedStatus=null;
         phone=null;stereo=null;dashboard=null;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         generation++;
@@ -186,6 +205,8 @@ public final class HomeActivity extends Activity {
         frame.addView(picker,new LinearLayout.LayoutParams(-1,0,1));
     }
     private void pickTheme(Palette theme){
+        // The picker is already off Home, so its timer has been suspended.
+        rotation=null;
         prefs.edit().putBoolean("light",theme.light).putString("theme",theme.key).apply();
         applyTheme(theme);
         showHome();
@@ -204,13 +225,38 @@ public final class HomeActivity extends Activity {
         leave();
         page=HOME;
         systemBar(!prefs.getBoolean("bar",false));
+        if(CarMotion.ENABLED&&THEMES.length>1&&prefs.getBoolean("shuffle",false)){
+            if(rotation==null)rotation=new ThemeRotation(this::rotateTheme);
+        }else rotation=null;
+        drawHome(intro);
+        startSpeed();
+        scheduleRotation();
+    }
+    private void drawHome(boolean intro){
         boolean motion=CarMotion.ENABLED&&prefs.getBoolean("motion",true);
         boolean auto=CarMotion.ENABLED&&intro&&!stereoOnly()&&prefs.getBoolean("slide",false);
         dashboard=new DashboardView(this,palette,motion,!stereoOnly()&&prefs.getBoolean("transport",true),
             this::act,HOME_TAB,null,prefs.getBoolean("car",true),auto?this::automaticSlide:null);
+        if(speedStatus!=null)dashboard.speed(true,speedValue,speedStatus);
         setContentView(dashboard);
-        startSpeed();
         audioChanged();
+    }
+    private boolean canRotate(){
+        return active&&page==HOME&&dashboard!=null&&hasWindowFocus()&&!touching
+                &&(speedStatus==null||speedValue==0);
+    }
+    private void scheduleRotation(){
+        if(rotation!=null)rotation.ready(canRotate());
+    }
+    private void rotateTheme(){
+        if(rotation==null||!canRotate())return;
+        // Replace only the visual layer. Keep the current media listener and OBD socket.
+        Palette next=ThemeRotation.next(palette);
+        prefs.edit().putString("theme",next.key).apply();
+        dashboard.settle();
+        applyTheme(next);
+        drawHome(false);
+        scheduleRotation();
     }
     private void automaticSlide(){
         if(active&&page==HOME&&prefs.getBoolean("slide",false))tab(BLUETOOTH,true);
@@ -574,10 +620,14 @@ public final class HomeActivity extends Activity {
         if(!active||page!=HOME||dashboard==null)return;
         String address=prefs.getString(OBD_ADDRESS,null);
         if(address==null)return;
-        if(speed==null)speed=new ObdSpeed(this,(kmh,status)->{
-            if(active&&page==HOME&&dashboard!=null)dashboard.speed(true,kmh,status);
-        });
+        if(speed==null)speed=new ObdSpeed(this,this::speedReading);
         speed.start(address);
+    }
+    void speedReading(int kmh,String status){
+        if(!active||page!=HOME||dashboard==null)return;
+        speedValue=kmh;speedStatus=status;
+        dashboard.speed(true,kmh,status);
+        scheduleRotation();
     }
     TextView note(String text){
         TextView t=new TextView(this);
@@ -724,7 +774,9 @@ public final class HomeActivity extends Activity {
         Button theme=button("Themes    "+palette.name+(palette.light?" · Light":" · Dark"),this::themes);
         theme.setTextColor(palette.accent);
         addRow(body,theme,button("Preview home",()->home(true)));
-        addRow(body,button("Check for updates    ·    GitHub",()->checkUpdates(UpdatePanel::fetch)));
+        Button update=button("Check for updates    ·    GitHub",()->checkUpdates(UpdatePanel::fetch));
+        if(CarMotion.ENABLED)addRow(body,toggle("Shuffle themes · 15 min","shuffle",false),update);
+        else addRow(body,update);
         addRow(body,button("Vehicle speed    "+(prefs.contains(OBD_ADDRESS)?"On":"Off"),this::speedSettings),
             button("Bluetooth details",this::bluetoothDetails));
         addRow(body,button("Bluetooth app",()->list(BLUETOOTH)),button("Equalizer app",()->list(EQUALIZER)));

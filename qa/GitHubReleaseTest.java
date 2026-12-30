@@ -59,6 +59,23 @@ public class GitHubReleaseTest {
         assertEquals("2.10.1",GitHubRelease.select(BOTH.replace("2.10","2.10.1"),"2.10",true).version);
     }
 
+    @Test public void reinstallIsExplicitAndOnlyAcceptsTheExactPublishedTagAndEdition() throws Exception {
+        GitHubRelease.Connect tagged=url->{
+            assertEquals("https://api.github.com/repos/vijayindalkar/quiet-drive/releases/tags/v2.10",url.toString());
+            return new Response(url,200,null,stream(BOTH));
+        };
+        assertEquals(3,GitHubRelease.lookup("2.10",true,true,tagged).size);
+        assertEquals(4,GitHubRelease.lookup("2.10",false,true,tagged).size);
+        for(String installed:new String[]{"2.9","2.11","2.10.0","../latest"}){
+            assertThrows(GitHubRelease.Problem.class,()->GitHubRelease.lookup(installed,true,true,
+                url->new Response(url,200,null,stream(BOTH))));
+        }
+        assertThrows(GitHubRelease.Problem.class,()->GitHubRelease.lookup("2.10",true,true,
+            url->new Response(url,302,CDN,null)));
+        assertThrows(GitHubRelease.Problem.class,()->GitHubRelease.lookup("2.10",true,true,
+            url->new Response(url,200,null,stream(BOTH.replace("false","true")))));
+    }
+
     @Test public void refusesUnpublishedAmbiguousOrUntrustedMetadata(){
         for(String data:new String[]{"not JSON",BOTH.replace("false","true"),
                 BOTH.replace("prerelease\":false","prerelease\":true"),

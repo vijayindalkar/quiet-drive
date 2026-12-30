@@ -42,7 +42,7 @@ public class DriveFramesTest {
     public static class Assets extends ShadowArscAssetManager9 {
         @Implementation protected InputStream open(String name,int mode) throws IOException {
             if(name.startsWith("scenery/")){
-                if(name.equals("scenery/day.webp"))return new ByteArrayInputStream(new byte[]{28});
+                if(name.equals("scenery/day.webp"))return new ByteArrayInputStream(new byte[]{99});
                 for(int k=0;k<Dashboard.THEMES.length;k++)
                     if(name.equals("scenery/"+Dashboard.THEMES[k].key+".webp"))
                         return new ByteArrayInputStream(new byte[]{(byte)(20+k)});
@@ -122,6 +122,13 @@ public class DriveFramesTest {
             assertEquals(i+1,frames.still.getPixel(0,0)&255);
             int reads=Codec.reads,duration=20*theme.step;
             frames.start();idle();
+            if(!theme.hasGesture()){
+                int before=invalidations;
+                advance(Dashboard.INTERVAL+1000);idle();
+                assertEquals(before,invalidations);
+                assertEquals(reads,Codec.reads);
+                continue;
+            }
             advance(949);idle();
             advance(1);phase(0);
             advance(313);phase(313);
@@ -154,7 +161,8 @@ public class DriveFramesTest {
             advance(950+theme.step*7);
             calls[0]=0;
             drawing.car(420,240,720,1);
-            assertTrue(theme.name,calls[0]>1);
+            if(theme.hasGesture())assertTrue(theme.name,calls[0]>1);
+            else assertEquals(theme.name,1,calls[0]);
             assertEquals(saves,drawing.c.getSaveCount());
             frames.stop();calls[0]=0;
             drawing.car(420,240,720,1);
@@ -169,7 +177,7 @@ public class DriveFramesTest {
             DashboardView.Drawing d=new DashboardView.Drawing(app,frames);
             int before=Codec.reads;
             d.loadScenery(app,theme);
-            int expected=theme==Dashboard.DAY?28:20+i;
+            int expected=theme==Dashboard.DAY?99:20+i;
             int[] layers={0};
             d.c=new Canvas(){
                 @Override public void drawBitmap(Bitmap image,Rect source,RectF target,Paint paint){

@@ -23,15 +23,15 @@ final class UpdatePanel {
     static final String EDITION=CarMotion.ENABLED?"Animated":"Static";
     private final HomeActivity app;
     private final TextView status, detail;
-    private final Button action;
+    private final Button action,reinstall,releases;
     private final Fetch fetch;
     private Thread job;
-    private boolean ready;
+    private boolean ready,reinstalling;
     private String installed;
 
     interface Progress { void show(String message); }
     interface Fetch {
-        String get(Context context,String current,File target,Progress progress) throws IOException;
+        String get(Context context,String current,File target,Progress progress,boolean reinstall) throws IOException;
     }
 
     UpdatePanel(HomeActivity app,LinearLayout content,Fetch fetch){
@@ -49,21 +49,32 @@ final class UpdatePanel {
         content.addView(status);
         detail=app.note("");
         content.addView(detail);
-        action=app.button("",()->{if(ready)install();else start();});
+        action=app.button("",()->{if(ready)install();else start(false);});
         action.setTextColor(app.palette.accent);
         action.setGravity(Gravity.CENTER);
         app.addRow(content,action);
+        reinstall=app.button("Reinstall "+(installed==null?"":installed),()->start(true));
+        releases=app.button("GitHub releases",()->openRelease(""));
+        reinstall.setGravity(Gravity.CENTER);
+        releases.setGravity(Gravity.CENTER);
+        app.addRow(content,reinstall,releases);
         content.addView(app.note("Update only while parked. Keep Play Protect on."));
     }
 
-    void start(){
+    void start(){start(false);}
+
+    private void start(boolean sameVersion){
         if(job!=null)return;
         ready=false;
+        reinstalling=sameVersion;
         if(installed==null){failure("Cannot read the installed version.");return;}
-        status.setText("Checking GitHub…");
-        detail.setText("A newer "+EDITION+" release will download automatically. Back cancels the check.");
+        status.setText(sameVersion?"Checking release "+installed+"…":"Checking GitHub…");
+        detail.setText(sameVersion?"Fetching the same "+EDITION+" version. Back cancels the download.":
+            "A newer stable "+EDITION+" release will download automatically. Back cancels the check.");
         action.setVisibility(View.GONE);
-        job=new Thread(this::check,"QuietDrive update");
+        reinstall.setVisibility(View.GONE);
+        releases.setVisibility(View.GONE);
+        job=new Thread(()->check(sameVersion),"QuietDrive update");
         job.start();
     }
 
@@ -78,14 +89,14 @@ final class UpdatePanel {
         if(ready)showInstallAction();
     }
 
-    private void check(){
+    private void check(boolean sameVersion){
         Thread request=Thread.currentThread();
         File temp=null;
         try{
             temp=File.createTempFile("qd-update-", ".apk",app.getCacheDir());
             String next=fetch.get(app.getApplicationContext(),installed,temp,message->app.runOnUiThread(()->{
                 if(request==job)status.setText(message);
-            }));
+            }),sameVersion);
             File checked=temp;
             app.runOnUiThread(()->{
                 if(request!=job){checked.delete();return;}
@@ -93,11 +104,11 @@ final class UpdatePanel {
                 if(next==null){
                     checked.delete();
                     status.setText("You’re up to date");
-                    detail.setText("GitHub has no newer "+EDITION+" release for this stereo.");
+                    detail.setText("No newer stable "+EDITION+" release. For test builds, open GitHub releases.");
                     showAction("Check again");
                 }else if(checked.renameTo(UpdateProvider.apk(app))){
                     ready=true;
-                    status.setText("Quiet Drive "+next+" is ready");
+                    status.setText("Quiet Drive "+next+(sameVersion?" is ready to reinstall":" is ready"));
                     showInstallAction();
                 }else{
                     checked.delete();
@@ -115,13 +126,14 @@ final class UpdatePanel {
     }
 
     @SuppressWarnings("deprecation")
-    static String fetch(Context context,String current,File target,Progress progress) throws IOException {
-        GitHubRelease release=GitHubRelease.latest(current,CarMotion.ENABLED);
+    static String fetch(Context context,String current,File target,Progress progress,boolean reinstall) throws IOException {
+        GitHubRelease release=reinstall?GitHubRelease.reinstall(current,CarMotion.ENABLED):
+            GitHubRelease.latest(current,CarMotion.ENABLED);
         if(release==null)return null;
         progress.show("Downloading "+release.version+"  ·  "+((release.size+999)/1000)+" kB");
         release.download(target);
         if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-        progress.show("Verifying "+EDITION+" update…");
+        progress.show("Verifying "+EDITION+" download…");
         PackageManager pm=context.getPackageManager();
         // Android 9's archive parser only collects certificates if GET_SIGNATURES is also set.
         int flags=PackageManager.GET_SIGNATURES;
@@ -129,25 +141,26 @@ final class UpdatePanel {
         try{
             PackageInfo local=pm.getPackageInfo(context.getPackageName(),flags);
             PackageInfo incoming=pm.getPackageArchiveInfo(target.getAbsolutePath(),flags|PackageManager.GET_META_DATA);
-            if(compatible(local,incoming,release.version))return release.version;
+            if(compatible(local,incoming,release.version,reinstall))return release.version;
         }catch(PackageManager.NameNotFoundException|RuntimeException invalid){ /* Fail closed. */ }
         throw new GitHubRelease.Problem("The APK does not match this app, edition, version or signing key. It was discarded.");
     }
 
     @SuppressWarnings("deprecation")
-    static boolean compatible(PackageInfo local,PackageInfo incoming,String version){
+    static boolean compatible(PackageInfo local,PackageInfo incoming,String version,boolean reinstall){
         if(incoming==null||!local.packageName.equals(incoming.packageName)
                 ||!version.equals(incoming.versionName)||incoming.applicationInfo==null
                 ||incoming.applicationInfo.metaData==null
                 ||!EDITION.equals(incoming.applicationInfo.metaData.getString("in.quietdrive.home.edition")))return false;
+        long oldCode=Build.VERSION.SDK_INT>=28?local.getLongVersionCode():local.versionCode;
+        long newCode=Build.VERSION.SDK_INT>=28?incoming.getLongVersionCode():incoming.versionCode;
+        if(reinstall?(newCode!=oldCode||!version.equals(local.versionName)):newCode<=oldCode)return false;
         Signature[] before,after;
         if(Build.VERSION.SDK_INT>=28){
-            if(incoming.getLongVersionCode()<=local.getLongVersionCode()
-                    ||local.signingInfo==null||incoming.signingInfo==null)return false;
+            if(local.signingInfo==null||incoming.signingInfo==null)return false;
             before=local.signingInfo.getApkContentsSigners();
             after=incoming.signingInfo.getApkContentsSigners();
         }else{
-            if(incoming.versionCode<=local.versionCode)return false;
             before=local.signatures;
             after=incoming.signatures;
         }
@@ -157,13 +170,15 @@ final class UpdatePanel {
 
     private void failure(String reason){
         ready=false;
-        status.setText("Update unavailable");
+        status.setText(reinstalling?"Reinstall unavailable":"Update unavailable");
         detail.setText(reason);
-        showAction("Try again");
+        showAction(reinstalling?"Check for updates":"Try again");
     }
     private void showAction(String label){
         action.setText(label);
         action.setVisibility(View.VISIBLE);
+        reinstall.setVisibility(installed==null||(reinstalling&&ready)?View.GONE:View.VISIBLE);
+        releases.setVisibility(View.VISIBLE);
     }
     private boolean needsPermission(){
         return Build.VERSION.SDK_INT>=26&&!app.getPackageManager().canRequestPackageInstalls();
@@ -175,8 +190,9 @@ final class UpdatePanel {
                 detail.setText("Download verified. Android needs permission for Quiet Drive to request installation. Review it, then return here.");
                 showAction("Review permission");
             }else{
-                detail.setText(EDITION+" download verified. Android will ask you to confirm the update.");
-                showAction("Install update");
+                detail.setText(reinstalling?"Same version verified. Confirm in Android without uninstalling Quiet Drive.":
+                    EDITION+" download verified. Android will ask you to confirm the update.");
+                showAction(reinstalling?"Confirm reinstall":"Install update");
             }
         }catch(RuntimeException unavailable){unsupported();}
     }
@@ -208,10 +224,12 @@ final class UpdatePanel {
     private void unsupported(){
         failure("This stereo needs a manual install. Download the "+EDITION+" APK from the Quiet Drive GitHub release in a browser or use a USB drive.");
         showAction("Open GitHub release");
-        action.setOnClickListener(v->{
-            try{app.startActivity(new Intent(Intent.ACTION_VIEW,
-                Uri.parse("https://github.com/vijayindalkar/quiet-drive/releases/latest")));}
-            catch(RuntimeException missing){detail.setText("Use a USB drive to transfer the "+EDITION+" APK from GitHub.");}
-        });
+        reinstall.setVisibility(View.GONE);
+        action.setOnClickListener(v->openRelease(reinstalling?"/tag/v"+installed:"/latest"));
+    }
+    private void openRelease(String path){
+        try{app.startActivity(new Intent(Intent.ACTION_VIEW,
+            Uri.parse("https://github.com/vijayindalkar/quiet-drive/releases"+path)));}
+        catch(RuntimeException missing){detail.setText("Use a USB drive to transfer the "+EDITION+" APK from GitHub.");}
     }
 }

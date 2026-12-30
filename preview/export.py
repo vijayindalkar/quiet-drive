@@ -79,9 +79,9 @@ def main():
     CLIPS.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=PREVIEW, prefix="export-") as scratch:
         tmp = Path(scratch)
-        clips = [export(theme, tmp) for theme in themes if not theme["light"]]
+        clips = [export(theme, tmp) for theme in themes if not theme["light"] and theme["rect"][2]]
         if not clips:
-            raise ValueError("No dark themes to export")
+            raise ValueError("No animated dark themes to export")
         playlist = tmp / "themes.ffconcat"
         playlist.write_text("ffconcat version 1.0\n" + "".join(
             f"file '../../../dist/animations/{clip.name}'\n" for clip in clips), encoding="utf-8")

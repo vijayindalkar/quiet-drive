@@ -23,6 +23,7 @@ import javax.net.ssl.HttpsURLConnection;
 final class GitHubRelease {
     private static final String REPO="vijayindalkar/quiet-drive";
     private static final String LATEST="https://api.github.com/repos/"+REPO+"/releases/latest";
+    private static final String BY_TAG="https://api.github.com/repos/"+REPO+"/releases/tags/v";
     private static final String DOWNLOAD="https://github.com/"+REPO+"/releases/download/";
     private static final int MAX_APK=8*1024*1024;
     private static final String INVALID="GitHub returned an invalid release. Try again later.";
@@ -46,9 +47,18 @@ final class GitHubRelease {
     }
 
     static GitHubRelease latest(String installedVersion,boolean animated) throws IOException {
+        return lookup(installedVersion,animated,false,HTTPS);
+    }
+
+    static GitHubRelease reinstall(String installedVersion,boolean animated) throws IOException {
+        return lookup(installedVersion,animated,true,HTTPS);
+    }
+
+    static GitHubRelease lookup(String installed,boolean animated,boolean reinstall,Connect connect) throws IOException {
+        components(installed);
         ByteArrayOutputStream data=new ByteArrayOutputStream();
-        receive(LATEST,data,256*1024,HTTPS);
-        return select(new String(data.toByteArray(),StandardCharsets.UTF_8),installedVersion,animated);
+        receive(reinstall?BY_TAG+installed:LATEST,data,256*1024,connect);
+        return select(new String(data.toByteArray(),StandardCharsets.UTF_8),installed,animated,reinstall);
     }
 
     // A missing patch is zero. Compare components numerically, so 2.10 follows 2.9.
@@ -60,6 +70,10 @@ final class GitHubRelease {
     }
 
     static GitHubRelease select(String response,String installed,boolean animated) throws Problem {
+        return select(response,installed,animated,false);
+    }
+
+    private static GitHubRelease select(String response,String installed,boolean animated,boolean reinstall) throws Problem {
         try{
             JSONObject release=new JSONObject(response);
             String tag=release.getString("tag_name");
@@ -67,7 +81,9 @@ final class GitHubRelease {
                     ||!Boolean.FALSE.equals(release.get("prerelease")))throw new Problem(INVALID);
             String version=tag.substring(1);
             int[] remote=components(version),local=components(installed);
-            for(int i=0;i<3;i++){
+            if(reinstall){
+                if(!version.equals(installed))throw new Problem(INVALID);
+            }else for(int i=0;i<3;i++){
                 if(remote[i]>local[i])break;
                 if(remote[i]<local[i]||i==2)return null;
             }
@@ -117,7 +133,7 @@ final class GitHubRelease {
     }
 
     private static int receive(String source,OutputStream out,int limit,Connect connect) throws IOException {
-        boolean metadata=LATEST.equals(source);
+        boolean metadata=LATEST.equals(source)||source.startsWith(BY_TAG);
         String next=source;
         for(int hop=0;;hop++){
             checkCancelled();

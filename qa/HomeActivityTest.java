@@ -129,7 +129,7 @@ public class HomeActivityTest {
         }
     }
 
-    @Test public void galleryFitsInTheStereoViewportWithSevenSeparateHitTargets() throws Exception {
+    @Test public void galleryFitsInTheStereoViewportWithTwelveSeparateHitTargets() throws Exception {
         tap("Themes");
         ViewGroup frame=(ViewGroup)content().getChildAt(0);
         int w=1024,h=552;
@@ -164,10 +164,10 @@ public class HomeActivityTest {
         assertFalse(prefs.contains("eq"));
         assertFalse(prefs.contains("obdAddress"));
     }
-    @Test public void sevenDarkThemesRememberTheSelectionAndStayOnHome() {
+    @Test public void twelveDarkThemesRememberTheSelectionAndStayOnHome() {
         assertSame(Dashboard.NIGHT,app.palette);
         assertEquals("wagon",app.palette.key);
-        assertEquals(7,Dashboard.THEMES.length);
+        assertEquals(12,Dashboard.THEMES.length);
         prefs.edit().putBoolean("slide",true).apply();
         for(Dashboard.Palette choice:Dashboard.THEMES){
             tap("Themes");
@@ -182,7 +182,7 @@ public class HomeActivityTest {
         }
         controller.recreate();
         app=controller.get();
-        assertSame(Dashboard.THEMES[6],app.palette);
+        assertSame(Dashboard.THEMES[Dashboard.THEMES.length-1],app.palette);
     }
     private void assertSelectedTheme(Dashboard.Palette choice,boolean light) {
         assertEquals(choice.key,app.palette.key);
@@ -192,7 +192,7 @@ public class HomeActivityTest {
         assertEquals(choice.key,prefs.getString("theme",null));
         assertEquals(light,prefs.getBoolean("light",!light));
     }
-    @Test public void allSevenCarsCanBeChosenInLightAndSwitchedBothWays() {
+    @Test public void allCarsCanBeChosenInLightAndSwitchedBothWays() {
         tap("Themes");
         tap("Light mode");
         assertSelectedTheme(Dashboard.NIGHT,true);
@@ -378,6 +378,38 @@ public class HomeActivityTest {
             ShadowLooper.getShadowMainLooper().idle();
         }
         assertTrue(check.getAsBoolean());
+    }
+    @Test public void devicesDefaultToLiveLinksAndKeepSavedPairingsSeparate(){
+        ShadowApplication grants=Shadow.extract(app.getApplication());
+        grants.grantPermissions(Devices.permission());
+        BluetoothManager manager=(BluetoothManager)app.getSystemService(Context.BLUETOOTH_SERVICE);
+        ShadowBluetoothAdapter radio=Shadow.extract(manager.getAdapter());
+        radio.setState(BluetoothAdapter.STATE_ON);
+        BluetoothDevice peer=ShadowBluetoothDevice.newInstance("02:00:00:00:00:37");
+        ShadowBluetoothDevice phone=Shadow.extract(peer);
+        phone.setBondState(BluetoothDevice.BOND_BONDED);
+        phone.setName("Test phone");
+        radio.setBondedDevices(java.util.Collections.singleton(peer));
+        tap("Bluetooth");
+        get("Connected now");
+        get("No live connection");
+        assertNull(find(content(),"Test phone"));
+        tap("Saved (1)");
+        get("Saved devices");
+        get("Test phone");
+        tap("Connected (0)");
+        app.sendBroadcast(new Intent(BluetoothDevice.ACTION_ACL_CONNECTED).putExtra(BluetoothDevice.EXTRA_DEVICE,peer));
+        ShadowLooper.idleMainLooper();
+        get("Test phone");
+        tap("Saved (1)");
+        get("Connected (1)");
+        tap("Devices");
+        get("Test phone");
+        app.sendBroadcast(new Intent(BluetoothDevice.ACTION_ACL_DISCONNECTED).putExtra(BluetoothDevice.EXTRA_DEVICE,peer));
+        ShadowLooper.idleMainLooper();
+        get("No live connection");
+        assertNull(find(content(),"Test phone"));
+        get("Saved (1)");
     }
     @Test public void fullBluetoothTakesPriorityAndIsRemembered() throws Exception {
         install("test.music", "BT Music");

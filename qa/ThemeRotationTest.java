@@ -1,0 +1,151 @@
+package in.quietdrive.home;
+
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.media.AudioManager;
+import android.os.SystemClock;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+import java.util.concurrent.TimeUnit;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.ConscryptMode;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.annotation.SQLiteMode;
+import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowAudioManager;
+import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.util.ReflectionHelpers;
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=28,qualifiers="w1024dp-h600dp-land-mdpi")
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+@SQLiteMode(SQLiteMode.Mode.LEGACY)
+@ConscryptMode(ConscryptMode.Mode.OFF)
+public class ThemeRotationTest {
+    private static final String SHUFFLE="Shuffle themes · 15 min";
+    private ActivityController<HomeActivity> controller;
+    private HomeActivity app;
+    private SharedPreferences prefs;
+
+    @Before public void open(){
+        prefs=RuntimeEnvironment.getApplication().getSharedPreferences("quiet",0);
+        prefs.edit().putBoolean("motion",false).putBoolean("light",true).commit();
+        Intent home=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        controller=Robolectric.buildActivity(HomeActivity.class,home).setup().windowFocusChanged(true);
+        app=controller.get();
+    }
+    @After public void close(){controller.close();}
+    private static void seconds(long n){
+        ShadowLooper.getShadowMainLooper().idleFor(n,TimeUnit.SECONDS);
+    }
+    private static View find(View v,String label){
+        if(label.equals(v.getContentDescription()))return v;
+        if(v instanceof TextView&&((TextView)v).getText().toString().startsWith(label))return v;
+        if(v instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)v;
+            for(int i=0;i<group.getChildCount();i++){
+                View found=find(group.getChildAt(i),label);
+                if(found!=null)return found;
+            }
+        }
+        return null;
+    }
+    private void tap(String label){
+        View v=find(app.findViewById(android.R.id.content),label);
+        assertNotNull(label,v);
+        assertTrue(v.performClick());
+    }
+    private void enable(){tap("Settings");tap(SHUFFLE+"    Off");tap("Back");}
+
+    @Test public void optInChangesAtFifteenMinutesAndNeverRepeatsTheCurrentCar(){
+        Dashboard.Palette start=app.palette;
+        seconds(920);
+        assertSame(start,app.palette);
+        enable();
+        ShadowAudioManager audio=Shadow.extract(app.getSystemService(AudioManager.class));
+        for(int i=0;i<3;i++){
+            Dashboard.Palette current=app.palette;
+            seconds(899);
+            assertSame(current,app.palette);
+            seconds(1);
+            assertNotEquals(current.key,app.palette.key);
+            assertTrue(app.palette.light);
+            assertEquals(app.palette.key,prefs.getString("theme",null));
+        }
+        assertNull(audio.getLastAudioFocusRequest());
+        assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+        Dashboard.Palette last=app.palette;
+        controller.recreate().windowFocusChanged(true);app=controller.get();
+        assertSame(last,app.palette);
+        tap("Settings");tap(SHUFFLE+"    On");tap("Back");
+        seconds(1801);
+        assertSame(last,app.palette);
+    }
+    @Test public void manualChoiceGetsItsOwnFullInterval(){
+        enable();
+        seconds(880);
+        tap("Themes");tap("Dark mode");
+        tap("Themes");tap(Dashboard.FLASH.name);
+        seconds(899);
+        assertSame(Dashboard.FLASH,app.palette);
+        seconds(1);
+        assertNotEquals(Dashboard.FLASH.key,app.palette.key);
+        assertFalse(app.palette.light);
+    }
+    @Test public void waitsForHomeAndWindowFocusWithoutReplayingMissedIntervals(){
+        enable();
+        Dashboard.Palette start=app.palette;
+        tap("Audio player");
+        seconds(1900);
+        assertSame(start,app.palette);
+        tap("Home");
+        controller.pause();
+        seconds(1900);
+        assertSame(start,app.palette);
+        controller.resume().windowFocusChanged(false);
+        seconds(2);
+        assertSame(start,app.palette);
+        controller.windowFocusChanged(true);
+        seconds(1);
+        Dashboard.Palette choice=app.palette;
+        assertNotEquals(start.key,choice.key);
+        seconds(898);
+        assertSame(choice,app.palette);
+    }
+    @Test public void waitsForFingerUpAndKeepsExistingSpeedDisplay(){
+        enable();
+        app.speedReading(35,"OBD-II");
+        Dashboard.Palette start=app.palette;
+        seconds(920);
+        assertSame(start,app.palette);
+        app.speedReading(-1,"Disconnected");
+        seconds(10);
+        assertSame(start,app.palette);
+        long down=SystemClock.uptimeMillis();
+        touch(down,MotionEvent.ACTION_DOWN);
+        app.speedReading(0,"OBD-II");
+        seconds(4);
+        assertSame(start,app.palette);
+        touch(down,MotionEvent.ACTION_UP);
+        seconds(1);
+        assertNotEquals(start.key,app.palette.key);
+        DashboardView home=ReflectionHelpers.getField(app,"dashboard");
+        assertEquals(Boolean.TRUE,ReflectionHelpers.getField(home,"hasSpeed"));
+        assertEquals(Integer.valueOf(0),ReflectionHelpers.getField(home,"kmh"));
+    }
+    private void touch(long down,int action){
+        MotionEvent e=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,700,300,0);
+        try{app.dispatchTouchEvent(e);}finally{e.recycle();}
+    }
+}

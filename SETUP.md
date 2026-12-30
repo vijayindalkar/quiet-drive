@@ -2,11 +2,28 @@
 
 Quiet Drive uses its own Android package. You can leave Tanmay’s Car Home and the original stereo apps installed. Keep Play Protect enabled. Open **one** Quiet Drive APK from the stereo’s file manager and launch it from the app drawer. If Android flags the file, stop and verify the warning. Keep your existing default Home during testing.
 
-## Bluetooth audio test in 2.4.1
+## Update Quiet Drive
+
+1. Park and connect the stereo to Wi-Fi or a phone hotspot. On 2.4 or later, tap **Settings → Check for updates**. Quiet Drive checks the latest stable GitHub release and downloads any newer version of your edition into private storage. Stay on the screen until verification finishes. Back cancels a pending check. If offline, reconnect and tap **Try again**.
+2. On 2.5 or later, **Reinstall 2.5** (or your installed version) downloads that exact edition and version again from its own stable release tag. This replaces the app while retaining settings. It will not reset your Bluetooth pairings or change the stereo firmware.
+3. Quiet Drive checks the byte count, GitHub SHA-256 digest, Android package ID, edition, version name, version code and signing certificate. An update requires a higher version code. A reinstall requires the same code and name as the installed app. A failed check discards the file.
+4. If shown, **Review permission** opens [Android’s install-source settings](https://developer.android.com/reference/android/content/pm/PackageManager#canRequestPackageInstalls()). Return to Quiet Drive and tap **Install update** or **Confirm reinstall**. Confirm the expected Quiet Drive installation in Android. Revoke any temporary install permission afterward. Keep Play Protect enabled.
+
+**Manual download.** For 2.3 or earlier, Android 6 or a missing system installer, use the [latest GitHub release](https://github.com/vijayindalkar/quiet-drive/releases/latest). Type **[v.gd/qdrive](https://v.gd/qdrive)** on the stereo and verify the destination is `github.com/vijayindalkar/quiet-drive`. Under **Assets**, choose the APK for the installed edition. The Static filename includes `-Static`. Open it from the browser or file manager, or transfer it by USB. Leave the current app installed so Android can preserve its settings.
+
+**Why an update check may say “up to date.”** The updater skips prereleases, drafts and downgrades. For example, the 2.4.1 Bluetooth test was a prerelease, so 2.4 remained current until 2.5. In 2.5, **GitHub releases** opens the [complete list](https://github.com/vijayindalkar/quiet-drive/releases) for manual downloads. Both 2.4 and 2.4.1 can update directly to 2.5. The browser demo provides links only.
+
+## Find the connected phone
+
+With **Stereo only** off, open **Bluetooth → Devices**. **Connected now** shows the devices Android reports as connected. If prompted, allow nearby devices to read this list. **Saved (3)**, for example, means three remembered pairings. Tap it to inspect the saved list and **Connected** to switch back. Tap **Manage devices** to open Android’s Bluetooth settings.
+
+A connection can exist without music playing. If the phone works in the built-in music tab but Android reports no live connection, open **Stereo Bluetooth**. Some head units keep their connection or speaker route private. Granting internet, contacts or call history access will not expose that route.
+
+## Bluetooth audio test
 
 Park first. With a song playing through the stereo’s built-in Bluetooth music tab, switch to Quiet Drive through **Recent apps** if available. Compare with opening Android Settings the same way. On [Android 9, Back can finish an activity](https://developer.android.com/guide/components/activities/tasks-and-back-stack#back-press) and the stereo app can respond differently to Home. Check whether the phone actually pauses or the song timer keeps moving.
 
-The optional [test APK](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.4.1) replaces the installed Quiet Drive app. Choose the same edition. Leave the default launcher unchanged. The stable updater skips this build. Android typically blocks installing a lower version code over a higher one. Turn off Stereo only to restore the usual controls. Uninstalling to revert to 2.4 would erase Quiet Drive preferences.
+The test from 2.4.1 is included in both 2.5 editions. Leave the default launcher unchanged. Switch off **Stereo only** after the test to restore Quiet Drive’s Bluetooth tabs and usual playback controls.
 
 1. In **Settings → Bluetooth app**, choose the built-in Bluetooth app you use for music.
 2. In **Settings → Bluetooth details**, switch **Stereo only** on. On Home, Bluetooth and Audio player now open the factory app. Normal player monitoring, media keys in the dashboard and automatic slide are off. Your previous preferences are preserved.
@@ -18,19 +35,13 @@ The optional [test APK](https://github.com/vijayindalkar/quiet-drive/releases/ta
 
 The test makes two on-demand reads even with Stereo only enabled. It uses existing Android access and keeps results on this screen. It requires no microphone, USB debugging, network connection or firmware changes. Share just the two result lines and the Bluetooth app component if troubleshooting. Keep personal details private.
 
-## Update Quiet Drive
-
-1. Park and connect the stereo to Wi-Fi or a phone hotspot. For 2.3 and earlier, install a signed 2.4 or newer APK from the [latest GitHub release](https://github.com/vijayindalkar/quiet-drive/releases/latest) once. Choose the same edition to keep its behavior. Leave the existing installation in place so Android can retain your settings.
-2. From 2.4 onwards tap **Settings → Check for updates**. This checks the latest stable GitHub version and downloads only a newer build of your current edition to private cache. Stay on the screen until verification finishes. Back cancels a pending check. If the stereo is offline, reconnect and tap **Try again**.
-3. Quiet Drive checks the byte count, GitHub SHA-256 digest, Android package ID, edition, version name, higher version code and signing certificate. If verification fails, the rejected file is discarded. Do not install an unverified replacement.
-4. If shown, **Review permission** opens [Android’s install-source settings](https://developer.android.com/reference/android/content/pm/PackageManager#canRequestPackageInstalls()). Return to Quiet Drive and tap **Install update**. Confirm only the expected Quiet Drive update in the Android installer. Revoke any temporary install permission after installation. Keep Play Protect enabled.
-5. On Android 6 or a stereo without a compatible system installer, use **Open GitHub release** and install the matching APK manually through the browser or a USB drive. The HTML preview provides direct links only. Normal music and phone controls still work offline.
-
 ## Check Home while parked
 
 Tap the striped icon to open **Themes**. Choose a car, then reopen **Themes** and switch between **Light mode** and **Dark mode**. The same car should stay selected. Check the title, time labels and controls outdoors and in a dim cabin. Switch cars while in light mode to check that the mode persists.
 
-Select **WagonR** in **Themes** to see the pearl white sport design. In Quiet Drive 2.4 Animated, turn **Car animation** on and leave **Automatic slide** off. Stay on Home for 12 seconds to catch two winks, 10 seconds apart. If a speed reader is selected, motion requires a fresh reading of 0 km/h. Static keeps the car and text still.
+Select **WagonR** in **Themes** to see the pearl white sport design. In Quiet Drive 2.5 Animated, turn **Car animation** on and leave **Automatic slide** off. Stay on Home for 12 seconds to catch two winks, 10 seconds apart. If a speed reader is selected, motion requires a fresh reading of 0 km/h. Doc Hudson, Luigi, Ramone, Fillmore and Flo are still portraits. Static keeps every car and the text still.
+
+In Animated, **Settings → Shuffle themes · 15 min** is off by default. Turn it on to choose a different theme every 15 minutes of device uptime. The app waits for Home to be visible and idle and, with a speed reader configured, for a fresh zero-speed reading. It keeps your light or dark mode. Picking a theme manually restarts the timer. Car animation and shuffle are separate switches.
 
 ## Start with your iPhone
 
@@ -47,4 +58,4 @@ If the optional checks work, **Settings → Default home app** opens Android's c
 
 [Car Home 1.5.0](https://github.com/mrtanmaypandey/car-home/releases/tag/v1.5.0) introduced guided setup and diagnostics. Quiet Drive combines those ideas into one optional screen, with a local RAM and APK readout. The [release guide](https://github.com/mrtanmaypandey/car-home/blob/v1.5.0/README.md) covers shortcuts, Home selection, engine readers and troubleshooting. This version focuses on Bluetooth and uses no background startup service, voice prompts, GPS or fault-code library. The [upstream licence](https://github.com/mrtanmaypandey/car-home/blob/v1.5.0/LICENSE) keeps 1.3.0 under MIT. The shared app lookup and media logic comes from that earlier version. We implemented the new checklist and diagnostics independently.
 
-The [animated dashboard](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.4/QuietDrive-2.4.html) can simulate both visible and private Bluetooth and missing speed. It cannot determine what the actual stereo shares. [Measurements and test limits](PERFORMANCE.md) · [Controls and downloads](README.md).
+The [animated dashboard](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.5/QuietDrive-2.5.html) can simulate both visible and private Bluetooth and missing speed. It cannot determine what the actual stereo shares. [Measurements and test limits](PERFORMANCE.md) · [Controls and downloads](README.md).

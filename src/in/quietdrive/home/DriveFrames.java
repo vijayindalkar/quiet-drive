@@ -42,7 +42,7 @@ final class DriveFrames {
 
     void start(){
         stop();
-        if(still==null)return;
+        if(still==null||!theme.hasGesture())return;
         begins=SystemClock.uptimeMillis()+DELAY_MS;
         main.postAtTime(tick,begins);
     }

@@ -30,6 +30,10 @@ final class Stereo {
     private final Runnable tick=this::time;
     private Devices devices;
     private LinearLayout entries;
+    private ScrollView deviceScroll;
+    private TextView deviceTitle;
+    private Button switchList;
+    private boolean saved;
     private boolean running,dragging;
     private Button manage,toggle,allow;
     private TextView song,artist,source,position,length;
@@ -89,7 +93,7 @@ final class Stereo {
         LinearLayout menu=box(true);add(root,menu,.355f);
         LinearLayout display=box(true);add(root,display,.645f);
         display.setPadding(px(16),0,0,0);
-        Button refresh=host.button("Devices",()->{devices.stop();devices.start();updateList();});
+        Button refresh=host.button("Devices",()->{devices.start();showSaved(false);});
         refresh.setTextColor(host.palette.accent);
         refresh.setSelected(true);
         add(menu,refresh,1);
@@ -97,12 +101,24 @@ final class Stereo {
         add(menu,host.button("Recents",()->host.phonePage(PhoneBook.RECENTS)),1);
         add(menu,host.button("Dial pad",()->host.phonePage(PhoneBook.DIAL)),1);
         add(menu,host.button("Stereo Bluetooth",host::stock),1);
-        display.addView(label("Devices",32,host.palette.ink,true),-1,px(56));
-        ScrollView scroll=new ScrollView(host);
-        entries=box(true);scroll.addView(entries,-1,-2);
-        display.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout heading=box(false);
+        deviceTitle=label("Connected now",28,host.palette.ink,true);
+        heading.addView(deviceTitle,new LinearLayout.LayoutParams(0,-1,1));
+        switchList=host.button("",()->showSaved(!saved));
+        switchList.setGravity(Gravity.CENTER);
+        switchList.setTextColor(host.palette.accent);
+        heading.addView(switchList,-2,px(52));
+        display.addView(heading,-1,px(68));
+        deviceScroll=new ScrollView(host);
+        entries=box(true);deviceScroll.addView(entries,-1,-2);
+        display.addView(deviceScroll,new LinearLayout.LayoutParams(-1,0,1));
         manage=host.button("Manage devices",this::manageDevices);
         display.addView(manage,-1,px(56));
+    }
+    private void showSaved(boolean value){
+        saved=value;
+        deviceScroll.scrollTo(0,0);
+        updateList();
     }
     private void updateList(){
         if(!running)return;
@@ -110,16 +126,28 @@ final class Stereo {
         boolean supported=devices.supported(),allowed=devices.allowed();
         List<Devices.Entry> list=devices.list();
         manage.setText(!supported?"Open stereo Bluetooth":!allowed?"Allow nearby devices":"Manage devices");
-        if(list.isEmpty()){
+        int connected=0,paired=0;
+        for(Devices.Entry e:list){
+            if(e.connected)connected++;
+            if(e.paired)paired++;
+        }
+        boolean available=supported&&allowed&&devices.enabled();
+        if(!available)saved=false;
+        deviceTitle.setText(saved?"Saved devices":"Connected now");
+        switchList.setVisibility(available&&(saved||paired>0)?View.VISIBLE:View.GONE);
+        switchList.setText(saved?"Connected ("+connected+")":"Saved ("+paired+")");
+        if((saved?paired:connected)==0){
             String tip=!supported?"Android Bluetooth is unavailable. Use Stereo Bluetooth for the original device list.":
                 !allowed?"Allow nearby devices to show phones Android can see.":
                 !devices.enabled()?"Android Bluetooth is off. The stereo may use its own Bluetooth module.":
-                "No paired devices reported by Android. Check Stereo Bluetooth if audio is already playing.";
+                saved?"No saved devices reported by Android.":
+                "No live connection reported by Android. Check Stereo Bluetooth.";
             TextView empty=label(tip,18,host.palette.detail,false);
             empty.setSingleLine(false);empty.setMaxLines(6);empty.setLineSpacing(px(3),1);
             entries.addView(empty,-1,-2);
         }
         for(Devices.Entry e:list){
+            if(saved?!e.paired:!e.connected)continue;
             LinearLayout row=box(false);row.setPadding(px(16),0,px(16),0);
             row.setBackground(host.surface());
             row.setFocusable(true);

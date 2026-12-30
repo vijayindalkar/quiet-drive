@@ -1,10 +1,16 @@
-# Quiet Drive 2.4 design review
+# Quiet Drive 2.5 design review
 
-[Compare all 14 Home screens](docs/QuietDrive-Scenes.png) · [Open the offline preview](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.4/QuietDrive-2.4.html) · [Illustrations and sources](artwork/README.md)
+[Compare all 24 Home screens](docs/QuietDrive-Scenes.png) · [Open the offline preview](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.5/QuietDrive-2.5.html) · [Illustrations and sources](artwork/README.md)
 
 ## Updates in Settings
 
-The GitHub action lives near the top of Settings. Version, edition and progress are visible during a check. Installation requires another tap after verification. Home stays unchanged. The HTML demo offers an explicit link for the selected edition and labels the update check as an Android feature.
+**Check for updates** shows the installed edition and version. Quiet Drive verifies a new download before it offers installation. **Reinstall** shows the installed version so the user can keep it even when a newer release exists. **GitHub releases** opens the full list, including test builds. The HTML demo provides download links for the selected edition.
+
+## Bluetooth and themes
+
+A flat list of saved pairings made it hard to identify the phone currently connected. **Connected now** leads with live devices. **Saved** shows the number of remembered pairings. If Android cannot identify a live connection, the screen points to the factory Bluetooth app.
+
+The landscape gallery fits 12 themes in four columns and three rows. Animated offers **Shuffle themes · 15 min** as a separate switch. It preserves light or dark mode and leaves the controls, player and speed reader in place. The default is off.
 
 ## What needed work
 
@@ -24,8 +30,20 @@ The top navigation and five separate playback actions competed with the song. Fo
 | Pacific | The blue body and backdrop were close in color. | The rear wheel appeared to hover above the road. | Set the car against a violet tint and added a short rear contact shadow that follows the perspective of the car. |
 | Pearl | The rear wing sat closer to the edge than Flash Red’s. | The selected tab had the weakest contrast in the first pass. | Shifted the car left, darkened the rust accent and retained the brighter Porto Corsa scene for daylight. |
 
+## Five additional portraits
+
+The five new portraits stay still in both editions. Each has its own landscape. The backgrounds stay faint so the song and controls read clearly. The table shows the selected tab’s text contrast against its fill in each mode.
+
+| Theme | Color pairing | Dark | Light |
+| --- | --- | ---: | ---: |
+| Doc Hudson | Blue and amber | 6.53 | 7.10 |
+| Luigi | Yellow and green | 9.14 | 5.53 |
+| Ramone | Magenta and orange | 6.26 | 6.52 |
+| Fillmore | Green and violet | 8.14 | 6.15 |
+| Flo | Turquoise and pink | 8.54 | 6.53 |
+
 ## What the checks cover
 
-The selected tab’s text-to-fill contrast ranges from 5.18 to 8.32 across the 14 palettes. The play icon’s contrast against its button is at least 6.12. [The comparison test](test/Scenes.cjs) calculates these ratios from palette values. Glare, display calibration and viewing angle still need a parked test on the stereo.
+The selected tab’s text-to-fill contrast ranges from 5.18 to 9.14 across the 24 palettes. The play icon’s contrast against its button is at least 6.12. [The comparison test](test/Scenes.cjs) calculates these ratios from palette values. Glare, display calibration and viewing angle still need a parked test on the stereo.
 
-The [browser test](test/Browser.cjs) checks the selected image, both theme switches, saved state after reload, long titles, replay timing, missing speed and controls on and off. Browser music, contacts and speed are simulated. [Performance and device limits](PERFORMANCE.md) explain the remaining hardware checks.
+The [browser test](test/Browser.cjs) checks the selected image, both theme switches, saved state after reload, long titles, replay timing, shuffle deferral, saved and connected device views, update and reinstall links, missing speed and controls on and off. Browser music, contacts and speed are simulated. [Performance and device limits](PERFORMANCE.md) explain the remaining hardware checks.

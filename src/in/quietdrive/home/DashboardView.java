@@ -45,7 +45,7 @@ final class DashboardView extends ViewGroup {
     private void showMotion(){
         if(!CarMotion.ENABLED)return;
         removeCallbacks(repeat);
-        if(!sceneAvailable||!motion||!isAttachedToWindow()||!isShown()||!animatable())return;
+        if(!sceneAvailable||!motion||!frames.theme.hasGesture()||!isAttachedToWindow()||!isShown()||!animatable())return;
         frames.start();
         postDelayed(repeat,Dashboard.INTERVAL);
     }
@@ -272,7 +272,7 @@ final class DashboardView extends ViewGroup {
         final TextPaint words=new TextPaint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
         Drawing(Context ctx,DriveFrames frames) {
             this.frames=frames;
-            carMotion=CarMotion.ENABLED&&frames!=null?new CarMotion(frames.theme):null;
+            carMotion=CarMotion.ENABLED&&frames!=null&&frames.theme.hasGesture()?new CarMotion(frames.theme):null;
             serif=Typeface.SERIF;
             sans=font(ctx,"Manrope",Typeface.DEFAULT_BOLD);
             p.setStrokeCap(Paint.Cap.ROUND);
@@ -331,7 +331,7 @@ final class DashboardView extends ViewGroup {
             rect.set(0,0,836,470);
             vehicle.setAlpha(255);
             c.drawBitmap(frames.still,null,rect,vehicle);
-            if(CarMotion.ENABLED){
+            if(CarMotion.ENABLED&&carMotion!=null){
                 float t=frames.phase();
                 if(t>=0)carMotion.draw(c,frames.still,t);
             }

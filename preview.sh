@@ -8,11 +8,13 @@ mkdir -p dist build/preview dist/animations
 for backdrop in assets/scenery/*.webp; do
   dwebp -quiet "$backdrop" -o "build/preview/land-$(basename "$backdrop" .webp).png"
 done
-for key in wagon flash storm king tow coast pearl; do
+for key in wagon flash storm king tow coast pearl doc luigi ramone fillmore flo; do
   asset="assets/garage/$key"
   still="$asset.webp"
   if [[ "$key" == pearl ]]; then asset="assets/wink"; still="assets/drive.webp"; fi
   dwebp -quiet "$still" -o build/preview/"$key".png
+  # Still portraits don't need any overlay frames.
+  if [[ ! -d "$asset" ]]; then continue; fi
   for file in "$asset"/*.webp; do
     dwebp -quiet "$file" -o "build/preview/$key-$(basename "$file" .webp).png"
   done

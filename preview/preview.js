@@ -1,10 +1,14 @@
 'use strict';
 
-// Browser-only simulation. Only the selected appearance is saved between visits.
+// Browser-only simulation. Remember just the selected appearance and shuffle setting.
 const $ = selector => document.querySelector(selector);
 const canvas = $('#canvas'), overlay = $('#overlay'), notice = $('#notice');
 const viewport = $('#viewport'), screenArea = $('#screen');
 const themeKey = 'quietdrive.preview.theme';
+const shuffleKey = 'quietdrive.preview.shuffle';
+const shuffleLabel = 'Shuffle themes · 15 min';
+const shufflePeriod = 15*60*1000;
+let shuffle=false;
 const byId = id => THEMES.find(t=>t.id===id);
 const themes = THEMES.filter(t=>!t.light);
 const variant = (key,light) => byId(key+(light?'-light':''));
@@ -12,15 +16,16 @@ let theme = themes[0];
 try {
   const saved = localStorage.getItem(themeKey);
   theme = byId(['light','day'].includes(saved)?'pearl-light':saved) || theme;
+  shuffle = localStorage.getItem(shuffleKey)==='on';
 } catch { /* Storage is optional. */ }
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 function fit() { screenArea.style.transform = `scale(${viewport.getBoundingClientRect().width / 1280})`; }
 new ResizeObserver(fit).observe(viewport);
 fit();
 
-const state = {page:'home', tab:'Devices', private:false, digits:'', filter:'All',
+const state = {page:'home', tab:'Devices', saved:false, private:false, digits:'', filter:'All',
   playing:true, session:true, track:0, time:78, bt:'Bluetooth', eq:'Equalizer', speed:'off', animated:true};
-const preferences = {'Car animation':true,'Automatic slide':false,'Playback controls':true,
+const preferences = {[shuffleLabel]:shuffle,'Car animation':true,'Automatic slide':false,'Playback controls':true,
   'Show system bar':false,'Show car':true};
 const tracks = [
   ['Night Drive','Mira Sen','After Hours',217],
@@ -28,6 +33,7 @@ const tracks = [
   ['Quiet Corners','The Ferns','First Light',246]
 ];
 const contacts = ['Aarav','Dev','Isha','Maya','Nikhil','Priya','Ravi','Tara'];
+const devices = [{name:'iPhone',connected:true},{name:'Pixel 8',connected:false},{name:'Galaxy A54',connected:false}];
 const recents = [[5,'Incoming','11 min ago'],[1,'Missed','35 min ago'],[3,'Outgoing','Yesterday'],[0,'Incoming','Yesterday']];
 const actions = {home:'Home', bluetooth:'Bluetooth', player:'Audio player', settings:'Settings', theme:'Themes',
   eq:'Equalizer', apps:'All apps', prev:'Previous track', play:'Play or pause', next:'Next track'};
@@ -78,8 +84,30 @@ function appearance() {
   }
 }
 appearance();
+// One deadline per selection. A hidden tab, panel or touch defers an overdue
+// change until one second after Home becomes eligible, without catch-up swaps.
+let shuffleTimer,shuffleDue;
+const down=new Set();
+function eligible(){
+  return state.page==='home' && overlay.hidden && !document.hidden && document.hasFocus() &&
+    !down.size && ['off','0'].includes(state.speed);
+}
+function scheduleShuffle(){
+  clearTimeout(shuffleTimer);
+  if(!state.animated || !preferences[shuffleLabel])shuffleDue=0;
+  if(!state.animated || !preferences[shuffleLabel] || !eligible())return;
+  const now=performance.now();
+  if(!shuffleDue)shuffleDue=now+shufflePeriod;
+  shuffleTimer=setTimeout(()=>{
+    if(!eligible() || !state.animated || !preferences[shuffleLabel])return;
+    const others=themes.filter(t=>t.key!==theme.key);
+    const next=others[Math.floor(Math.random()*others.length)];
+    selectTheme(variant(next.key,theme.light));
+  },Math.max(1000,Math.ceil(shuffleDue-now)));
+}
 function selectTheme(t) {
   theme=t;
+  shuffleDue=0;
   appearance();
   render('home');
   try { localStorage.setItem(themeKey,t.id); } catch { toast('Theme changed for this visit only'); }
@@ -101,7 +129,7 @@ function stopMotion() {
 }
 function startMotion() {
   stopMotion();
-  $('header [data-do=replay]').disabled = !mayMove() || !preferences['Car animation'] || !preferences['Show car'];
+  $('header [data-do=replay]').disabled = !mayMove() || !preferences['Car animation'] || !preferences['Show car'] || !byId(theme.key).frames;
   if (!mayMove()) return;
   const text=$('.ticker');
   if (text) document.fonts.ready.then(()=>{
@@ -150,6 +178,7 @@ function closeDialog() {
   overlay.replaceChildren();
   canvas.inert = false;
   if (returnFocus?.isConnected) returnFocus.focus({preventScroll:true});
+  scheduleShuffle();
 }
 function dialog(title,content,action='',dismiss=action?'Cancel':'Done') {
   closeDialog();
@@ -158,19 +187,24 @@ function dialog(title,content,action='',dismiss=action?'Cancel':'Done') {
   overlay.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
     <h2 id="dialog-title">${title}</h2>${content}<div class="row">${btn('close',dismiss)}${action}</div></div>`;
   overlay.hidden = false;
+  scheduleShuffle();
   overlay.querySelector('button').focus({preventScroll:true});
 }
 function external(title,body) { dialog(title,`<p class="message">${body}</p>`); }
 
-// Keep the preview offline. Only following the explicit download link contacts GitHub.
+// Keep the preview offline. Only following an explicit download link contacts GitHub.
 function updates() {
   const edition=state.animated?'Animated':'Static';
-  const apk=state.animated?'QuietDrive.apk':'QuietDrive-Static.apk';
-  const href='https://github.com/vijayindalkar/quiet-drive/releases/latest/download/'+apk;
+  const version=$('#version').textContent;
+  const suffix=state.animated?'.apk':'-Static.apk';
+  const releases='https://github.com/vijayindalkar/quiet-drive/releases/';
+  const href=releases+'latest/download/QuietDrive'+suffix;
+  const reinstall=releases+'download/v'+version+'/QuietDrive-'+version+suffix;
   dialog('Quiet Drive updates',`
-    <p class="source">Offline preview · v${$('#version').textContent} · ${edition}</p>
-    <p class="message">On the stereo, Quiet Drive checks GitHub and automatically downloads a newer version of your edition. Once verified, tap <strong>Install update</strong> and confirm in Android.</p>
-    <p class="message">This preview skips the check. The link below downloads the APK directly from GitHub.</p>`,
+    <p class="source">Offline preview · v${version} · ${edition}</p>
+    <p class="message">On the stereo, Quiet Drive checks GitHub and downloads updates for your edition. Confirm installation in Android.</p>
+    <p class="message">This preview skips the check. Both links download an APK directly from GitHub.</p>
+    <a class="btn" href="${reinstall}" target="_blank" rel="noopener noreferrer">Reinstall ${version}</a>`,
     `<a class="btn primary" href="${href}" target="_blank" rel="noopener noreferrer">Download latest ${edition} APK</a>`,'Back');
 }
 
@@ -185,7 +219,7 @@ function stage(known) {
   const [song,artist,,length]=tracks[state.track];
   return `<div class="stage ${theme.key}" style="${rect(theme.pose)}" aria-label="${theme.name}">
     <img class="poster" src="${asset.poster}" alt="${asset.name}" draggable="false">
-    <img class="patch" hidden alt="" style="left:${100*x/836}%;top:${100*y/470}%;width:${100*w/836}%;height:${100*h/470}%">
+    ${asset.frames?`<img class="patch" hidden alt="" style="left:${100*x/836}%;top:${100*y/470}%;width:${100*w/836}%;height:${100*h/470}%">`:''}
     </div><div class="track-label ${known?'timed':''} ${state.speed!=='off'?'with-speed':''}">
       <div class="label"><span><i></i><i></i><i></i><i></i></span>${known?(state.playing?'NOW PLAYING':'PAUSED'):'AUDIO SOURCE'}</div>
       <h2 class="clip"><span class="ticker">${known?song:'Bluetooth'}</span></h2>
@@ -213,16 +247,26 @@ function bookRows(query='') {
     .map(([i,type,time])=>btn('person-'+i,`${contacts[i]} <span class="subtle">${recent?type+' · '+time:'00000 0000'+i}</span>`))
     .join('') || '<p class="message">No matches</p>';
 }
+function devicesPanel() {
+  const saved=state.private?[]:devices;
+  const connected=saved.filter(device=>device.connected);
+  const list=state.saved?saved:connected;
+  const title=state.saved?'Saved devices':'Connected now';
+  const toggle=state.saved?'Connected ('+connected.length+')':'Saved ('+saved.length+')';
+  const rows=list.map(d=>btn('manage',d.name+'<span>'+(d.connected?'Connected':'Paired')+'</span>',
+    'device'+(d.connected?' chosen':''))).join('');
+  return `<div class="row device-title"><h2>${title}</h2>${saved.length?btn('saved',toggle):''}</div>
+    ${rows||'<p class="message">No live connection reported by Android. Check Stereo Bluetooth.</p>'}
+    ${state.private?btn('stock','Open Bluetooth','primary'):btn('manage','Manage devices','primary')}`;
+}
 function phonePanel() {
   const tab = state.tab;
+  if (tab==='Devices') return devicesPanel();
   if (tab==='Dial pad') return `<div class="row">${btn('clear','Clear')}<output id="digits">${state.digits||'Enter number'}</output>
     ${btn('erase',icon('clear'),'','aria-label="Delete digit"')}</div>
     <div class="digits">${[...'123456789*0#'].map(n=>btn('digit-'+n,n)).join('')}</div>${btn('dial','Open dialer','primary')}`;
   const title = `<h2>${tab}</h2>`;
   if (state.private) return title+`<p class="message">The stereo keeps Bluetooth data inside its own app. Open Stereo Bluetooth to see ${tab==='Recents'?'recent calls':tab.toLowerCase()}.</p>${btn('stock','Open Bluetooth','primary')}`;
-  if (tab==='Devices') return title +
-    ['iPhone','Pixel 8','Galaxy A54'].map((name,i)=>`<div class="device ${i?'':'chosen'}">${name}<span>${i?'Paired':'Connected'}</span></div>`).join('')+
-    btn('manage','Manage devices','primary');
   const search = '<input type="search" class="field" id="search" placeholder="Search name or number" aria-label="Search contacts" autocomplete="off">';
   const filters = `<div class="row">${['All','Incoming','Outgoing','Missed'].map(kind=>btn('filter-'+kind,kind,state.filter===kind?'chosen':'')).join('')}</div>`;
   return title+(tab==='Contacts'?search:filters)+`<div id="rows" class="list">${bookRows()}</div>`;
@@ -259,7 +303,7 @@ function settings(apps) {
     link(['stock','eq','player','radio','files','settings'][i],label)).join('') :
     link('theme','Themes',theme.name+(theme.light?' · Light':' · Dark'))+link('checks','Setup &amp; checks')+link('pick-bt','Bluetooth app',state.bt)+link('pick-eq','Equalizer app',state.eq)+
     link('speed','Vehicle speed',speeds[state.speed])+link('songs','Song access')+
-    Object.entries(preferences).filter(([key])=>state.animated || !['Car animation','Automatic slide'].includes(key))
+    Object.entries(preferences).filter(([key])=>state.animated || ![shuffleLabel,'Car animation','Automatic slide'].includes(key))
       .map(([key,value])=>btn('pref-'+key,key+'<span>'+(value?'On':'Off')+'</span>','',`aria-pressed="${value}"`)).join('')+
     link('system','System settings')+link('default','Default home app')+link('details','Bluetooth details')+link('replay','Preview home');
   return `<div class="settings"><div class="row">${btn('back',icon('back')+'Back')}<h2>${apps?'All apps':'Settings'}</h2>
@@ -271,7 +315,7 @@ function render(page, intro=false, slide=false) {
   stopMotion();
   closeDialog();
   notice.hidden = true;
-  if (page!=='bluetooth') { state.digits=''; state.tab='Devices'; }
+  if (page!=='bluetooth') { state.digits=''; state.tab='Devices'; state.saved=false; }
   if (page==='themes' && state.page!=='themes') fromThemes=state.page;
   state.page = page;
   const old = canvas.lastElementChild;
@@ -288,6 +332,7 @@ function render(page, intro=false, slide=false) {
     setTimeout(()=>old.remove(),450);
   } else canvas.replaceChildren(view);
   startMotion();
+  scheduleShuffle();
   if (intro && mayMove() && preferences['Automatic slide'] && preferences['Car animation'])
     timer=setTimeout(()=>render('bluetooth',false,true),8600);
 }
@@ -344,10 +389,12 @@ function doAction(key) {
     }
     case 'visible': case 'private':
       state.private = key==='private';
+      state.saved=false;
       for (const el of document.querySelectorAll('footer .segment button')) el.setAttribute('aria-pressed',el.dataset.do===key);
       render(['player','home'].includes(state.page)?state.page:'bluetooth');return;
     case 'home': case 'player': case 'settings': case 'apps': render(key); return;
-    case 'bluetooth': state.tab='Devices'; render('bluetooth'); return;
+    case 'bluetooth': state.tab='Devices'; state.saved=false; render('bluetooth'); return;
+    case 'saved': state.saved=!state.saved; render('bluetooth'); return;
     case 'back':
       if (!overlay.hidden) closeDialog();
       else if (state.page==='themes') render(fromThemes);
@@ -371,9 +418,18 @@ function doAction(key) {
       if (key.startsWith('speed-')) { setSpeed(key.slice(6));return; }
       if (key.startsWith('person-')) { askDial(contacts[Number(key.slice(7))]); return; }
       if (key.startsWith('digit-')) state.digits=(state.digits+key.slice(6)).slice(0,18);
-      else if (key.startsWith('tab-')) { state.tab=key.slice(4);state.digits='';render('bluetooth');return; }
+      else if (key.startsWith('tab-')) { state.tab=key.slice(4);state.saved=false;state.digits='';render('bluetooth');return; }
       else if (key.startsWith('filter-')) { state.filter=key.slice(7);render('bluetooth');return; }
-      else if (key.startsWith('pref-')) { const k=key.slice(5);preferences[k]=!preferences[k];render('settings');return; }
+      else if (key.startsWith('pref-')) {
+        const k=key.slice(5);
+        preferences[k]=!preferences[k];
+        render('settings');
+        if(k===shuffleLabel){
+          try{localStorage.setItem(shuffleKey,preferences[k]?'on':'off');}
+          catch{toast('Shuffle changed for this visit only');}
+        }
+        return;
+      }
       else if (key.startsWith('pick-')) {
         const id=key.slice(5), bt=id==='bt';
         const choices=bt?['Bluetooth','BT Music']:['Equalizer','Sound settings'];
@@ -382,7 +438,12 @@ function doAction(key) {
   }
   if ($('#digits')) $('#digits').textContent=state.digits||'Enter number';
 }
-document.addEventListener('pointerdown',cancel,true);
+document.addEventListener('pointerdown',e=>{cancel();down.add(e.pointerId);scheduleShuffle();},true);
+for(const name of ['pointerup','pointercancel'])document.addEventListener(name,e=>{
+  down.delete(e.pointerId);scheduleShuffle();
+},true);
+window.addEventListener('blur',()=>{down.clear();scheduleShuffle();});
+window.addEventListener('focus',()=>scheduleShuffle());
 document.addEventListener('keydown',e=>{
   cancel();
   if (e.key==='Escape') doAction('back');
@@ -408,6 +469,8 @@ document.addEventListener('input',e=>{
 $('#speed').addEventListener('change',e=>setSpeed(e.target.value));
 function updateMotion() {
   cancel();
+  if(document.hidden)down.clear();
+  scheduleShuffle();
   startMotion();
 }
 document.addEventListener('visibilitychange', updateMotion);
