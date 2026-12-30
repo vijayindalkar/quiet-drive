@@ -23,6 +23,11 @@ final class ThemeRotation implements Runnable {
         if(queued)main.postAtTime(this,Math.max(due,SystemClock.uptimeMillis()+1000));
         else main.removeCallbacks(this);
     }
+    // A just-started manual race owns the car layer until it ends.
+    void defer(){
+        due=SystemClock.uptimeMillis()+1000;
+        ready(true);
+    }
     @Override public void run(){
         queued=false;
         due=SystemClock.uptimeMillis()+PERIOD;

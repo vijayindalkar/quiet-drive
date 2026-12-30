@@ -147,7 +147,10 @@ public final class HomeActivity extends Activity {
     }
     @Override public void onWindowFocusChanged(boolean focus){
         super.onWindowFocusChanged(focus);
-        if(!focus)touching=false;
+        if(!focus){
+            touching=false;
+            if(dashboard!=null)dashboard.stopEntry();
+        }
         scheduleRotation();
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
@@ -223,9 +226,10 @@ public final class HomeActivity extends Activity {
         mode.setGravity(Gravity.CENTER);
         LinearLayout frame=frame("Themes",mode);
         ThemePicker picker=new ThemePicker(this,span>1?4:2,worker,choice->{
+            Palette before=palette;
+            android.graphics.Bitmap outgoing=DriveFrames.cached(before);
             pickTheme(choice);
-            // Only an explicit tile tap can request an entrance, even on re-selection.
-            if(dashboard!=null)dashboard.rollIn();
+            if(dashboard!=null)dashboard.rollFrom(before,outgoing);
         });
         frame.addView(picker,new LinearLayout.LayoutParams(-1,0,1));
     }
@@ -334,11 +338,18 @@ public final class HomeActivity extends Activity {
     private void rotateTheme(){
         if(rotation==null||!canRotate())return;
         // Replace only the visual layer. Keep the current media listener and OBD socket.
-        Palette next=ThemeRotation.next(palette);
+        if(dashboard.presenting()){
+            rotation.defer();
+            return;
+        }
+        Palette before=palette;
+        android.graphics.Bitmap outgoing=DriveFrames.cached(before);
+        Palette next=ThemeRotation.next(before);
         prefs.edit().putString("theme",next.key).apply();
         dashboard.settle();
         applyTheme(next);
         drawHome(false);
+        dashboard.rollFrom(before,outgoing);
         scheduleRotation();
     }
     private void automaticSlide(){

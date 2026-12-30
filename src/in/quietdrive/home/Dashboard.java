@@ -148,8 +148,14 @@ final class Dashboard {
         centerY=(top+bottom)*.5f-8*u;
         amp=Math.min((bottom-top-112*u)*.49f,144*u);
         stageW=portrait?Math.min(w*.96f,amp*3.18f):Math.min(w*.60f,(bottom-top-96*u)*836/470);
-        stageX=portrait?w*.5f:w*.6640625f-(palette.key.equals("pearl")?12*u:0);
-        stageY=centerY+(portrait?64*u:-8*u)-(palette.key.equals("pearl")?.062f*stageW:0);
+        stageX=carX(palette);
+        stageY=carY(palette);
+    }
+    float carX(Palette car){
+        return portrait?w*.5f:w*.6640625f-(car.key.equals("pearl")?12*u:0);
+    }
+    float carY(Palette car){
+        return centerY+(portrait?64*u:-8*u)-(car.key.equals("pearl")?.062f*stageW:0);
     }
     static float spl(float a,float b,float s) {return a+(b-a)*s;}
     // Two smooth curves run through the same endpoints. Interpolated contours form a ribbon.

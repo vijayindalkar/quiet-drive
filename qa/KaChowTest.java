@@ -157,7 +157,7 @@ public class KaChowTest {
         fail("Cannot find "+name);
     }
     private void selectCar(String name){choose("Themes");choose(name);waitMs(32);}
-    @Test public void onlyExplicitChoicesOfTheTwoCarsRollIn(){
+    @Test public void tileChangesUseBothPostersAndRespectMotionGuards(){
         float system=android.animation.ValueAnimator.areAnimatorsEnabled()?1f:0f;
         try{
             animationScale(1);
@@ -173,7 +173,9 @@ public class KaChowTest {
             home().speed(true,23,"Moving");assertNull(entry());
             home().speed(true,0,"Stopped");assertNull(entry());
             app.showHome();assertNull(entry());
-            selectCar(Dashboard.THEMES[2].name);assertNull(entry());
+            selectCar(Dashboard.THEMES[2].name);assertEquals(CarMotion.ENABLED,entry()!=null);
+            selectCar("Doc Hudson");assertEquals(CarMotion.ENABLED,entry()!=null);
+            selectCar("Doc Hudson");assertNull(entry());
             selectCar("Flash Red");home().onWindowVisibilityChanged(View.GONE);assertNull(entry());
             home().onWindowVisibilityChanged(View.VISIBLE);assertNull(entry());
             animationScale(0);
@@ -190,10 +192,10 @@ public class KaChowTest {
             Canvas canvas=new Canvas(b);
             int depth=canvas.getSaveCount();
             d.draw(canvas);
-            waitMs(1550);d.draw(canvas);
+            waitMs(2050);d.draw(canvas);
             assertNull(entry());assertEquals(depth,canvas.getSaveCount());
             for(Dashboard.Palette choice:Dashboard.THEMES)
-                assertEquals(choice==Dashboard.FLASH||choice==Dashboard.NIGHT,
+                assertEquals(choice.hasGesture(),
                     KaChow.Entry.forPoster(choice.key,b)!=null);
             b.recycle();
             app.getSharedPreferences("quiet",Context.MODE_PRIVATE).edit().putBoolean("motion",false).apply();
@@ -211,5 +213,65 @@ public class KaChowTest {
             if(n>=1260)assertEquals(0,fraction,0);
             previous=fraction;
         }
+    }
+
+    @Test public void animationEndsBeforeMoodLoopAndOnSpeedInterruption(){
+        if(!CarMotion.ENABLED)return;
+        float system=android.animation.ValueAnimator.areAnimatorsEnabled()?1f:0f;
+        try{
+            animationScale(1);
+            selectCar("Flash Red");
+            ThemePass pass=(ThemePass)entry();
+            assertNotNull(pass);
+            assertEquals(ThemePass.EXIT,pass.exitMs);
+            assertEquals(2000,pass.duration);
+            DriveFrames frames=ReflectionHelpers.getField(home(),"frames");
+            Bitmap target=Bitmap.createBitmap(1024,552,Bitmap.Config.ARGB_8888);
+            Canvas c=new Canvas(target);
+            home().draw(c);
+            waitMs(950);home().draw(c);
+            assertSame(pass,entry());
+            assertEquals(-1,frames.phase(),0);
+            waitMs(1100);home().draw(c);assertNull(entry());
+            waitMs(1000);
+            assertEquals(0,frames.mood());assertTrue(frames.phase()>=0);
+            selectCar("Copper");assertNotNull(entry());
+            home().speed(true,-1,"Waiting");assertNull(entry());
+            home().speed(true,0,"Stopped");assertNull(entry());
+            selectCar("WagonR");assertNotNull(entry());
+            activity.pause().resume();assertNull(entry());
+            target.recycle();
+        }finally{animationScale(system);}
+    }
+
+    @Test public void everyOrderedPairDrawsInBothPalettesWithBalancedCanvas(){
+        if(!CarMotion.ENABLED)return;
+        Bitmap from=Bitmap.createBitmap(72,40,Bitmap.Config.ARGB_8888);
+        Bitmap to=Bitmap.createBitmap(72,40,Bitmap.Config.ARGB_8888);
+        // Keep the render target independent of both reusable source bitmaps.
+        Bitmap target=Bitmap.createBitmap(72,40,Bitmap.Config.ARGB_8888);
+        android.graphics.Paint paint=new android.graphics.Paint();
+        int count=0;
+        for(boolean light:new boolean[]{false,true}){
+            for(Dashboard.Palette a:Dashboard.THEMES)for(Dashboard.Palette b:Dashboard.THEMES){
+                if(a==b)continue;
+                Canvas c=new Canvas(target);int depth=c.getSaveCount();
+                Dashboard layout=new Dashboard(1024,552,true,b.mode(light));
+                ThemePass pass=ThemePass.create(a.mode(light),from,b.mode(light),to);
+                assertNotNull(pass);
+                assertEquals(a.hasGesture()?ThemePass.EXIT:ThemePass.WIPE,pass.exitMs);
+                assertEquals(b.hasGesture()?ThemePass.ARRIVE:ThemePass.WIPE,pass.duration-pass.exitMs);
+                for(long t:new long[]{0,pass.exitMs/2,pass.exitMs,pass.exitMs+180,pass.duration}){
+                    pass.draw(c,paint,layout,t);
+                    assertEquals(depth,c.getSaveCount());
+                }
+                count++;
+            }
+        }
+        assertEquals(264,count);
+        assertNull(ThemePass.create(Dashboard.NIGHT,from,Dashboard.FLASH,null));
+        assertNull(ThemePass.create(null,null,Dashboard.THEMES[8],to));
+        assertEquals(1500,ThemePass.create(Dashboard.FLASH,to,Dashboard.FLASH,to).duration);
+        from.recycle();to.recycle();target.recycle();
     }
 }

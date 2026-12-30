@@ -66,7 +66,7 @@ public class MotionTest {
     @Test public void homeRepeatsEveryTenSecondsWithAnIdleInterval(){
         assertEquals(10000,Dashboard.INTERVAL);
         firstWink();
-        int duration=20*Dashboard.PEARL.step;
+        int duration=DriveFrames.MOOD_MS;
         for(int i=0;i<2;i++){
             advance(duration-1);assertTrue(phase()>0f);
             advance(1);assertIdle();

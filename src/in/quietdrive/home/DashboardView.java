@@ -192,12 +192,12 @@ final class DashboardView extends ViewGroup {
         });
         intro.start();
     }
-    // The picker requests this before the first layout. Start the clock on the
-    // first draw to avoid skipping frames on slow head units.
+    // Clock starts on first draw, after the new view has a measured car lane.
     private long entryStart=-1;
-    void rollIn(){
-        if(!sceneAvailable||!motion||!animatable()||race!=null||drawing.entry!=null)return;
-        drawing.entry=KaChow.Entry.forPoster(frames.theme.key,frames.still);
+    boolean presenting(){return race!=null||drawing.entry!=null;}
+    void rollFrom(Dashboard.Palette before,Bitmap prior){
+        if(!sceneAvailable||!motion||!animatable()||presenting())return;
+        drawing.entry=ThemePass.create(before,prior,frames.theme,frames.still);
         if(drawing.entry==null)return;
         removeCallbacks(repeat);
         frames.stop();
@@ -298,17 +298,17 @@ final class DashboardView extends ViewGroup {
         if(drawing.entry!=null){
             if(entryStart<0)entryStart=now;
             long elapsed=now-entryStart;
-            if(elapsed>=KaChow.Entry.MS||!animatable())stopEntry();
+            if(elapsed>=drawing.entry.duration||!animatable())stopEntry();
             else{
-                drawing.entryPhase=elapsed/(float)KaChow.Entry.MS;
-                drawing.screenWidth=layout.w;
+                drawing.entryElapsed=elapsed;
+                drawing.lane=layout;
             }
         }
         drawing.glows=0;
         layout.stageOnly=race!=null;
         layout.wave(drawing,progress);
         // A long song title may have scheduled a later marquee refresh.
-        if(drawing.entry!=null)drawing.next=Math.min(drawing.next,Math.min(33,KaChow.Entry.MS-(now-entryStart)));
+        if(drawing.entry!=null)drawing.next=Math.min(drawing.next,Math.min(33,drawing.entry.duration-drawing.entryElapsed));
         if(!suspended&&getWindowVisibility()==VISIBLE){
             long delay=Math.min(ticking&&layout.elapsed<music.duration?1000L:Long.MAX_VALUE,drawing.next);
             if(delay<Long.MAX_VALUE)postDelayed(refresh,delay);
@@ -359,8 +359,9 @@ final class DashboardView extends ViewGroup {
         final RectF rect=new RectF();
         // Use exactly the same transform for the eye as for the 836 x 470 still.
         final CarMotion carMotion;
-        KaChow.Entry entry;
-        float entryPhase,screenWidth;
+        ThemePass entry;
+        Dashboard lane;
+        long entryElapsed;
         int glows;
         long scroll=-1,next;
         final RadialGradient[] lights=new RadialGradient[4];
@@ -424,22 +425,18 @@ final class DashboardView extends ViewGroup {
         }
         public void car(float x,float y,float width,float amount){
             if(frames==null||frames.still==null)return;
+            if(entry!=null){
+                entry.draw(c,vehicle,lane,entryElapsed);
+                return;
+            }
             int mark=c.save();
             c.translate(x-width*.5f,y-width*(235f/836f));
             c.scale(width/836,width/836);
             rect.set(0,0,836,470);
             vehicle.setAlpha(255);
-            if(entry!=null&&width>0){
-                float distance=(screenWidth-x+width*.5f+4)*836/width;
-                entry.draw(c,vehicle,distance,entryPhase);
-                c.restoreToCount(mark);
-                return;
-            }
-            c.drawBitmap(frames.still,null,rect,vehicle);
-            if(CarMotion.ENABLED&&carMotion!=null){
-                float t=frames.phase();
-                if(t>=0)carMotion.draw(c,frames.still,t);
-            }
+            float t=CarMotion.ENABLED&&carMotion!=null?frames.phase():-1;
+            if(t>0)carMotion.draw(c,frames.still,frames.mood(),t);
+            else c.drawBitmap(frames.still,null,rect,vehicle);
             c.restoreToCount(mark);
         }
         static Typeface font(Context c,String name,Typeface fallback) {

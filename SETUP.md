@@ -21,15 +21,17 @@ The **Wi-Fi** icon on Home opens Android’s Wi-Fi chooser or settings. Enter pa
 
 **Settings → Recommended apps** lists [Tanmay’s four recommendations](https://github.com/mrtanmaypandey/car-home/blob/v1.5.0/README.md#recommended-apps). Tap **Open** for an installed app, or **GitHub** to review its publisher and release assets. Choose [NewPipe](https://github.com/TeamNewPipe/NewPipe/releases/latest) for video while parked, [Metrolist](https://github.com/MetrolistGroup/Metrolist/releases/latest) for streaming, [Auxio](https://github.com/OxygenCobalt/Auxio/releases/latest) for local music, or [LocalSend](https://github.com/localsend/localsend/releases/latest) to transfer files on the same network. These apps are optional and update independently.
 
-## Try Flash Red on Home in 2.6.5
+## Try the rolling themes in 2.6.6
 
-In Animated, tap **Themes** and select **Flash Red** or **WagonR**. Select the same car again to repeat the 1.5-second entrance. A light or dark mode change, shuffle or return to Home keeps the usual behavior. The new motion requires car artwork and animations to be enabled. Static skips the entrance.
+While parked, turn on **Show car** and **Car animation** in Animated. Choose **Themes → Flash Red**, then **Themes → Storm Blue**. Flash Red rolls away first. Storm Blue drives in and settles. Choosing the same rolling car again replays its entrance. Automatic shuffle uses the same change every 15 minutes. Changing the light or dark setting alone skips the motion. Back finishes a change immediately and leaves the selected car in place.
+
+WagonR, Flash Red, Storm Blue, Dinoco, Copper, Pacific and Pearl have five expressions. Leave the dashboard open for 45 seconds to see all five, including each car’s signature gesture. The other five themes use a moving checkered flag over a fixed portrait. With motion disabled, themes switch immediately.
 
 While parked, tap the red **lightning bolt** next to **Audio player**. Animated runs a single silent race for just under three seconds. Static and reduced motion show a still. Tap the button again or press Back to dismiss it. Your theme and playback controls stay in place. No Bluetooth setup is needed to try it.
 
-With OBD speed enabled, both effects require a fresh zero reading and stop if it changes. The entrance is skipped if the adapter is reconnecting when you choose a car. With OBD off, the app cannot detect movement. Use the button only while parked.
+With OBD speed enabled, animations require a fresh zero reading and stop if it changes. The entrance is skipped if the adapter is reconnecting when you choose a car. With OBD off, the app cannot detect movement. Use the button only while parked.
 
-## Bluetooth player in 2.6.5
+## Bluetooth player in 2.6.6
 
 Choose the factory player under **Settings → Bluetooth app** first. Keep **Stereo only** off. On a supported system, tap **Audio player → Link Bluetooth → Use Bluetooth**. To switch back to local Android players, tap **Settings → Bluetooth details → BT player On**. This mode starts off and resets when you choose a different Bluetooth app or enable Stereo only.
 
@@ -67,7 +69,7 @@ The test makes two on-demand reads even with Stereo only enabled. It uses existi
 
 Tap the striped icon to open **Themes**. Choose a car, then reopen **Themes** and switch between **Light mode** and **Dark mode**. The same car should stay selected. Check the title, time labels and controls outdoors and in a dim cabin. Switch cars while in light mode to check that the mode persists.
 
-Select **WagonR** in **Themes** to see the pearl white sport design. In Quiet Drive 2.6 Animated, turn **Car animation** on and leave **Automatic slide** off. Stay on Home for 12 seconds to catch two winks, 10 seconds apart. If a speed reader is selected, motion requires a fresh reading of 0 km/h. Doc Hudson, Luigi, Ramone, Fillmore and Flo are still portraits. Static keeps every car and the text still.
+Select **WagonR** in **Themes** to see the pearl white sport design. In stable 2.6 Animated, turn **Car animation** on and leave **Automatic slide** off. Stay on Home for 12 seconds to catch two winks, 10 seconds apart. If a speed reader is selected, motion requires a fresh reading of 0 km/h. Doc Hudson, Luigi, Ramone, Fillmore and Flo are still portraits. Static keeps every car and the text still.
 
 In Animated, **Settings → Shuffle themes · 15 min** is off by default. Turn it on to choose a different theme every 15 minutes of device uptime. The app waits for Home to be visible and idle and, with a speed reader configured, for a fresh zero-speed reading. It keeps your light or dark mode. Picking a theme manually restarts the timer. Car animation and shuffle are separate switches.
 

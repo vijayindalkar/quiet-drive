@@ -70,7 +70,7 @@ fi
 
 sources=()
 while IFS= read -r -d '' file; do
-  if [[ -n "$suffix" && ( "$file" == */CarMotion.java || "$file" == */MovingParts.java ) ]]; then continue; fi
+  if [[ -n "$suffix" && ( "$file" == */CarMotion.java || "$file" == */CarEyes.java ) ]]; then continue; fi
   sources+=("$file")
 done < <(
   find src "$work/generated" -type f -name '*.java' -print0

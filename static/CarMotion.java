@@ -7,5 +7,5 @@ import android.graphics.Canvas;
 final class CarMotion {
     static final boolean ENABLED=false;
     CarMotion(Dashboard.Palette theme){}
-    void draw(Canvas canvas,Bitmap image,float phase){}
+    void draw(Canvas canvas,Bitmap image,int mood,float phase){}
 }

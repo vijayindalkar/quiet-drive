@@ -148,4 +148,44 @@ public class ThemeRotationTest {
         MotionEvent e=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,700,300,0);
         try{app.dispatchTouchEvent(e);}finally{e.recycle();}
     }
+
+    @Test public void timerUsesTheSameExitAndArrivalAsManualSelection(){
+        prefs.edit().putBoolean("motion",true).apply();
+        enable();
+        if(!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+        Dashboard.Palette first=app.palette;
+        seconds(900);
+        DashboardView home=ReflectionHelpers.getField(app,"dashboard");
+        DashboardView.Drawing drawing=ReflectionHelpers.getField(home,"drawing");
+        assertNotNull(drawing.entry);
+        assertEquals(first.hasGesture()?ThemePass.EXIT:ThemePass.WIPE,drawing.entry.exitMs);
+        assertNotEquals(first.key,app.palette.key);
+        assertTrue(app.palette.light);
+        app.onBackPressed();
+        assertFalse(home.presenting());
+        assertFalse(app.isFinishing());
+    }
+
+    @Test public void overdueShuffleYieldsToLightningAndResetsOnlyOnce(){
+        prefs.edit().putBoolean("motion",true).apply();
+        enable();
+        Dashboard.Palette first=app.palette;
+        seconds(899);
+        DashboardView home=ReflectionHelpers.getField(app,"dashboard");
+        Object attached=ReflectionHelpers.getField(home,"mAttachInfo");
+        ReflectionHelpers.setField(attached,"mWindowVisibility",View.VISIBLE);
+        tap("Race Flash Red and WagonR");
+        assertTrue(home.presenting());
+        seconds(2);
+        assertSame(first,app.palette);
+        seconds(2);
+        assertNotEquals(first.key,app.palette.key);
+        Dashboard.Palette second=app.palette;
+        controller.windowFocusChanged(false);
+        DashboardView after=ReflectionHelpers.getField(app,"dashboard");
+        assertFalse(after.presenting());
+        controller.windowFocusChanged(true);
+        seconds(895);
+        assertSame(second,app.palette);
+    }
 }
