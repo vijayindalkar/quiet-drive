@@ -4,13 +4,13 @@ A lightweight Android launcher with offline controls for aftermarket car stereos
 
 ![Quiet Drive playing a sample track with the pearl WagonR](docs/wagon.webp)
 
-## Rolling theme changes · 2.6.6 test build
+## Lightning McQueen’s photo finish · 2.6.7 test build
 
-[Try the interactive dashboard](https://vijayindalkar.github.io/quiet-drive/#2.6.6). Choose a different car, or enable **Settings → Shuffle themes · 15 min**. WagonR, Flash Red, Storm Blue, Dinoco, Copper, Pacific and Pearl roll out and in with turning tires. A checkered flag reveals the five stationary portraits. Use **Replay** in the browser or select the same rolling car on Android for its entrance.
+[Try the interactive dashboard](https://vijayindalkar.github.io/quiet-drive/#2.6.7). Choose a different car, or enable **Settings → Shuffle themes · 15 min**. WagonR, Flash Red, Storm Blue, Dinoco, Copper, Pacific and Pearl roll out and in with turning tires. A checkered flag reveals the five stationary portraits. Use **Replay** in the browser or select the same rolling car on Android for its entrance.
 
-While parked, tap the red **lightning bolt** between **Audio player** and **Wi-Fi**. Flash Red and WagonR race once, whichever theme you have selected. Tap again or press Back to stop early. Static and reduced motion skip the entrance and show a brief still for the race. Playback controls remain available.
+While parked, tap the red **lightning bolt** between **Audio player** and **Wi-Fi**. Lightning McQueen stretches his tongue over the checkered stripe just ahead of WagonR. The race runs once on any theme. The regular Flash Red portrait stays the same. Tap again or press Back to stop early. Static and reduced motion skip the entrance and show a brief still for the race. Playback controls remain available.
 
-[Get 2.6.6](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6.6) or choose **Settings → Check for updates → Latest including tests** from 2.6 through 2.6.5. Stable downloads remain below.
+[Get 2.6.7](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6.7) or choose **Settings → Check for updates → Latest including tests** from 2.6 through 2.6.6. Stable downloads remain below.
 
 This build retains the optional 2.6.3 factory controls for two recognized T3 p1 Bluetooth 1.0 builds. Test speaker output on your own stereo. While parked, select the factory app under **Settings → Bluetooth app** and choose **Audio player → Link Bluetooth → Use Bluetooth**. Look for **Factory controls**. Start music in **Stereo Bluetooth** and switch back through the silent **Return to Quiet Drive** notification or Recent apps. The factory Back button can close the audio source. Quiet Drive sends no playback commands on return. [Setup and testing](BLUETOOTH.md) covers supported players, the optional title request and how to check speaker output.
 
@@ -58,7 +58,7 @@ Use the [parked audio test](SETUP.md#bluetooth-audio-test) to compare playback w
 
 ## Themes and controls
 
-The **12 themes** include ten distinct characters from the Cars films, the custom WagonR and Pearl, an alternate finish for Lightning McQueen. Doc Hudson, Luigi, Ramone, Fillmore and Flo have still portraits. In 2.6.6 Animated, each of the seven rolling cars takes turns winking, looking mischievous, bouncing happily, teasing and performing a signature gesture. A new expression starts every ten seconds on an idle Home screen.
+The **12 themes** include ten distinct characters from the Cars films, the custom WagonR and Pearl, an alternate finish for Lightning McQueen. Doc Hudson, Luigi, Ramone, Fillmore and Flo have still portraits. In 2.6.7 Animated, each of the seven rolling cars takes turns winking, looking mischievous, bouncing happily, teasing and performing a signature gesture. A new expression starts every ten seconds on an idle Home screen.
 
 Tap the striped **Themes** button to choose a car and switch between **Light mode** and **Dark mode**. Both choices survive a restart. In Animated, turn on **Settings → Shuffle themes · 15 min** for a different theme every 15 minutes. Shuffle keeps the brightness mode and waits until Home is visible and idle. Picking a theme manually restarts the timer.
 

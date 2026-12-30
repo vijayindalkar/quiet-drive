@@ -174,7 +174,7 @@ public class ThemeRotationTest {
         DashboardView home=ReflectionHelpers.getField(app,"dashboard");
         Object attached=ReflectionHelpers.getField(home,"mAttachInfo");
         ReflectionHelpers.setField(attached,"mWindowVisibility",View.VISIBLE);
-        tap("Race Flash Red and WagonR");
+        tap("Race Lightning McQueen and WagonR");
         assertTrue(home.presenting());
         seconds(2);
         assertSame(first,app.palette);

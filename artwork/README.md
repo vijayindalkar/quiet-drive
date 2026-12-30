@@ -24,6 +24,8 @@ These WebP illustrations measure 828 × 466 pixels. The Android app ships compac
 
 ## Character portraits
 
+For the 2.6.7 lightning race, the [tongue-out Lightning McQueen pose](../assets/mcqueen.webp) comes from a separate supplied image. The renderer clips the silhouette and animates the last reach. Flash Red retains its ordinary dashboard portrait.
+
 The seven original themes use a custom WagonR illustration and adaptations of supplied artwork. Flash Red and Pearl depict Lightning McQueen. Storm Blue, Dinoco, Copper and Pacific feature Jackson Storm, The King, Mater and Sally.
 
 The five new themes use still portraits. The files are sized for the dashboard and bundled locally so the stereo can stay offline.

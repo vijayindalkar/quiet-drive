@@ -21,8 +21,8 @@ final class KaChow {
     private static final RectF POSTER=new RectF(0,0,836,470), UNIT=new RectF(-1,-1,1,1);
 
     private final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
-    private final Shader asphalt=new LinearGradient(0,-2,0,1,
-        new int[]{0x00070912,0x93151723,0xab070a13,0x000e1013},
+    private final Shader asphalt=new LinearGradient(0,0,0,320,
+        new int[]{0x00070912,0xe7232531,0xef0c101b,0x680e1013},
         new float[]{0,.47f,.75f,1},Shader.TileMode.CLAMP);
     private final Shader shadow=new RadialGradient(0,0,1,0xd609090c,0x0009090c,Shader.TileMode.CLAMP);
     private final Shader gold=new LinearGradient(0,-38,0,38,0xfffeef93,0xffffae22,Shader.TileMode.CLAMP);
@@ -31,7 +31,14 @@ final class KaChow {
         35,-61,39,-33,95,-54,77,-25,126,-26,101,-6,137,8,72,16,98,44,41,30,30,53,
         7,32,-27,58,-32,33,-99,51,-73,22,-139,21);
     private final float baseline;
-    private final Car flash,wagon;
+    private final Car wagon;
+    private final Bitmap mcqueen;
+    private static final RectF RED=new RectF(0,0,633,484);
+    private final Path body=new Path(),tongue=new Path(),fold=new Path(),glint=new Path();
+    private final Shader embers=new RadialGradient(0,0,1,0xd5fff094,0x00ff6913,Shader.TileMode.CLAMP);
+    private final Shader rose=new LinearGradient(0,296,18,480,
+        new int[]{0xff53202f,0xffb24c60,0xffec8085,0xffac3c51},
+        new float[]{0,.42f,.81f,1},Shader.TileMode.CLAMP);
 
     KaChow(Context context){
         ink.setStrokeJoin(Paint.Join.ROUND);
@@ -40,15 +47,36 @@ final class KaChow {
         ink.setTextAlign(Paint.Align.CENTER);
         ink.setTextScaleX(Math.min(1,199/ink.measureText(LABEL)));
         baseline=-(ink.ascent()+ink.descent())*.5f-2;
-        for(int i=0;i<5;i++)for(int j=-4;j<3;j++)
+        for(int i=-3;i<0;i++)for(int j=-16;j<13;j++)
             if(((i+j)&1)==0)flag.addRect(i,j,i+1,j+1,Path.Direction.CW);
         trail(.27f,.62f,.008f);trail(.22f,.42f,.016f);trail(.17f,.72f,.008f);
         trail(.11f,.40f,.014f);trail(.065f,.57f,.006f);
         star(-119,-46,10);star(117,39,9);star(144,-35,6);
         for(int j=3;j<7;j++)for(int i=-12;i<=12;i++)
             dots.addCircle(i*7+(j%2)*3.5f,j*6,j*.39f,Path.Direction.CW);
-        flash=load(context,true);
-        wagon=load(context,false);
+        glint.moveTo(-14,0);glint.lineTo(-2,-2);glint.lineTo(0,-17);glint.lineTo(2,-2);
+        glint.lineTo(14,0);glint.lineTo(2,2);glint.lineTo(0,17);glint.lineTo(-2,2);glint.close();
+        // Clip only this race texture. Keep the owner's original pose and the theme posters separate.
+        body.moveTo(19,216);
+        body.cubicTo(19,161,49,146,98,140);body.lineTo(139,136);
+        body.cubicTo(157,91,168,42,192,34);body.cubicTo(240,15,311,8,382,3);
+        body.lineTo(414,15);body.cubicTo(470,-1,475,-1,480,6);
+        body.cubicTo(501,40,522,64,522,109);
+        body.cubicTo(561,94,606,136,627,191);
+        body.quadTo(635,209,616,220);body.lineTo(578,248);
+        body.quadTo(552,260,516,222);body.lineTo(500,226);
+        body.cubicTo(487,291,475,337,435,329);body.lineTo(409,325);
+        body.lineTo(363,351);body.quadTo(351,396,331,404);
+        body.quadTo(321,407,288,393);body.lineTo(274,399);
+        body.quadTo(279,434,269,440);body.lineTo(214,479);
+        body.cubicTo(185,497,132,432,110,368);
+        body.cubicTo(50,350,45,323,26,269);body.quadTo(19,250,19,216);body.close();
+        mcqueen=load(context,"mcqueen.webp");
+        Bitmap b=load(context,"garage/wagon.webp");
+        Car challenger;
+        try{challenger=b==null?null:new Car(b,"wagon");}
+        catch(RuntimeException|OutOfMemoryError unavailable){challenger=null;}
+        wagon=challenger;
     }
 
     private static Path polygon(float... xy){
@@ -66,12 +94,11 @@ final class KaChow {
         streaks.moveTo(.78f,-y);streaks.lineTo(.78f+w,-y-h);
         streaks.lineTo(.78f,-y-h*1.45f);streaks.close();
     }
-    private static Car load(Context ctx,boolean red){
-        try(InputStream in=ctx.getAssets().open(red?"garage/flash.webp":"garage/wagon.webp")){
+    private static Bitmap load(Context ctx,String asset){
+        try(InputStream in=ctx.getAssets().open(asset)){
             BitmapFactory.Options opt=new BitmapFactory.Options();
             opt.inScaled=false;opt.inSampleSize=2;
-            Bitmap b=BitmapFactory.decodeStream(in,null,opt);
-            return b==null?null:new Car(b,red);
+            return BitmapFactory.decodeStream(in,null,opt);
         }catch(IOException|RuntimeException|OutOfMemoryError unavailable){return null;}
     }
 
@@ -80,50 +107,122 @@ final class KaChow {
         return t*t*(3-2*t);
     }
 
-    /** Coordinates are local to the clear band below navigation and above the dock. */
+    // One track plane. Compare the front of each car with the stripe in its own lane.
+    static final float SLOPE=2.4f, RED_SCALE=.535f, CHECK_WIDTH=3*22;
+    static float stripe(float y){return -300+(y-171)*SLOPE;}
+    static float travel(float half,float t){
+        float d=2*t-1;
+        return -(half+470)*d*(.043f+.957f*d*d);
+    }
+    static float reach(float t){return ease((t-.28f)/.204f)*(1-ease((t-.685f)/.19f));}
+    static float redX(float run,float t){return 42+run+52*(1-ease((t-.22f)/.27f));}
+    static float wagonX(float run){return -305+run;}
+    static float tipX(float k){return 329-512*k;}
+    static float tipY(float k){return 405+65*k;}
+
+    /** The still mode is a photo of the decisive moment at t = 0.5. */
     void draw(Canvas c,int width,int height,float t){
         if(width<=0||height<=0||!(t>0&&t<1))return;
-        float size=Math.min(width*.415f,height*.965f);
         int mark=c.save();
         try{
             c.clipRect(0,0,width,height);
-            if(flash==null&&wagon==null){
-                burst(c,width*.5f,height*.5f,size*.72f,.5f);
-                return;
-            }
-            float ground=height*.5f+size*.318f;
-            float distance=(width+2.2f*size)*(t+.61f*(float)Math.sin(TURN*t)/TURN);
-            float start=width+.05f*size,lead=start-distance;
-            float gap=size*(1.14f-.11f*(float)Math.sin(Math.PI*t));
-            road(c,width,ground,size,t);
-            float pitch=-.007f*(float)Math.sin(TURN*t);
-            race(c,flash,lead,ground-size*.047f,size,start,pitch);
-            race(c,wagon,lead+gap,ground,size,start,pitch);
-            burst(c,lead+(gap+size)*.5f,ground-size*.596f,size*.594f,t);
+            float u=Math.min(height/320f,width/858f),half=width/(2*u);
+            c.translate(width*.5f,height*.5f-160*u);c.scale(u,u);
+            if(mcqueen==null||wagon==null){burst(c,0,160,208,.5f);return;}
+            float run=travel(half,t);
+            road(c,half,t);
+            race(c,wagon,wagonX(run),171,318,half+165,-.007f*(float)Math.sin(TURN*t));
+            finish(c,redX(run,t),reach(t),t);
+            burst(c,67,48,136,t);
         }finally{c.restoreToCount(mark);}
     }
 
-    private void road(Canvas c,int width,float y,float size,float t){
-        float fade=ease(t*10)*ease((1-t)*10),depth=size*.16f;
+    private void road(Canvas c,float half,float t){
+        float fade=ease(t*10)*ease((1-t)*10);
         int mark=c.save();
-        c.translate(0,y);
-        c.save();c.scale(1,depth);
         ink.setShader(asphalt);ink.setAlpha((int)(255*fade));
-        c.drawRect(0,-2,width,1,ink);ink.setShader(null);c.restore();
-        ink.setColor(0xfffff2bd);ink.setAlpha((int)(144*fade));ink.setStrokeWidth(1.5f);
-        c.drawLine(0,.47f*depth,width,.47f*depth,ink);
-        ink.setColor(0xffffe8cb);ink.setAlpha((int)(107*fade));ink.setStrokeWidth(2);
-        float step=Math.max(size*.28f,width/32f);
-        for(float x=(3*t%1-1)*step;x<width;x+=step)
-            c.drawLine(x,-.68f*depth,x+step*.68f,-.68f*depth,ink);
-        c.translate(width*.13f,0);c.skew(-.78f,0);
-        float tile=size*.034f;c.scale(tile,tile);
-        ink.setColor(0xfffff2d7);ink.setAlpha((int)(115*fade));c.drawPath(flag,ink);
+        c.drawRect(-half,0,half,320,ink);ink.setShader(null);
+        ink.setColor(0xfffff2bd);ink.setAlpha((int)(115*fade));ink.setStrokeWidth(1.35f);
+        c.drawLine(-half,314,half,314,ink);
+        ink.setAlpha((int)(88*fade));ink.setStrokeWidth(2);
+        for(float x=-half-85+(t*235)%85;x<half;x+=85)c.drawLine(x,187,x+51,187,ink);
+        c.clipRect(-half,12,half,320);
+        c.translate(stripe(171),171);c.skew(SLOPE,0);c.scale(CHECK_WIDTH/3,12);c.skew(0,-.38f);
+        ink.setColor(0xff111420);ink.setAlpha((int)(247*fade));c.drawRect(-3,-16,0,13,ink);
+        ink.setColor(0xfffff7e5);ink.setAlpha((int)(235*fade));c.drawPath(flag,ink);
         c.restoreToCount(mark);
     }
 
+    private void finish(Canvas c,float x,float k,float t){
+        int mark=c.save();
+        c.translate(x,310);
+        // A few hot flecks stream from the skidding rim, behind the body.
+        c.save();c.translate(249,-118);
+        c.save();c.scale(84,21);ink.setShader(embers);ink.setAlpha(200);
+        c.drawRect(UNIT,ink);ink.setShader(null);c.restore();
+        for(int i=0;i<36;i++){
+            float age=(t*6.5f+i*.618034f)%1,dx=88+(i*41%136);
+            float dy=(i*17%57)-45,tail=(1-age)*.11f;
+            float y=dy*age+26*age*age;
+            ink.setColor(i%3==0?0xffffa32b:0xffffed98);
+            ink.setAlpha((int)(244*(1-age)));ink.setStrokeWidth(i%5==0?2.2f:1.2f);
+            c.drawLine(age*dx,y,(age+tail)*dx,y+tail*(dy+52*age),ink);
+        }
+        c.restore();
+        c.save();c.translate(145,-4);c.scale(178,12);
+        ink.setShader(shadow);ink.setAlpha(243);c.drawRect(UNIT,ink);ink.setShader(null);c.restore();
+        c.scale(RED_SCALE,RED_SCALE);c.translate(0,-484);
+        // Load comes off the back wheel as McQueen dives toward the stripe.
+        float air=(1-k)*(float)Math.sin(t*28);
+        c.rotate(-1.7f*air,190,481);
+        c.save();c.clipPath(body);
+        ink.setColor(0xffffffff);c.drawBitmap(mcqueen,null,RED,ink);c.restore();
+        if(k>0){
+            float end=tipX(k),low=tipY(k);
+            // The sides unroll from fixed corners of the mouth. Keep the tip rounded at full reach.
+            tongue.reset();tongue.moveTo(227,325);
+            tongue.cubicTo(226,306,274,300,290,287);
+            tongue.cubicTo(304,277,330,255,338,256);
+            tongue.quadTo(359,277,363,349);
+            tongue.cubicTo(360,379,341-22*k,405,329-35*k,410);
+            tongue.cubicTo(325-90*k,410+7*k,end+74*k,low+9*k,end,low);
+            tongue.cubicTo(end-24-44*k,low-2,end-79+3*k,low-43,end-88+59*k,low-60);
+            tongue.cubicTo(end-101+123*k,low-84,212-52*k,351-15*k,227,325);tongue.close();
+            ink.setColor(0xff50182b);ink.setStyle(Paint.Style.STROKE);ink.setStrokeWidth(4);
+            int opacity=(int)(255*ease(k*6));
+            ink.setAlpha(opacity);c.drawPath(tongue,ink);
+            ink.setStyle(Paint.Style.FILL);ink.setShader(rose);c.drawPath(tongue,ink);ink.setShader(null);
+            // A soft lower lip curls under as the tip skims the track.
+            c.save();c.clipPath(tongue);
+            fold.reset();fold.moveTo(364,329);
+            fold.cubicTo(349,374,325,386,284,392);
+            fold.cubicTo(224,400,end+72*k,low-6,end,low-9);
+            fold.quadTo(end-54,low-14,end-56,low-43);
+            fold.lineTo(end-120,low);fold.lineTo(end-120,low+22);fold.lineTo(378,low+22);fold.lineTo(378,329);fold.close();
+            ink.setColor(0xff761f37);ink.setAlpha((int)(98*k));c.drawPath(fold,ink);
+            fold.reset();fold.moveTo(297,297);
+            fold.cubicTo(302-58*k,337,319-212*k,366,end+32*k,low-20);
+            fold.cubicTo(267-180*k,370,292-62*k,336,297,297);
+            ink.setColor(0xff74253e);ink.setAlpha((int)(opacity*.42f));c.drawPath(fold,ink);
+            if(k>.5f){
+                fold.reset();fold.moveTo(end-39,low-41);
+                fold.quadTo(end-28,low-61,end+68,low-68);
+                fold.quadTo(end-19,low-55,end-39,low-33);
+                ink.setColor(0xffffc2af);ink.setAlpha((int)(155*ease((k-.5f)*2)));c.drawPath(fold,ink);
+            }
+            c.restore();
+        }
+        c.restoreToCount(mark);
+        float sparkle=ease((t-.453f)/.037f)*ease((.565f-t)/.076f);
+        if(sparkle>0){
+            c.save();c.translate(stripe(302)-CHECK_WIDTH,302);c.scale(sparkle,sparkle);
+            ink.setColor(0xffffd44b);c.drawPath(glint,ink);
+            c.scale(.64f,.64f);ink.setColor(0xffffffff);c.drawPath(glint,ink);c.restore();
+        }
+    }
+
     private void race(Canvas c,Car car,float x,float y,float size,float start,float pitch){
-        if(car==null||x+size<0||x>start-.05f*size)return;
+        if(car==null)return;
         int mark=c.save();
         c.translate(x,y);
         c.save();c.scale(size,size);
@@ -228,8 +327,6 @@ final class KaChow {
         final int contact;
         final float radius,pivot;
         final Shader light;
-
-        Car(Bitmap b,boolean red){this(b,red?"flash":"wagon");}
 
         Car(Bitmap b,String key){
             poster=b;

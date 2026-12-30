@@ -44,7 +44,7 @@ public class KaChowTest {
         DashboardView view=home();
         for(int i=0;i<view.getChildCount();i++){
             View child=view.getChildAt(i);
-            if("Race Flash Red and WagonR".contentEquals(String.valueOf(child.getContentDescription())))return child;
+            if("Race Lightning McQueen and WagonR".contentEquals(String.valueOf(child.getContentDescription())))return child;
         }
         return null;
     }
@@ -61,6 +61,43 @@ public class KaChowTest {
     private void waitMs(long duration){
         ShadowLooper.getShadowMainLooper().idleFor(duration,TimeUnit.MILLISECONDS);
     }
+    @Test public void tongueWinsThePhotoFinishBeforeEitherBumper(){
+        // Project the bumper and tongue onto the same road plane at their respective lane heights.
+        for(float half:new float[]{429,539,620,900}){
+            int tip=-1,white=-1,red=-1;
+            float last=Float.MAX_VALUE;
+            for(int ms=0;ms<=2850;ms++){
+                float t=ms/2850f,run=KaChow.travel(half,t),k=KaChow.reach(t);
+                assertTrue(run<=last);last=run;
+                float nose=KaChow.redX(run,t);
+                float y=310+(KaChow.tipY(k)-484)*KaChow.RED_SCALE;
+                float tongue=nose+KaChow.tipX(k)*KaChow.RED_SCALE-KaChow.stripe(y);
+                float wagon=KaChow.wagonX(run)+40*318f/836-KaChow.stripe(171);
+                float bumper=nose+18*KaChow.RED_SCALE-KaChow.stripe(310);
+                if(tongue<=0&&tip<0)tip=ms;
+                if(wagon<=0&&white<0)white=ms;
+                if(bumper<=0&&red<0)red=ms;
+                if(ms==1425){
+                    assertEquals(1,k,0);
+                    assertTrue(tongue < -KaChow.CHECK_WIDTH);
+                    assertTrue(wagon>0&&wagon<bumper);
+                }
+            }
+            assertTrue(tip>0&&tip+100<white&&white<red&&red<2850);
+        }
+    }
+
+    @Test public void raceUsesDedicatedPictureAlongsideWagonAndKeepsTheFlashTheme() throws Exception {
+        for(String path:new String[]{"mcqueen.webp","garage/flash.webp","garage/wagon.webp"}){
+            try(java.io.InputStream stream=app.getAssets().open(path)){
+                assertTrue(stream.read()>=0);
+            }
+        }
+        String previous=app.getSharedPreferences("quiet",0).getString("theme",null);
+        tap();assertNotNull(race());tap();assertNull(race());
+        assertEquals(previous,app.getSharedPreferences("quiet",0).getString("theme",null));
+    }
+
     @Test public void onDemandAndCancellableWithoutLeavingHomeOrStartingAPlayer(){
         AudioManager audio=(AudioManager)app.getSystemService(Context.AUDIO_SERVICE);
         Object focus=shadowOf(audio).getLastAudioFocusRequest();

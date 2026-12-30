@@ -21,17 +21,17 @@ The **Wi-Fi** icon on Home opens Android’s Wi-Fi chooser or settings. Enter pa
 
 **Settings → Recommended apps** lists [Tanmay’s four recommendations](https://github.com/mrtanmaypandey/car-home/blob/v1.5.0/README.md#recommended-apps). Tap **Open** for an installed app, or **GitHub** to review its publisher and release assets. Choose [NewPipe](https://github.com/TeamNewPipe/NewPipe/releases/latest) for video while parked, [Metrolist](https://github.com/MetrolistGroup/Metrolist/releases/latest) for streaming, [Auxio](https://github.com/OxygenCobalt/Auxio/releases/latest) for local music, or [LocalSend](https://github.com/localsend/localsend/releases/latest) to transfer files on the same network. These apps are optional and update independently.
 
-## Try the rolling themes in 2.6.6
+## Try the photo finish and rolling themes in 2.6.7
 
 While parked, turn on **Show car** and **Car animation** in Animated. Choose **Themes → Flash Red**, then **Themes → Storm Blue**. Flash Red rolls away first. Storm Blue drives in and settles. Choosing the same rolling car again replays its entrance. Automatic shuffle uses the same change every 15 minutes. Changing the light or dark setting alone skips the motion. Back finishes a change immediately and leaves the selected car in place.
 
 WagonR, Flash Red, Storm Blue, Dinoco, Copper, Pacific and Pearl have five expressions. Leave the dashboard open for 45 seconds to see all five, including each car’s signature gesture. The other five themes use a moving checkered flag over a fixed portrait. With motion disabled, themes switch immediately.
 
-While parked, tap the red **lightning bolt** next to **Audio player**. Animated runs a single silent race for just under three seconds. Static and reduced motion show a still. Tap the button again or press Back to dismiss it. Your theme and playback controls stay in place. No Bluetooth setup is needed to try it.
+While parked, tap the red **lightning bolt** next to **Audio player**. Animated runs one silent 2.85-second race. WagonR leads until Lightning McQueen stretches his tongue across the line. Static and reduced motion show a still. Tap the button again or press Back to dismiss it. Your theme and playback controls stay in place. No Bluetooth setup is needed to try it.
 
 With OBD speed enabled, animations require a fresh zero reading and stop if it changes. The entrance is skipped if the adapter is reconnecting when you choose a car. With OBD off, the app cannot detect movement. Use the button only while parked.
 
-## Bluetooth player in 2.6.6
+## Bluetooth player in 2.6.7
 
 Choose the factory player under **Settings → Bluetooth app** first. Keep **Stereo only** off. On a supported system, tap **Audio player → Link Bluetooth → Use Bluetooth**. To switch back to local Android players, tap **Settings → Bluetooth details → BT player On**. This mode starts off and resets when you choose a different Bluetooth app or enable Stereo only.
 
