@@ -1,4 +1,4 @@
-"""Build the eight self-contained previews from hash-verified public release assets.
+"""Build the nine self-contained previews from hash-verified public release assets.
 
 Usage from this directory
     python3 build.py --releases /path/to/releases
@@ -95,6 +95,46 @@ def home_preview(html):
     return protect_script(html)
 
 
+def arrival_preview(html):
+    """Add explicit Home entrances and the Flash Red bolt to 2.6.5 alone."""
+    html = patch(html, 'Quiet Drive 2.6.4 · Ka-Chow! simulation', 'Quiet Drive 2.6.5 · Flash Red simulation')
+    html = patch(html, 'id="version">2.6.4<', 'id="version">2.6.5<')
+    html = patch(html, 'let theme = themes[0];', "let theme = byId('flash');")
+    html = patch(html, """title="Ka-Chow!"><span>'+bolt+'Ka-Chow!</span>""",
+                 """aria-label="Race Flash Red and WagonR" title="Race Flash Red and WagonR"><i>'+bolt+'</i>""")
+    # Archive frames intentionally use session-only state. Avoid covering playback controls there.
+    message = "toast('Theme changed for this visit only')"
+    html = patch(html, message, "if(window===window.top)" + message)
+    # The launcher's inline bolt is also the one in the archive toolbar.
+    site = (ROOT.parent / 'index.html').read_text(encoding='utf-8')
+    button = site.split('<button id="race"', 1)[1].split('</button>', 1)[0]
+    glyph = button[button.index('<svg'):].strip()
+    bolt = re.search(r"  const bolt='[^']*';", html).group()
+    html = patch(html, bolt, '  const bolt=' + json.dumps(glyph) + ';')
+    old_control = html[html.index('#race{left:735px'):html.index('#sprint{position:absolute')]
+    html = patch(html, old_control, (ROOT / 'arrival.css').read_text(encoding='utf-8'))
+    # Leave the existing animation schedule alone on automatic changes and mode switches.
+    signal = "document.dispatchEvent(new Event('drive-in'));"
+    html = patch(html, "case 'replay': render('home',true);", "case 'replay': render('home',true); " + signal)
+    choose = "selectTheme(variant(key.slice(7),theme.light));"
+    html = patch(html, choose, choose + ' ' + signal)
+    html = patch(html, "  const patch=$('.patch');\n  if (!patch",
+                 "  armGesture();\n}\nfunction armGesture() {\n  const patch=$('.patch');\n  if (!patch")
+    anchor = "  function stop() {\n    if(!current)return;"
+    html = patch(html, anchor, (ROOT / 'arrival.js').read_text(encoding='utf-8') + '\n' + anchor)
+    return protect_script(html)
+
+
+def write_preview(version, source, expected=None):
+    """Only change files whose generated contents differ."""
+    target = OUT / f'{version}.html'
+    data = source.encode()
+    if expected and hashlib.sha256(data).hexdigest() != expected:
+        raise ValueError(f'Unexpected changes in frozen {version} preview')
+    if not target.is_file() or target.read_bytes() != data:
+        target.write_bytes(data)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -116,11 +156,13 @@ def main():
         if version == '2.6':
             race_posters(data.decode())
             bluetooth = simulation(data.decode())
-            (OUT / '2.6.3.html').write_bytes(bluetooth.encode())
-            (OUT / '2.6.4.html').write_bytes(home_preview(bluetooth).encode())
+            home = home_preview(bluetooth)
+            write_preview('2.6.3', bluetooth, '31f24f91d5587431bcdbba84dedf9135094693c48c86fd58771dede3dc277bb3')
+            write_preview('2.6.4', home, '9b1c23f8c039834e41bdd1425e86c07778bb35590ecbd745078351870a3d4022')
+            write_preview('2.6.5', arrival_preview(home))
         if not target.is_file() or target.read_bytes() != data:
             target.write_bytes(data)
-    print('Verified six releases and generated the 2.6.3 Bluetooth and 2.6.4 Home simulations.')
+    print('Verified six releases and generated the 2.6.3, 2.6.4 and 2.6.5 previews.')
 
 
 if __name__ == '__main__':

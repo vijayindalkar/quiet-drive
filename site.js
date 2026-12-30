@@ -1,7 +1,8 @@
 'use strict';
 const releases = 'https://github.com/vijayindalkar/quiet-drive/releases';
 const versions = [
-  ['2.6.4', 'Ka-Chow!', 'Tap Ka-Chow! on Home to race Flash Red and WagonR. Tap again or press Escape to stop.', 'Latest test'],
+  ['2.6.5', 'Flash Red', 'Select Flash Red or WagonR to see it roll in. Tap the lightning bolt on Home to race both cars.', 'Latest test'],
+  ['2.6.4', 'Home race', 'Tap Ka-Chow! on Home to race Flash Red and WagonR. Tap again or press Escape to stop.', 'Test'],
   ['2.6.3', 'Factory Bluetooth', 'Try Audio player → Link Bluetooth → Use Bluetooth, then request a sample title.', 'Test'],
   ['2.6', 'Wi-Fi and updates', 'Tap Wi-Fi on Home or open Settings to explore recommended apps and update options.', 'Stable'],
   ['2.5', 'Theme shuffle', 'Try theme shuffle in Settings or see the connected and saved devices in Bluetooth.'],
@@ -38,7 +39,7 @@ function show() {
   const viewer=find('viewer');
   if (viewer.dataset.version===version) return;
   if (find('race').getAttribute('aria-pressed')==='true') find('race').click();
-  find('race').hidden=version==='2.6.4';
+  find('race').hidden=['2.6.4','2.6.5'].includes(version);
   viewer.dataset.version=version;
   viewer.classList.toggle('early',Number.parseFloat(version)<2.5);
   find('picker').value=version;

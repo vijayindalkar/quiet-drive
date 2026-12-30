@@ -41,11 +41,14 @@ async function main(){
     }
     await p.goto(root);
     const widths=[320,390,480,640,768,854,1024,1120,1310,1440,1600];
-    for (const v of ['2.6.4','2.6.3','2.6','2.5','2.4','2.3','2.2','2.1']) {
-      if(v!=='2.6.4') await p.locator('#history a[href="#'+v+'"]').click();
+    for (const v of ['2.6.5','2.6.4','2.6.3','2.6','2.5','2.4','2.3','2.2','2.1']) {
+      if(v!=='2.6.5') await p.locator('#history a[href="#'+v+'"]').click();
       await verify(v);
-      assert.equal(await one('#race').count(),v==='2.6.4'?1:0);
-      assert.equal(await p.locator('#race').isVisible(),v!=='2.6.4');
+      const inside=['2.6.5','2.6.4'].includes(v);
+      assert.equal(await one('#race').count(),inside?1:0);
+      if(v==='2.6.5')assert.equal(await one('#viewport').getAttribute('data-theme'),'flash');
+      if(v==='2.6.4')assert.equal(await one('#race').innerText(),'Ka-Chow!');
+      assert.equal(await p.locator('#race').isVisible(),!inside);
       await action('next'); await action('play'); await action('prev');
       await action('player'); await one('.player').waitFor();
       await action('bluetooth'); await action('tab-Contacts');
@@ -71,7 +74,7 @@ async function main(){
       console.log('PASS',v,'interactive controls, version routes, downloads and '+widths.length+' viewport widths');
     }
     const homeRace=async(scope,standalone)=>{
-      const button=scope.getByRole('button',{name:'Ka-Chow!',exact:true});
+      const button=scope.getByRole('button',{name:'Race Flash Red and WagonR',exact:true});
       const sprint=scope.locator('#sprint');
       const tap=key=>scope.locator('[data-do="'+key+'"]').first().click();
       const speed=scope.locator('#speed');
@@ -82,7 +85,14 @@ async function main(){
       };
       await button.waitFor();
       assert.equal(await sprint.count(),0);
-      assert.equal(await button.evaluate(el=>getComputedStyle(el.querySelector('span')).backgroundColor),'rgb(255, 195, 68)');
+      const checkBolt=el=>{
+        const circle=el.querySelector('i')||el,style=getComputedStyle(circle);
+        const svg=el.querySelector('svg');
+        return [el.textContent.trim(),style.backgroundColor,style.color,style.borderWidth,
+          svg.getAttribute('viewBox'),svg.clientWidth===circle.clientWidth];
+      };
+      assert.deepEqual(await button.evaluate(checkBolt),['','rgb(205, 57, 53)','rgb(255, 195, 52)','0px','-36 -36 72 72',true]);
+      assert.deepEqual(await button.evaluate(el=>[el.querySelector('i').offsetWidth,el.offsetWidth,el.offsetHeight]),[73,105,110]);
       const reading=()=>scope.locator('#elapsed').textContent();
       const initial=await reading();
       await button.click();await sprint.waitFor();
@@ -132,7 +142,46 @@ async function main(){
       assert.equal(await scope.locator('[data-do=wifi]').count(),0);
       assert.equal(await button.count(),1);
       await tap('brightness');await button.click();await sprint.waitFor();await button.click();await stopped();
-      console.log('PASS',standalone?'standalone':'archive','Home amber button, race, display restoration, running and paused media, skip, Escape, navigation, speed guard, hidden car/Wi-Fi and reduced motion');
+      console.log('PASS',standalone?'standalone':'archive','Home Flash Red bolt, race, display restoration, running and paused media, skip, Escape, navigation, speed guard, hidden car/Wi-Fi and reduced motion');
+    };
+    const entrances=async()=>{
+      const choose=k=>one('#finishes [data-do=choose-'+k+']').click();
+      const roll=one('.arrival');
+      const idle=async()=>{
+        await roll.waitFor({state:'detached'});
+        if(await one('.stage').count())assert.equal(await one('.stage').evaluate(el=>el.style.transform),'');
+      };
+      assert.equal(await roll.count(),0);
+      for(const car of ['flash','wagon']){
+        await choose(car);
+        await roll.waitFor();
+        await p.waitForTimeout(180);
+        const initial=await one('.stage').boundingBox();
+        await p.waitForTimeout(350);
+        const later=await one('.stage').boundingBox();
+        assert(initial.x>later.x+20);
+        await idle();
+        assert((await one('.stage').boundingBox()).x<later.x);
+        await action('replay');await roll.waitFor();
+        await p.keyboard.press('Escape');await idle();
+        await action('brightness');await idle();
+      }
+      await choose('storm');await idle();
+      await action('replay');await idle();
+      await choose('flash');await roll.waitFor();await action('player');await idle();
+      await action('home');await idle();
+      await choose('wagon');await roll.waitFor();await one('#race').click();
+      await one('#sprint').waitFor();await idle();await one('#race').click();
+      for (const v of ['48','-1']) {
+        await choose('wagon');await roll.waitFor();await one('#speed').selectOption(v);await idle();
+        await choose('flash');await idle();await one('#speed').selectOption('0');
+      }
+      await one('#speed').selectOption('off');
+      await action('static');await choose('wagon');await idle();await action('animated');
+      await choose('flash');await roll.waitFor();await p.emulateMedia({reducedMotion:'reduce'});
+      await idle();await choose('wagon');await idle();
+      await p.emulateMedia({reducedMotion:'no-preference'});
+      console.log('PASS selected and replayed arrivals, direction, restoration, palette, unrelated cars, navigation, race, speed, Still, reduced motion');
     };
     await p.goBack(); await verify('2.2'); await p.goForward(); await verify('2.1');
     await p.setViewportSize({width:390,height:844});
@@ -166,7 +215,9 @@ async function main(){
     await action('link'); await action('link-now');
     await expectText('.source','Factory controls');
     // No animation, cutout downloads, or audio until the visitor requests it.
-    const race=p.getByRole('button',{name:'Race the cars'});
+    const race=p.getByRole('button',{name:'Race Flash Red and WagonR'});
+    assert.equal(await race.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(205, 57, 53)');
+    assert.equal(await race.locator('svg').getAttribute('viewBox'),'-36 -36 72 72');
     const sprint=p.locator('#sprint');
     const stopCheck=async()=>{
       await sprint.waitFor({state:'detached'});
@@ -200,15 +251,19 @@ async function main(){
     await action('player');
     assert.equal(await p.locator('audio,video').count(),0);
     console.log('PASS lazy race images, Escape, second click, dashboard access, one-shot completion, narrow layout and reduced motion');
-    await p.goto(root+'#2.6.4');
-    await verify('2.6.4');await homeRace(f,false);
+    await p.goto(root+'#2.6.5');
+    await verify('2.6.5');await entrances();await homeRace(f,false);
     await p.setViewportSize({width:390,height:844});
-    await p.goto(root+'previews/2.6.4.html');
+    await p.goto(root+'previews/2.6.5.html');
     await homeRace(p,true);
+    const selected=await p.locator('#viewport').getAttribute('data-theme');
+    await p.reload();
+    assert.equal(await p.locator('#viewport').getAttribute('data-theme'),selected);
+    assert.equal(await p.locator('.arrival').count(),0);
     assert.equal(raceImages.length,2, 'The standalone Home preview must reuse its embedded cutouts');
     await p.setViewportSize({width:1440,height:960});
-    await p.goto(root+'#2.6.4');
-    await verify('2.6.4');await action('player');await action('link');await action('link-now');
+    await p.goto(root+'#2.6.5');
+    await verify('2.6.5');await action('player');await action('link');await action('link-now');
     await p.clock.install();
     await action('title'); await action('report');
     await expectText('.song h2','Night Drive');
