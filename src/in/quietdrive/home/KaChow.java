@@ -136,7 +136,7 @@ final class KaChow {
         ink.setShader(null);c.restore();
         c.translate(0,-car.contact);
         float lift=1.45f*(float)Math.sin(roll/97)+.62f*(float)Math.cos(roll/44);
-        car.draw(c,ink,roll,lift,pitch+.002f*(float)Math.sin(roll/109));
+        car.draw(c,ink,roll,lift,pitch+.002f*(float)Math.sin(roll/109),255);
         c.restoreToCount(mark);
     }
 
@@ -163,6 +163,38 @@ final class KaChow {
         ink.setStyle(Paint.Style.FILL);ink.setColor(0xff2b1821);ink.setAlpha(opacity);
         c.drawText(LABEL,0,baseline,ink);
         c.restoreToCount(mark);
+    }
+
+    /** A selected car rolls onto its normal Home mark using the existing full-size poster. */
+    static final class Entry {
+        static final int MS=1500;
+        private final Car car;
+
+        static Entry forPoster(String key,Bitmap poster){
+            if(poster==null||!("flash".equals(key)||"wagon".equals(key)))return null;
+            try{return new Entry(poster,"flash".equals(key));}
+            catch(RuntimeException|OutOfMemoryError unavailable){return null;}
+        }
+        private Entry(Bitmap poster,boolean red){car=new Car(poster,red);}
+
+        // The last 240 ms are for the springs. Velocity is zero when the tires stop.
+        static float fraction(float t){
+            float u=Math.max(0,Math.min(1,t/.84f));
+            return (1-u)*(1-u)*(1+.38f*u);
+        }
+        void draw(Canvas c,Paint p,float distance,float t){
+            if(t>=1){c.drawBitmap(car.poster,null,POSTER,p);return;}
+            float u=Math.min(1,t/.84f),bounce=Math.max(0,(t-.84f)/.16f);
+            float remain=distance*fraction(t);
+            float load=ease(u)*(float)(Math.cos(5.8*bounce)*Math.exp(-4*bounce));
+            float lift=1.55f*load+.95f*(1-u)*(float)Math.sin(remain/47);
+            int mark=c.save();
+            c.translate(remain,0);
+            // Measure backwards from the final pose. The wheels arrive at their photographed angle.
+            int wheelAlpha=Math.round(255*(1-ease((bounce-.14f)/.86f)));
+            car.draw(c,p,-remain,lift,-.008f*load,wheelAlpha);
+            c.restoreToCount(mark);
+        }
     }
 
     private static final class Car {
@@ -207,24 +239,28 @@ final class KaChow {
             shell.addRect(0,0,836,470,Path.Direction.CW);shell.addPath(arches);
         }
 
-        void draw(Canvas c,Paint p,float distance,float heave,float pitch){
+        void draw(Canvas c,Paint p,float distance,float heave,float pitch,int opacity){
             // The two axles share a physical rolling radius. Their projected sizes differ.
             float angle=-(distance/radius)*DEG;
             int mark=c.save();
             c.clipPath(arches);c.drawBitmap(poster,null,POSTER,p);
-            front.spin(c,p,angle);rear.spin(c,p,angle);
-            if(inset!=null)inset.spin(c,p,angle);
+            front.spin(c,p,angle,opacity);rear.spin(c,p,angle,opacity);
+            if(inset!=null)inset.spin(c,p,angle,opacity);
+            p.setAlpha(255);
             c.restoreToCount(mark);
             mark=c.save();
+            // Keep the two clip boundaries coincident. Moving the shell's clip
+            // with the suspension opens a slit in the shadow under the tire.
+            c.clipPath(shell);
             c.translate(0,heave);c.rotate(pitch*DEG,570,contact);
-            c.clipPath(shell);c.drawBitmap(poster,null,POSTER,p);
+            c.drawBitmap(poster,null,POSTER,p);
             c.restoreToCount(mark);
         }
     }
 
     /** Rectify each wheel once. Only the rotation and projection run on each frame. */
     private static final class Wheel {
-        static final int FRONT=0,RING=1,HUB=2,ALLOY=3,SIDE=64;
+        static final int FRONT=0,RING=1,HUB=2,ALLOY=3;
         final Bitmap disk;
         final float x,y,rx,ry,shear;
         final boolean alloy;
@@ -232,6 +268,8 @@ final class KaChow {
         Wheel(Bitmap source,float x,float y,float rx,float ry,float shear,int part){
             this.x=x;this.y=y;this.rx=rx;this.ry=ry;this.shear=shear;
             alloy=part==ALLOY;
+            // The large Home portrait needs more detail than the smaller sprint.
+            final int SIDE=source.getWidth()>400&&part!=HUB?128:64;
             disk=Bitmap.createBitmap(SIDE,SIDE,Bitmap.Config.ARGB_8888);
             Canvas sample=new Canvas(disk);
             sample.translate(SIDE/2,SIDE/2);sample.scale(SIDE/(2*rx),SIDE/(2*ry));
@@ -240,13 +278,13 @@ final class KaChow {
             int[] data=new int[SIDE*SIDE];disk.getPixels(data,0,SIDE,0,0,SIDE,SIDE);
             // First complete the occluded side of Flash's tire from its visible opposite.
             for(int i=0;i<data.length;i++){
-                int a=2*(i%SIDE)+1-SIDE,b=2*(i/SIDE)+1-SIDE,r=a*a+b*b;
+                float a=(2*(i%SIDE)+1-SIDE)*64f/SIDE,b=(2*(i/SIDE)+1-SIDE)*64f/SIDE,r=a*a+b*b;
                 if((part==FRONT&&r>2100&&a<b*.36f)||(part==RING&&a>0)||(part==HUB&&a<-34))
                     data[i]=data[data.length-1-i];
             }
             for(int i=0;i<data.length;i++){
-                int a=2*(i%SIDE)+1-SIDE,b=2*(i/SIDE)+1-SIDE,r=a*a+b*b;
-                if(r>SIDE*SIDE||(part==RING&&r<2160)){data[i]=0;continue;}
+                float a=(2*(i%SIDE)+1-SIDE)*64f/SIDE,b=(2*(i/SIDE)+1-SIDE)*64f/SIDE,r=a*a+b*b;
+                if(r>4096||(part==RING&&r<2160)){data[i]=0;continue;}
                 int col=data[i],red=(col>>16)&255,green=(col>>8)&255,blue=col&255;
                 if((part==FRONT||part==RING)&&r>2390&&red>green+44)data[i]=0xff272323;
                 // The alloy spokes turn in front of a stationary caliper.
@@ -260,16 +298,16 @@ final class KaChow {
             disk.setPixels(data,0,SIDE,0,0,SIDE,SIDE);
         }
 
-        void spin(Canvas c,Paint p,float angle){
+        void spin(Canvas c,Paint p,float angle,int opacity){
             int mark=c.save();
             c.translate(x,y);c.skew(shear,0);c.scale(rx,ry);
             if(alloy){
-                p.setColor(0xff19181a);c.drawOval(UNIT,p);
-                p.setColor(0xff00b497);c.drawOval(-.88f,-.47f,-.54f,.43f,p);
-                p.setColor(0xff007866);c.drawOval(-.83f,-.23f,-.76f,.25f,p);
+                p.setColor(0xff19181a);p.setAlpha(opacity);c.drawOval(UNIT,p);
+                p.setColor(0xff00b497);p.setAlpha(opacity);c.drawOval(-.88f,-.47f,-.54f,.43f,p);
+                p.setColor(0xff007866);p.setAlpha(opacity);c.drawOval(-.83f,-.23f,-.76f,.25f,p);
                 p.setColor(0xffffffff);
             }
-            c.rotate(angle);
+            p.setAlpha(opacity);c.rotate(angle);
             c.drawBitmap(disk,null,UNIT,p);
             c.restoreToCount(mark);
         }

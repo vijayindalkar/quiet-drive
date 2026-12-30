@@ -185,7 +185,7 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onDestroy(){active=false;devices.stop();link.stop();if(returnPosted)ReturnShortcut.clear(this);leave();worker.shutdownNow();super.onDestroy();}
     @Override public void onBackPressed(){
-        if(page==HOME&&dashboard!=null&&dashboard.stopRace())return;
+        if(page==HOME&&dashboard!=null&&(dashboard.stopRace()||dashboard.stopEntry()))return;
         if(page==DETAILS||page==SPEED||page==CHECKS||page==UPDATES||page==RECOMMENDED||page==THEME_CHECK)settings();
         else if((page==BLUETOOTH||page==EQUALIZER)&&previous==CHECKS)checks();
         else if(page==GARAGE&&previous==PLAYER_PAGE)tab(PLAYER,false);
@@ -222,7 +222,11 @@ public final class HomeActivity extends Activity {
         Button mode=button(palette.light?"Dark mode":"Light mode",()->pickTheme(palette.mode(!palette.light)));
         mode.setGravity(Gravity.CENTER);
         LinearLayout frame=frame("Themes",mode);
-        ThemePicker picker=new ThemePicker(this,span>1?4:2,worker,this::pickTheme);
+        ThemePicker picker=new ThemePicker(this,span>1?4:2,worker,choice->{
+            pickTheme(choice);
+            // Only an explicit tile tap can request an entrance, even on re-selection.
+            if(dashboard!=null)dashboard.rollIn();
+        });
         frame.addView(picker,new LinearLayout.LayoutParams(-1,0,1));
     }
     private void pickTheme(Palette theme){
@@ -413,7 +417,7 @@ public final class HomeActivity extends Activity {
             case EQUALIZER:if(held)list(id);else shortcut(id);break;
             case KA_CHOW:
                 if(active&&page==HOME&&dashboard!=null&&!dashboard.toggleRace())
-                    toast("Ka-Chow! needs a parked car and a zero speed reading.");
+                    toast("Park and wait for a zero speed reading to race.");
                 break;
             case WIFI:openWifi();break;
             case SETTINGS:settings();break;

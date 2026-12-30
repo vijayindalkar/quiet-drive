@@ -1,20 +1,20 @@
-# Building Quiet Drive 2.6.4
+# Building Quiet Drive 2.6.5
 
 Run these commands in the launcher folder. Neither build connects to a stereo.
 
 ```sh
 ./build.sh
 ./build.sh --static
-(cd dist && shasum -a 256 -c QuietDrive-2.6.4.apk.sha256 QuietDrive-2.6.4-Static.apk.sha256)
+(cd dist && shasum -a 256 -c QuietDrive-2.6.5.apk.sha256 QuietDrive-2.6.5-Static.apk.sha256)
 ```
 
-The signed outputs are `dist/QuietDrive-2.6.4.apk` and `dist/QuietDrive-2.6.4-Static.apk`. Both use `in.quietdrive.home`, version code 15 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
+The signed outputs are `dist/QuietDrive-2.6.5.apk` and `dist/QuietDrive-2.6.5-Static.apk`. Both use `in.quietdrive.home`, version code 16 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
 
 ## Home race
 
-`Dashboard` draws the button. `DashboardView` owns the short timer, speed check and cancellation. `KaChow` draws the cars on the dashboard canvas using the existing WebP assets and small wheel crops. The two downsampled cars and wheel bitmaps need about 405 KiB while active. The overlay uses no audio focus, video files or additional permissions.
+`Dashboard` draws the button. `DashboardView` owns the short timer, speed check and cancellation. `KaChow` draws the cars on the dashboard canvas using the existing WebP assets and small wheel crops. The two downsampled cars and wheel bitmaps need about 405 KiB while active. A manual Flash Red or WagonR selection reuses the current Home poster and allocates up to 144 KiB of wheel bitmaps for the 1.5-second entrance. The overlay uses no audio focus, video files or additional permissions.
 
-Use `./preview.sh --still` for layout checks and `python3 qa/run.py` for Android simulations, including `KaChowTest`. The [interactive 2.6.4 simulation](https://vijayindalkar.github.io/quiet-drive/#2.6.4) is built separately with the [Pages tools](https://github.com/vijayindalkar/quiet-drive/tree/gh-pages/tools).
+Use `./preview.sh --still` for layout checks and `python3 qa/run.py` for Android simulations, including `KaChowTest`. The [interactive 2.6.5 simulation](https://vijayindalkar.github.io/quiet-drive/#2.6.5) is built separately with the [Pages tools](https://github.com/vijayindalkar/quiet-drive/tree/gh-pages/tools).
 
 ## Tools
 
@@ -38,7 +38,7 @@ The 2.4 release build used Eclipse Temurin 21.0.13.1+2 for macOS ARM64, Android 
 04e7f3a72044de4926fa038fa0e251a37bba1e1c3fb8beab6f8401bfd9eb4bf3  build-tools_r36_macosx.zip
 ```
 
-For this prerelease, upload the two versioned APKs and SHA256SUMS under tag `v2.6.4`. Mark it as a prerelease. Keep the stable download aliases on 2.6.
+For this prerelease, upload the two versioned APKs and SHA256SUMS under tag `v2.6.5`. Mark it as a prerelease. Keep the stable download aliases on 2.6.
 
 ## Preserving app updates
 

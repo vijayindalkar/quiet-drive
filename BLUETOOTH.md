@@ -1,4 +1,4 @@
-# Bluetooth player and tests · 2.6.4
+# Bluetooth player and tests · 2.6.5
 
 [Stable downloads](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6) · [Setup](SETUP.md)
 

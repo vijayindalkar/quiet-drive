@@ -45,7 +45,7 @@ final class DashboardView extends ViewGroup {
     private void showMotion(){
         if(!CarMotion.ENABLED)return;
         removeCallbacks(repeat);
-        if(race!=null||!sceneAvailable||!motion||!frames.theme.hasGesture()||!isAttachedToWindow()||!isShown()||!animatable())return;
+        if(race!=null||drawing.entry!=null||!sceneAvailable||!motion||!frames.theme.hasGesture()||!isAttachedToWindow()||!isShown()||!animatable())return;
         frames.start();
         postDelayed(repeat,Dashboard.INTERVAL);
     }
@@ -57,7 +57,7 @@ final class DashboardView extends ViewGroup {
         boolean blocked=hasSpeed&&kmh!=0;
         hasSpeed=enabled;kmh=value;speedLabel=status;
         if(hasSpeed&&kmh!=0){
-            clearRace();
+            clearRace();clearEntry();
             removeCallbacks(repeat);
             if(frames!=null)frames.stop();
             if(intro!=null){intro.removeAllListeners();intro.cancel();intro=null;progress=1;}
@@ -192,6 +192,29 @@ final class DashboardView extends ViewGroup {
         });
         intro.start();
     }
+    // The picker requests this before the first layout. Start the clock on the
+    // first draw to avoid skipping frames on slow head units.
+    private long entryStart=-1;
+    void rollIn(){
+        if(!sceneAvailable||!motion||!animatable()||race!=null||drawing.entry!=null)return;
+        drawing.entry=KaChow.Entry.forPoster(frames.theme.key,frames.still);
+        if(drawing.entry==null)return;
+        removeCallbacks(repeat);
+        frames.stop();
+        entryStart=-1;
+        invalidate();
+    }
+    private void clearEntry(){
+        drawing.entry=null;
+        entryStart=-1;
+    }
+    boolean stopEntry(){
+        if(drawing.entry==null)return false;
+        clearEntry();
+        showMotion();
+        invalidate();
+        return true;
+    }
     // A single tap owns one short local overlay. No audio focus or media keys.
     private KaChow race;
     private long raceStarted;
@@ -216,6 +239,7 @@ final class DashboardView extends ViewGroup {
         if(intro!=null){intro.cancel();intro=null;progress=1;}
         removeCallbacks(repeat);
         if(frames!=null)frames.stop();
+        clearEntry();
         race=new KaChow(getContext());
         raceMoves=motion&&animatable();
         raceStarted=SystemClock.uptimeMillis();
@@ -237,7 +261,7 @@ final class DashboardView extends ViewGroup {
         return true;
     }
     void settle() {
-        clearRace();
+        clearRace();clearEntry();
         suspended=true;
         removeCallbacks(repeat);
         removeCallbacks(refresh);
@@ -250,7 +274,7 @@ final class DashboardView extends ViewGroup {
     }
     @Override protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);
-        if(visibility!=VISIBLE)clearRace();
+        if(visibility!=VISIBLE){clearRace();clearEntry();}
         if(!shown||suspended)return;
         if(visibility!=VISIBLE) {
             removeCallbacks(repeat);removeCallbacks(refresh);
@@ -271,9 +295,20 @@ final class DashboardView extends ViewGroup {
         drawing.c=c;
         drawing.scroll=motion&&animatable()?now-scrollAt:-1;
         drawing.next=Long.MAX_VALUE;
+        if(drawing.entry!=null){
+            if(entryStart<0)entryStart=now;
+            long elapsed=now-entryStart;
+            if(elapsed>=KaChow.Entry.MS||!animatable())stopEntry();
+            else{
+                drawing.entryPhase=elapsed/(float)KaChow.Entry.MS;
+                drawing.screenWidth=layout.w;
+            }
+        }
         drawing.glows=0;
         layout.stageOnly=race!=null;
         layout.wave(drawing,progress);
+        // A long song title may have scheduled a later marquee refresh.
+        if(drawing.entry!=null)drawing.next=Math.min(drawing.next,Math.min(33,KaChow.Entry.MS-(now-entryStart)));
         if(!suspended&&getWindowVisibility()==VISIBLE){
             long delay=Math.min(ticking&&layout.elapsed<music.duration?1000L:Long.MAX_VALUE,drawing.next);
             if(delay<Long.MAX_VALUE)postDelayed(refresh,delay);
@@ -324,6 +359,8 @@ final class DashboardView extends ViewGroup {
         final RectF rect=new RectF();
         // Use exactly the same transform for the eye as for the 836 x 470 still.
         final CarMotion carMotion;
+        KaChow.Entry entry;
+        float entryPhase,screenWidth;
         int glows;
         long scroll=-1,next;
         final RadialGradient[] lights=new RadialGradient[4];
@@ -392,6 +429,12 @@ final class DashboardView extends ViewGroup {
             c.scale(width/836,width/836);
             rect.set(0,0,836,470);
             vehicle.setAlpha(255);
+            if(entry!=null&&width>0){
+                float distance=(screenWidth-x+width*.5f+4)*836/width;
+                entry.draw(c,vehicle,distance,entryPhase);
+                c.restoreToCount(mark);
+                return;
+            }
             c.drawBitmap(frames.still,null,rect,vehicle);
             if(CarMotion.ENABLED&&carMotion!=null){
                 float t=frames.phase();

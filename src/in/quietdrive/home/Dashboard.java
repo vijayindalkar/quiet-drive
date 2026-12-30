@@ -74,7 +74,7 @@ final class Dashboard {
         new Palette(THEMES[11],0xffe3faf7,0xff035961,0xff9e224d)};
     final Palette palette;
     static final int BLUETOOTH=0, SETTINGS=1, EQUALIZER=2, PREV=3, PLAY=4, NEXT=5, APPS=6, HOME_TAB=7, PLAYER=8, THEME=9, WIFI=10, KA_CHOW=11;
-    static final String[] NAMES={"Bluetooth","Settings","Equalizer","Previous track","Play or pause","Next track","All apps","Home","Audio player","Themes","Wi-Fi","Ka-Chow!"};
+    static final String[] NAMES={"Bluetooth","Settings","Equalizer","Previous track","Play or pause","Next track","All apps","Home","Audio player","Themes","Wi-Fi","Race Flash Red and WagonR"};
     static final int DURATION=8600;
     static final int INTERVAL=10000; // Start to start, including the animation.
     int section=HOME_TAB;
@@ -132,7 +132,7 @@ final class Dashboard {
         boxes[HOME_TAB]=new Box(96*n,navY,144*n,88*n);
         boxes[BLUETOOTH]=new Box(270*n,navY,188*n,88*n);
         boxes[PLAYER]=new Box(476*n,navY,208*n,88*n);
-        boxes[KA_CHOW]=new Box(664*n,navY,152*n,88*n);
+        boxes[KA_CHOW]=new Box(w-324*n,navY,84*n,88*n);
         boxes[WIFI]=new Box(w-236*n,navY,84*n,88*n);
         boxes[THEME]=new Box(w-148*n,navY,84*n,88*n);
         boxes[SETTINGS]=new Box(w-60*n,navY,84*n,88*n);
@@ -309,6 +309,19 @@ final class Dashboard {
         }
         p.text(NAMES[key],false,64,y+7,LABEL,color);
     }
+    // The reference circle is 72 units across. Project the rounded bolt once
+    // into the button's 84 x 88 touch area, independent of the active palette.
+    private static final float[] BOLT={
+        -2,-19, 1,-20,5,-21,8,-22, 10,-23,11,-22,10,-19,
+        9,-15,7,-10,5,-6, 7,-6,9,-7,11,-6, 14,-4,11,-1,10,2,
+        7,8,2,16,-2,20, -5,23,-8,22,-7,18, -5,13,-3,8,-2,4,
+        -7,5,-10,3,-9,-1, -7,-7,-5,-14,-2,-19};
+    static {
+        for(int i=0;i<BOLT.length;i+=2){
+            BOLT[i]=42+BOLT[i]*58/72;
+            BOLT[i+1]=44+BOLT[i+1]*58/72;
+        }
+    }
     // Buttons are drawn in local design units. Native views supply focus and activation.
     void button(Ink p,int key,boolean pressed,boolean focus) {
         Box b=boxes[key];
@@ -320,11 +333,10 @@ final class Dashboard {
                 tab(p,key,x,y,pressed);
                 break;
             case KA_CHOW:
-                p.box(pressed?0xffffa220:0xffffc344,focus?palette.ink:0xffffdc78,focus?3:1,
-                    2,y-28,2*x-4,56,28);
-                p.path(0xff251904,0,true,27,y-14,40,y-14,31,y-3,38,y-3,
-                    20,y+15,24,y+2,17,y+2);
-                p.fit(NAMES[key],45,y+7,LABEL,2*x-56,0xff251904);
+                p.box(0x16000000,0,0,x-31,y-27,62,62,31);
+                p.box(0x36000000,0,0,x-30,y-28,60,60,30);
+                p.box(pressed?0xffae2b29:0xffcd3935,0,0,x-29,y-29,58,58,29);
+                p.strand(0xffffc334,0,BOLT);
                 break;
             case WIFI:
                 p.box(fill,palette.line,1,x-28,y-28,56,56,28);

@@ -44,7 +44,7 @@ public class KaChowTest {
         DashboardView view=home();
         for(int i=0;i<view.getChildCount();i++){
             View child=view.getChildAt(i);
-            if("Ka-Chow!".contentEquals(String.valueOf(child.getContentDescription())))return child;
+            if("Race Flash Red and WagonR".contentEquals(String.valueOf(child.getContentDescription())))return child;
         }
         return null;
     }
@@ -142,5 +142,74 @@ public class KaChowTest {
             pixels.recycle();
         }
         tap();assertNull(race());
+    }
+
+    private Object entry(){
+        DashboardView.Drawing drawing=ReflectionHelpers.getField(home(),"drawing");
+        return drawing.entry;
+    }
+    private void choose(String name){
+        java.util.ArrayList<View> matches=new java.util.ArrayList<>();
+        app.getWindow().getDecorView().findViewsWithText(matches,name,View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+        for(View v:matches)if(name.equals(v.getContentDescription())){
+            assertTrue(name,v.performClick());return;
+        }
+        fail("Cannot find "+name);
+    }
+    private void selectCar(String name){choose("Themes");choose(name);waitMs(32);}
+    @Test public void onlyExplicitChoicesOfTheTwoCarsRollIn(){
+        float system=android.animation.ValueAnimator.areAnimatorsEnabled()?1f:0f;
+        try{
+            animationScale(1);
+            assertNull(entry());
+            selectCar("Flash Red");
+            assertEquals(CarMotion.ENABLED,entry()!=null);
+            if(CarMotion.ENABLED){
+                app.onBackPressed();assertNull(entry());assertFalse(app.isFinishing());
+                selectCar("Flash Red");assertNotNull(entry());tap();assertNull(entry());
+                assertNotNull(race());tap();
+            }
+            selectCar("WagonR");assertEquals(CarMotion.ENABLED,entry()!=null);
+            home().speed(true,23,"Moving");assertNull(entry());
+            home().speed(true,0,"Stopped");assertNull(entry());
+            app.showHome();assertNull(entry());
+            selectCar(Dashboard.THEMES[2].name);assertNull(entry());
+            selectCar("Flash Red");home().onWindowVisibilityChanged(View.GONE);assertNull(entry());
+            home().onWindowVisibilityChanged(View.VISIBLE);assertNull(entry());
+            animationScale(0);
+            selectCar("WagonR");assertNull(entry());
+        }finally{animationScale(system);}
+    }
+    @Test public void motionIsOptInAndEntryReturnsToTheExactPoster(){
+        float system=android.animation.ValueAnimator.areAnimatorsEnabled()?1f:0f;
+        try{
+            animationScale(1);
+            selectCar("Flash Red");
+            DashboardView d=home();
+            Bitmap b=Bitmap.createBitmap(1024,552,Bitmap.Config.ARGB_8888);
+            Canvas canvas=new Canvas(b);
+            int depth=canvas.getSaveCount();
+            d.draw(canvas);
+            waitMs(1550);d.draw(canvas);
+            assertNull(entry());assertEquals(depth,canvas.getSaveCount());
+            for(Dashboard.Palette choice:Dashboard.THEMES)
+                assertEquals(choice==Dashboard.FLASH||choice==Dashboard.NIGHT,
+                    KaChow.Entry.forPoster(choice.key,b)!=null);
+            b.recycle();
+            app.getSharedPreferences("quiet",Context.MODE_PRIVATE).edit().putBoolean("motion",false).apply();
+            selectCar("Flash Red");assertNull(entry());
+            app.getSharedPreferences("quiet",Context.MODE_PRIVATE).edit()
+                .putBoolean("motion",true).putBoolean("car",false).apply();
+            selectCar("WagonR");assertNull(entry());
+        }finally{animationScale(system);}
+    }
+    @Test public void wheelsNeverReverseAndStopBeforeSuspensionSettles(){
+        float previous=1;
+        for(int n=0;n<=1500;n++){
+            float fraction=KaChow.Entry.fraction(n/1500f);
+            assertTrue(fraction>=0&&fraction<=previous);
+            if(n>=1260)assertEquals(0,fraction,0);
+            previous=fraction;
+        }
     }
 }
