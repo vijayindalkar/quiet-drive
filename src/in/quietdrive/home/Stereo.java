@@ -36,7 +36,8 @@ final class Stereo {
     private boolean saved;
     private boolean running,dragging;
     private Button manage,toggle,allow,sourceAction;
-    private TextView song,artist,source,position,length;
+    private TextView song,artist,source,position,length,trackHint;
+    private LinearLayout timeline;
     private SeekBar scrub;
 
     Stereo(HomeActivity host,Playback playback,int section) {
@@ -199,14 +200,17 @@ final class Stereo {
             public void onStartTrackingTouch(SeekBar b){dragging=true;}
             public void onStopTrackingTouch(SeekBar b){
                 dragging=false;Playback.Snapshot state=playback.snapshot();
-                if(state.canSeek)playback.seek(state.duration*b.getProgress()/1000);
+                if(!host.checkingPlayer()&&state.canSeek)playback.seek(state.duration*b.getProgress()/1000);
             }
         });
-        LinearLayout timeline=box(false);
+        timeline=box(false);
         position=label("",14,host.palette.ink,false);length=label("",14,host.palette.ink,false);length.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
         timeline.addView(position,px(62),-1);
         timeline.addView(scrub,new LinearLayout.LayoutParams(0,-1,1));
         timeline.addView(length,px(62),-1);add(left,timeline,.85f);
+        trackHint=label("",15,host.palette.accent,false);
+        trackHint.setVisibility(View.GONE);
+        add(left,trackHint,.85f);
         LinearLayout keys=box(false);
         toggle=transport("Play / pause",KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         toggle.setTextColor(host.palette.accent);
@@ -230,13 +234,19 @@ final class Stereo {
         boolean limited=!s.allowed&&host.lowRamLimit();
         if(sourceAction!=null){
             sourceAction.setVisibility(host.testingPlayer()||!sourceAction.isEnabled()?View.GONE:View.VISIBLE);
-            sourceAction.setText(host.livePlayer()?"Request title":"Link Bluetooth");
+            sourceAction.setText(host.requestingTitle()?"Requesting…":host.livePlayer()?"Request title":"Link Bluetooth");
             sourceAction.setTextColor(host.palette.accent);
         }
-        if(s.reportedTitle)source.setText(s.active?"Stereo report  ·  Unverified":"Stereo report  ·  No controls");
+        boolean checking=host.checkingPlayer();
+        timeline.setVisibility(s.factory||checking?View.GONE:View.VISIBLE);
+        trackHint.setVisibility(s.factory?View.VISIBLE:View.GONE);
+        if(s.factory)trackHint.setText(host.titleStatus());
+        if(checking)source.setText("Checking factory Bluetooth…");
+        else if(s.factory)source.setText(s.reportedTitle?"Factory controls  ·  Reported title":"Factory controls");
+        else if(s.reportedTitle)source.setText(s.active?"Stereo report  ·  Unverified":"Stereo report  ·  No controls");
         else if(s.linked&&!s.active)source.setText(host.livePlayer()?"BT player  ·  No controls":"Bluetooth test  ·  No player control");
         else source.setText(s.active?(s.playing?"Playing":s.known?"Paused":"Player")+"  ·  "+s.player:"Bluetooth audio");
-        String title=!s.title.isEmpty()?s.title:s.active?"Title unavailable":host.livePlayer()?"Waiting for Bluetooth":limited?"Stereo player":
+        String title=!s.title.isEmpty()?s.title:s.factory?"Bluetooth music":s.active?"Title unavailable":host.livePlayer()?"Waiting for Bluetooth":limited?"Stereo player":
             s.allowed?"Use stereo player":"Song access is off";
         // This panel has no live speed reader. If the owner uses OBD,
         // keep titles stationary away from Home until speed is known again.
@@ -247,7 +257,8 @@ final class Stereo {
         if(!title.contentEquals(song.getText()))song.setText(title);
         song.setSelected(scroll);
         String info=s.artist.isEmpty()?s.album:s.album.isEmpty()?s.artist:s.artist+"  ·  "+s.album;
-        artist.setText(!info.isEmpty()?info:s.linked&&!s.active?"Use the music tab in Stereo Bluetooth.":limited?"Low RAM mode limits song access. Use Stereo Bluetooth.":
+        artist.setText(!info.isEmpty()?info:s.factory?
+            "Open Stereo Bluetooth once, then return via Recent apps.":s.linked&&!s.active?"Use the music tab in Stereo Bluetooth.":limited?"Low RAM mode limits song access. Use Stereo Bluetooth.":
             !s.allowed?"Enable song access for Android players or open Stereo Bluetooth.":
             !s.active?"Android isn’t sharing a player. Use the music tab in Stereo Bluetooth for track controls.":
             "No artist information shared");
@@ -257,7 +268,7 @@ final class Stereo {
             if(playback.snapshot().allowed||host.lowRamLimit()||host.livePlayer())host.bluetoothDetails();
             else host.allowSongs();
         });
-        scrub.setEnabled(s.canSeek);
+        scrub.setEnabled(!checking&&s.canSeek);
         time();
     }
     private void time(){

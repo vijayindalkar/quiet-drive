@@ -15,6 +15,8 @@ import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.KeyEvent;
+import java.util.concurrent.Executor;
 
 /** Foreground player and parked diagnostic for a selected, preinstalled Topway Bluetooth app.
  * Keep the baseline free of new media sessions until both samples are complete.
@@ -35,6 +37,9 @@ final class BluetoothLink {
     private final Handler main=new Handler(Looper.getMainLooper());
     private BroadcastReceiver receiver;
     private boolean running,ready,live;
+    private FactoryMusic factory;
+    private boolean checking,requesting,unmatched;
+    private int cycle;
     private String reportedPhone="";
     private final Runnable forgetPhone=this::forgetPhone;
     private void forgetPhone(){reportedPhone="";change.run();}
@@ -80,8 +85,8 @@ final class BluetoothLink {
         }catch(PackageManager.NameNotFoundException|RuntimeException ignored){}
         // A public shortcut, button receiver and a browser are separate capabilities.
         // Ask PackageManager only. Do not start anything or send a probe.
-        result.append("Factory music screen    ").append(musicAvailable(c)?"Available":"Not found")
-                .append("\nFactory media buttons    ").append(declaration(pm,false))
+        result.append("Separate music activity    ").append(musicAvailable(c)?"Available":"Not found")
+                .append("\nAndroid media buttons    ").append(declaration(pm,false))
                 .append("    Browser    ").append(declaration(pm,true)).append("\n");
         try{
             ServiceInfo[] services=pm.getPackageInfo(ANDROID,PackageManager.GET_SERVICES).services;
@@ -118,7 +123,10 @@ final class BluetoothLink {
     boolean testing(){return running&&!live;}
     String phone(){return reportedPhone;}
     String status(){
-        if(live)return "Browser    "+browser.status()+"    Song signal    "+song;
+        if(checking)return "Checking factory Bluetooth…";
+        if(factory!=null)return "Factory controls    Bluetooth 1.0    ·    "+song;
+        if(live)return (unmatched?"No factory match. Using Android player support.\n":"")
+                +"Browser    "+browser.status()+"    Song signal    "+song;
         return "Browser    "+(ready?browser.status():"Waiting for comparison")
             +"    Song signal    "+song+"\nNotification    "+ReturnShortcut.testStatus();
     }
@@ -135,16 +143,78 @@ final class BluetoothLink {
     }
 
     // A separate, opt-in foreground link. No outgoing track requests on start or resume.
-    void startLive(){
+    void startLive(){startLive(null,null);}
+    void startLive(Executor worker,String component){
         if(live)return;
         stop();
         live=ready=running=true;
+        checking=worker!=null&&FactoryMusic.candidate(context,component);
         listen();
-        browser.start();
+        if(checking){
+            int attempt=cycle;
+            worker.execute(()->{
+                FactoryMusic verified=FactoryMusic.verify(context,component);
+                main.post(()->{
+                    if(live&&checking&&attempt==cycle)attachFactory(verified);
+                });
+            });
+        }else browser.start();
         update();
     }
+    void attachFactory(FactoryMusic verified){
+        if(!live)return;
+        checking=false;
+        if(factory!=null)factory.cancel();
+        factory=verified!=null&&verified.current()?verified:null;
+        unmatched=factory==null;
+        if(factory!=null){
+            browser.stop();
+            clearText();
+        }else{
+            browser.start();
+            update();
+        }
+    }
+    boolean factoryPlayer(){return live&&factory!=null;}
+    boolean checking(){return checking;}
+    boolean requesting(){return requesting;}
+    int cycle(){return cycle;}
+    String titleStatus(){return song;}
+    Intent musicIntent(){return factoryPlayer()?factory.musicIntent():null;}
+
+    // One user gesture selects exactly one transport. Never resend a failed
+    // factory toggle through a session, a generic Android key or a delayed task.
+    String press(int key){
+        if(checking)return "Checking factory Bluetooth…";
+        if(factory==null)return playback.press(key);
+        if(!factory.press(key))return "Control unavailable. Turn BT player off and on in Bluetooth details.";
+        if(key!=KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)clearText();
+        return "Sent to Stereo Bluetooth";
+    }
     void requestSong(){
-        if(!running||receiver==null)return;
+        if(!running||checking||requesting)return;
+        if(factory!=null){
+            main.removeCallbacks(stale);
+            title=artist="";
+            requesting=true;
+            song="Requesting title…";
+            FactoryMusic target=factory;
+            if(!target.requestTitle((name,by)->{
+                if(!live||target!=factory||!requesting)return;
+                requesting=false;
+                title=name;
+                artist=by;
+                song=name.isEmpty()?"No title received":"Title received";
+                if(!name.isEmpty())main.postDelayed(stale,30000);
+                update();
+            })){
+                requesting=false;
+                song="Title request blocked";
+            }
+            update();
+            return;
+        }
+        if(receiver==null)return;
         try{
             context.sendBroadcast(new Intent(ASK).setPackage(FACTORY));
             song="Requested";
@@ -159,7 +229,7 @@ final class BluetoothLink {
                 try{
                     String action=i.getAction();
                     if(REPLY.equals(action)){
-                        if(!i.hasExtra("musicTitle"))return;
+                        if(checking||factory!=null||!i.hasExtra("musicTitle"))return;
                         String name=clean(i.getStringExtra("musicTitle"));
                         String by=name.isEmpty()?"":clean(i.getStringExtra("musicArtist"));
                         main.removeCallbacks(stale);
@@ -209,8 +279,10 @@ final class BluetoothLink {
     }
     private void clearText(){
         main.removeCallbacks(stale);
+        if(factory!=null)factory.cancel();
+        requesting=false;
         title=artist="";
-        song="Listening";
+        song=factory==null?"Listening":"Request title for track info";
         update();
     }
     private static String clean(String input){
@@ -229,10 +301,14 @@ final class BluetoothLink {
         update();
     }
     private void update(){
-        if(ready)playback.link(browser.controller(),title,artist);
+        if(ready)playback.link(browser.controller(),title,artist,factory!=null);
         change.run();
     }
     void stop(){
+        cycle++;
+        checking=requesting=unmatched=false;
+        if(factory!=null)factory.cancel();
+        factory=null;
         main.removeCallbacksAndMessages(null);
         if(receiver!=null){
             try{context.unregisterReceiver(receiver);}catch(RuntimeException ignored){}

@@ -1,27 +1,30 @@
-# Bluetooth player and tests · 2.6.2
+# Bluetooth player and tests · 2.6.3
 
 [Stable downloads](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6) · [Setup](SETUP.md)
 
 ## Try the player while parked
 
-1. Select your factory app under **Settings → Bluetooth app**. On either audio tab, choose **Use Quiet Drive** if prompted. **Link Bluetooth** appears for the selected system app `com.tw.bt`.
-2. In **Audio player**, choose **Link Bluetooth → Use Bluetooth**. This saves the player choice. Quiet Drive listens while it is open. It never starts playback on return.
-3. Tap **Stereo Bluetooth** from Audio player. If the system offers an accessible dedicated music screen, Quiet Drive tries it first. Otherwise choose the music note in the original app. Play on the phone. The Devices tab always opens the usual pairing screen.
-4. Swipe down and choose **Return to Quiet Drive** within two minutes on Android 8 through 12L. If unavailable, use Recent apps. Leave the original player in Recents. Back or Home may pause the phone. The normal return shortcut sends no keys.
-5. Check whether playback continues through the speakers. Change the track on the phone. Does the title follow? If a player is available, tap **Next** once and check the phone separately. A command can be accepted without changing the song.
-6. To restore local Android players, tap **Settings → Bluetooth details → BT player On**. The separate **Test audio** and **Test BT link** comparisons temporarily suspend the saved link.
+1. Keep the existing Bluetooth app and firmware installed. Under **Settings → Bluetooth app**, select the factory player. If prompted, choose **Use Quiet Drive** to turn off Stereo only.
+2. Tap **Audio player → Link Bluetooth → Use Bluetooth**. If already linked, leave the setting on. Quiet Drive checks the selected system app locally. **Factory controls** indicates a match with one of two reviewed T3 p1 builds. No notification access is needed for those buttons.
+3. Tap **Stereo Bluetooth** in Audio player. On a match, this opens the original music tab. Start playback on the phone and confirm that the speakers are audible. Leave the factory app open. The Devices section keeps the regular pairing shortcut.
+4. Swipe down and tap **Return to Quiet Drive** within two minutes on Android 8 through 12L. If unavailable, use Recent apps. The factory Back or Home button may pause the phone. Quiet Drive’s return shortcut preserves the current tab without pressing a media key or requesting audio focus.
+5. Tap **Next** once in Quiet Drive. Check the phone for a track change. Try **Previous** and **Play / pause** separately. Tap Quiet Drive’s **Home** tab and check that the phone timer and audible output both continue. The same three buttons work on Home when dashboard controls are enabled. **Sent to Stereo Bluetooth** confirms a request was sent. The receiver gives no playback confirmation.
+6. Optionally choose **Request title → Request once** to check the current song. Other apps may receive the stereo’s response. The reported title and artist can be cached. The response window is four seconds. Text clears on track skip, disconnect, leaving the app or after 30 seconds. Request again after changing a track on the phone.
+7. To restore other Android players, tap **Settings → Bluetooth details → BT player On**. If the system player changed, turn BT player off and back on to recheck. **Test audio** and **Test BT link** are separate diagnostics that suspend this player temporarily.
 
 ### What the readings mean
 
-**Settings → Bluetooth details** checks the selected factory app for its music screen, an exported media button receiver and an Android media browser. **Listed** describes a declaration. It cannot establish delivery, and runtime receivers may be invisible. A connected browser or media session is stronger evidence. The linked player targets Bluetooth sessions only. It skips unrelated music apps even if the Bluetooth player disappears.
+**Factory controls** uses the [factory music component](src/in/quietdrive/home/FactoryMusic.java) only for an enabled, selected, preinstalled Bluetooth 1.0 app with a matching SHA-256 digest. Verification runs off the UI thread. Version 1.0 alone cannot identify a compatible build. The app sends one package-scoped command per tap. It never retries through another player. The stereo offers a single toggle and no time or seek feedback through this interface. The combined button and track hint reflect those limits. Real speaker behavior still needs a parked test.
 
-**Stereo report** marks unverified track text. The optional **Request title → Request once** asks the selected factory package for a track. Some systems then share song titles with other apps until the Bluetooth app restarts. Skip it if that is a concern. Enabling the link never sends this request by itself. No caller details, address or pairing command are requested.
+**No factory match** means the Bluetooth 1.0 file could not be verified. Other builds keep the Android Bluetooth session and browser path. Separate music activity, Android media buttons and Browser in **Bluetooth details** describe Android declarations. The factory music tab can work with all three unavailable. A title report cannot enable controls. Linked mode skips unrelated players.
+
+**Stereo report** marks unverified display text on other firmware. Some systems may share titles with other apps until the Bluetooth app restarts after a title request. Enabling the player does not request titles. No contact, call or pairing commands are part of the music interface.
 
 **Connected now** shows Android connections. Audio and headset profiles appear first. A Bluetooth LE **Data link** is separate from music playback. A reported name appears outside the Android count. Display reports expire after 30 seconds without a refresh or when the player link closes. Quiet Drive saves no report history. If no player is available, use the original player for controls.
 
 ## Compare the installed launcher
 
-In **2.6.1 or 2.6.2**, tap **Settings → Theme check** while parked. No other APK is needed. Keep the factory launcher installed and leave your Home default unchanged. Results stay on the stereo. Use **Refresh** to repeat the comparison.
+In **2.6.1 and later**, tap **Settings → Theme check** while parked. No other APK is needed. Keep the factory launcher installed and leave your Home default unchanged. Results stay on the stereo. Use **Refresh** to repeat the comparison.
 
 - The version comparison uses the 7.3.8 build name. A base match lacks the exact suffix. A separate signer check compares the current certificate with [Theme 9.7.2](https://github.com/cbkii/ts-theme/blob/main/docs/FEASIBILITY.md). Matching certificates do not imply identical features.
 - The media permission belongs to the displayed app. A listener or service listed in the report may lack access. The custom Cardoor service and the Android media browser are distinct. A Bluetooth reference in a display configuration can mean an icon alone. The separate music shortcut check looks for the specific TS20 activity on a system Bluetooth app. A negative result says nothing about other screens.

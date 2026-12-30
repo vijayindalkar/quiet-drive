@@ -80,7 +80,7 @@ public class ThemeCheckTest {
         Intent keys=new Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg);
         Intent browser=new Intent(android.service.media.MediaBrowserService.SERVICE_INTERFACE).setPackage(pkg);
         int broadcasts=org.robolectric.Shadows.shadowOf(app).getBroadcastIntents().size();
-        String prefix="Factory media buttons    ";
+        String prefix="Android media buttons    ";
         assertTrue(BluetoothLink.report(app).contains(prefix+"Unlisted    Browser    Unlisted"));
         ResolveInfo item=new ResolveInfo();
         ActivityInfo receiver=item.activityInfo=new ActivityInfo();

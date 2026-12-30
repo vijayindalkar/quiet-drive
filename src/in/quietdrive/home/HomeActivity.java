@@ -249,8 +249,13 @@ public final class HomeActivity extends Activity {
     private boolean comparing(){return audioCheck!=null&&audioCheck.pending();}
     boolean testingPlayer(){return link.testing();}
     boolean livePlayer(){return link.live();}
+    boolean factoryPlayer(){return link.factoryPlayer();}
+    boolean checkingPlayer(){return link.checking();}
+    boolean requestingTitle(){return link.requesting();}
+    String titleStatus(){return link.titleStatus();}
     private void restorePlayer(){
-        if(active&&!link.running()&&!comparing()&&configured())link.startLive();
+        if(active&&!link.running()&&!comparing()&&configured())
+            link.startLive(worker,prefs.getString("bt",null));
     }
     private void syncPlayer(){
         if(stereoOnly()){link.stop();playback.stop();return;}
@@ -271,7 +276,7 @@ public final class HomeActivity extends Activity {
         new android.app.AlertDialog.Builder(this,palette.light?android.R.style.Theme_Material_Light_Dialog_Alert:
                 android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Use the Bluetooth player?")
-            .setMessage("Controls will target Bluetooth only. Stereo Bluetooth will open its music screen if available. Unverified song and phone labels stay in memory while Quiet Drive is open. Turn off BT player in Bluetooth details to use other players.")
+            .setMessage("Buttons will control Bluetooth only. Quiet Drive checks for a compatible factory player on this stereo. Song and phone labels are temporary. Turn off BT player in Bluetooth details to use other players.")
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Use Bluetooth",(dialog,which)->{
                 if(!active||comparing()||link.testing()||!supportsPlayer()||!component.equals(prefs.getString("bt",null)))return;
@@ -281,14 +286,17 @@ public final class HomeActivity extends Activity {
             }).show();
     }
     void requestTitle(){
-        if(!active||!link.live()||!configured())return;
+        if(!active||!link.live()||!configured()||link.checking()||link.requesting())return;
+        int cycle=link.cycle();
         new android.app.AlertDialog.Builder(this,palette.light?android.R.style.Theme_Material_Light_Dialog_Alert:
                 android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Request the current song?")
-            .setMessage("Ask the factory app once. Some stereos then broadcast song titles to other apps until the Bluetooth app restarts. This cannot enable playback controls.")
+            .setMessage(link.factoryPlayer()?
+                "Ask Stereo Bluetooth once for the title and artist. Other apps may also receive this information. The track can be out of date.":
+                "Ask the factory app once. Some stereos then broadcast song titles to other apps until the Bluetooth app restarts. This cannot enable playback controls.")
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Request once",(dialog,which)->{
-                if(active&&link.live()&&configured())link.requestSong();
+                if(active&&link.live()&&configured()&&cycle==link.cycle())link.requestSong();
             }).show();
     }
     private void home(boolean intro){
@@ -366,6 +374,13 @@ public final class HomeActivity extends Activity {
         // Only a manual tap from the linked player may use the dedicated music screen.
         // Keep the saved pairing shortcut intact, including if the music screen disappears.
         if(!active||page!=PLAYER_PAGE)return;
+        if(link.checking()){toast("Checking factory Bluetooth…");return;}
+        if(factoryPlayer()){
+            Intent music=configured()?link.musicIntent():null;
+            if(music==null||!launchShortcut(BLUETOOTH,music))
+                toast("Music screen unavailable. Check the Bluetooth app in Settings.");
+            return;
+        }
         if(link.live()&&configured()&&BluetoothLink.musicAvailable(this)
                 &&launchShortcut(BLUETOOTH,BluetoothLink.MUSIC.flattenToString()))return;
         stock();
@@ -380,7 +395,8 @@ public final class HomeActivity extends Activity {
     }
     void mediaKey(int key){
         if(!active||stereoOnly())return;
-        String report=playback.press(key);
+        if(link.live()&&!configured()){toast("Check the Bluetooth app in Settings.");return;}
+        String report=link.press(key);
         if(!report.isEmpty())toast(report);
     }
     private void act(int id,boolean held) {
@@ -448,7 +464,12 @@ public final class HomeActivity extends Activity {
         });
     }
     private boolean launchShortcut(int slot,String id){
-        if(!launch(id))return false;
+        try{return launchShortcut(slot,Apps.intent(id));}
+        catch(RuntimeException invalid){return false;}
+    }
+    private boolean launchShortcut(int slot,Intent intent){
+        try{startActivity(intent);}
+        catch(RuntimeException unavailable){return false;}
         if(slot==BLUETOOTH){
             returnPosted=ReturnShortcut.show(this,link.testing()&&!link.ready());
             if(!returnPosted)toast("Use Recent apps to return. Back can pause music.");
@@ -763,10 +784,11 @@ public final class HomeActivity extends Activity {
             sourceButton.setText("BT player    "+(link.live()?"On":"Off"));
             sourceButton.setTextColor(link.live()?palette.accent:palette.ink);
             sourceButton.setEnabled(!link.testing()&&!comparing());
-            requestButton.setEnabled(link.live());
+            requestButton.setEnabled(link.live()&&!link.checking()&&!link.requesting());
             linkStatus.setVisibility(link.running()?View.VISIBLE:View.GONE);
-            if(link.running())linkStatus.setText(link.status()+(link.ready()?
-                    (playback.snapshot().active?"\nTry controls in Audio player.":"\nNo player control. Use Stereo Bluetooth."):""));
+            if(link.running())linkStatus.setText(link.status()+(link.ready()&&!link.checking()?
+                    (factoryPlayer()?"\nUse Audio player controls. The stereo does not confirm playback.":
+                    playback.snapshot().active?"\nTry controls in Audio player.":"\nNo player control. Use Stereo Bluetooth."):""));
         }
         PackageManager pm=getPackageManager();
         StringBuilder out=new StringBuilder("Android API ").append(android.os.Build.VERSION.SDK_INT);
@@ -777,9 +799,11 @@ public final class HomeActivity extends Activity {
         if(stereoOnly())out.append("    Player monitoring off");
         else{
             out.append("    Song access   ").append(now.allowed?"On":"Unavailable");
-            out.append("\nPlayer   ").append(now.active?now.player:"None reported");
+            out.append("\nPlayer   ").append(factoryPlayer()?"Factory Bluetooth 1.0":
+                    now.active?now.player:"None reported");
             out.append("\nTitle   ").append(now.title.isEmpty()?"Unavailable":"Available");
         }
+        if(factoryPlayer())out.append("\nFactory controls   Previous  Play/pause  Next");
         if(now.active){
             out.append("    Artist   ").append(now.artist.isEmpty()?"Unavailable":"Available");
             out.append("\nPlayer controls   ");

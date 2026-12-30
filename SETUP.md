@@ -21,9 +21,11 @@ The **Wi-Fi** icon on Home opens Android’s Wi-Fi chooser or settings. Enter pa
 
 **Settings → Recommended apps** lists [Tanmay’s four recommendations](https://github.com/mrtanmaypandey/car-home/blob/v1.5.0/README.md#recommended-apps). Tap **Open** for an installed app, or **GitHub** to review its publisher and release assets. Choose [NewPipe](https://github.com/TeamNewPipe/NewPipe/releases/latest) for video while parked, [Metrolist](https://github.com/MetrolistGroup/Metrolist/releases/latest) for streaming, [Auxio](https://github.com/OxygenCobalt/Auxio/releases/latest) for local music, or [LocalSend](https://github.com/localsend/localsend/releases/latest) to transfer files on the same network. These apps are optional and update independently.
 
-## Bluetooth player in 2.6.2
+## Bluetooth player in 2.6.3
 
 Choose the factory player under **Settings → Bluetooth app** first. Keep **Stereo only** off. On a supported system, tap **Audio player → Link Bluetooth → Use Bluetooth**. To switch back to local Android players, tap **Settings → Bluetooth details → BT player On**. This mode starts off and resets when you choose a different Bluetooth app or enable Stereo only.
+
+On a recognized T3 p1 system, **Factory controls** appears in Audio player. Start playback through **Stereo Bluetooth** once and leave that app open. Return using the notification or Recent apps. Try **Next** once, then use Quiet Drive’s **Home** tab. Check the phone timer and the speakers separately. If **No factory match** appears in Bluetooth details, Quiet Drive keeps the Android player path. No permissions or firmware changes can force a match.
 
 The [parked walkthrough](BLUETOOTH.md) covers the music screen and the optional title request. Ordinary Bluetooth launches also offer a silent return shortcut on Android 8 through 12L where available. It disappears after two minutes or on return. Leave the stereo app open in Recent apps.
 
@@ -35,7 +37,7 @@ Use [Test BT link](BLUETOOTH.md) on supported stereos to see what Android shares
 
 With **Stereo only** off, open **Bluetooth → Devices**. **Connected now** shows the devices Android reports as connected. If prompted, allow nearby devices to read this list. **Saved (3)**, for example, means three remembered pairings. Tap it to inspect the saved list and **Connected** to switch back. Tap **Manage devices** to open Android’s Bluetooth settings.
 
-In 2.6.2, audio and headset links appear first. A **Data link** can belong to a Bluetooth LE device. An unverified stereo report appears separately and never adds to the count. A connection can exist without music playing. If the phone works in the built-in music tab but Android reports no live connection, open **Stereo Bluetooth**. Some head units keep their connection or speaker route private. Granting internet, contacts or call history access will not expose that route.
+From 2.6.2 onward, audio and headset links appear first. A **Data link** can belong to a Bluetooth LE device. An unverified stereo report appears separately and never adds to the count. A connection can exist without music playing. If the phone works in the built-in music tab but Android reports no live connection, open **Stereo Bluetooth**. Some head units keep their connection or speaker route private. Granting internet, contacts or call history access will not expose that route.
 
 ## Bluetooth audio test
 
@@ -44,7 +46,7 @@ Park first. With a song playing through the stereo’s built-in Bluetooth music 
 The test from 2.4.1 is included in both 2.6 editions. Leave the default launcher unchanged. Switch off **Stereo only** after the test to restore Quiet Drive’s Bluetooth tabs and usual playback controls.
 
 1. In **Settings → Bluetooth app**, choose the built-in Bluetooth app you use for music.
-2. In **Settings → Bluetooth details**, switch **Stereo only** on. In 2.6, Bluetooth and Audio player now open the factory app. In 2.6.1 and 2.6.2, choose **Open stereo** from the prompt for the same test. **Use Quiet Drive** turns Stereo only off and opens the chosen in-app tab. **Cancel** leaves the preference unchanged. Normal player monitoring, media keys in the dashboard and automatic slide are off. Your previous preferences are preserved.
+2. In **Settings → Bluetooth details**, switch **Stereo only** on. In 2.6, Bluetooth and Audio player now open the factory app. In 2.6.1 and later, choose **Open stereo** from the prompt for the same test. **Use Quiet Drive** turns Stereo only off and opens the chosen in-app tab. **Cancel** leaves the preference unchanged. Normal player monitoring, media keys in the dashboard and automatic slide are off. Your previous preferences are preserved.
 3. Tap **Audio player**, select the music-note tab and start playback. On Android 8 through 12L, swipe down from the top and tap **Return to Quiet Drive**. This silent shortcut disappears on return or after two minutes. If notifications or the shade are unavailable, switch through Recent apps if possible. Leave the factory app in Recent apps. Back may pause the phone.
 4. Compare with using the stereo’s Home button. Check whether the phone pauses, and try Play once on the phone with the dashboard visible. Quiet Drive never resumes playback automatically.
 5. For an Android comparison, prepare a track, open **Bluetooth details → Test audio → Start** and immediately select the stereo music tab. Leave it playing for 15 seconds. Switch back using the notification or Recent apps. Wait two seconds for the readings. A missing or delayed sample means retry. Changing screens or pressing Refresh clears the report.

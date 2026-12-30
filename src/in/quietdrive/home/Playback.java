@@ -25,9 +25,10 @@ final class Playback {
     static final class Snapshot {
         final String title,artist,album,player;
         final long duration,position,actions;
-        final boolean allowed,active,playing,canSeek,linked,known,reportedTitle;
+        final boolean allowed,active,playing,canSeek,linked,known,reportedTitle,factory;
 
-        private Snapshot(boolean allowed,Session session,boolean linked,String name,String by) {
+        private Snapshot(boolean allowed,Session session,boolean linked,String name,String by,boolean factory) {
+            this.factory=factory;
             this.linked=linked;
             this.allowed=allowed;
             active=session!=null;
@@ -58,13 +59,17 @@ final class Playback {
     private MediaSessionManager manager;
     private Listener listener;
     private Session selected,direct;
-    private boolean linked;
+    private boolean linked,factory;
     private String linkTitle="",linkArtist="";
 
     // An opt-in comparison must never control a different music app. A title
     // from the optional vendor broadcast cannot create a controller.
     void link(MediaController controller,String title,String artist){
+        link(controller,title,artist,false);
+    }
+    void link(MediaController controller,String title,String artist,boolean factory){
         linked=true;
+        this.factory=factory;
         linkTitle=title;
         linkArtist=artist;
         if(direct!=null&&direct.controller==controller)return;
@@ -79,10 +84,12 @@ final class Playback {
         if(direct!=null)direct.detach();
         direct=null;
         linkTitle=linkArtist="";
-        linked=false;
+        linked=factory=false;
     }
     private Session target(){
         if(!linked)return selected;
+        // This transport supplies no clock, seek state or playback acknowledgement.
+        if(factory)return null;
         Session best=direct;
         for(Session s:watched){
             if(BluetoothLink.bluetooth(s.player)&&s.preferredTo(best))best=s;
@@ -302,7 +309,7 @@ final class Playback {
     }
 
     // No IPC or periodic timers here. The UI can sample while it is visible.
-    Snapshot snapshot(){return new Snapshot(listener!=null,target(),linked,linkTitle,linkArtist);}
+    Snapshot snapshot(){return new Snapshot(listener!=null,target(),linked,linkTitle,linkArtist,factory);}
 
     void seek(long millis) {
         Session s=target();

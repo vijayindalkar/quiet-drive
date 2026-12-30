@@ -137,7 +137,7 @@ public class UpdatePanelTest {
         assertEquals(0,repeats.get());
         await("GitHub releases").performClick();
         assertEquals("https://github.com/vijayindalkar/quiet-drive/releases",activity.getNextStartedActivity().getDataString());
-        await("Reinstall 2.6.2").performClick();
+        await("Reinstall 2.6.3").performClick();
         View confirm=await("Confirm reinstall");
         assertEquals(1,repeats.get());
         assertNull(activity.getNextStartedActivity());

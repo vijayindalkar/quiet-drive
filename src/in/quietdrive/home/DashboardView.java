@@ -91,6 +91,7 @@ final class DashboardView extends ViewGroup {
         layout.playing=music.playing;
         layout.song=music.title;
         layout.secondary=music.artist.isEmpty()?music.album:music.artist;
+        if(music.factory&&layout.secondary.isEmpty())layout.secondary="Factory controls";
         layout.duration=music.duration;layout.elapsed=music.position;
     }
     private final Drawing drawing;
