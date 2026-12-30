@@ -35,7 +35,7 @@ import java.util.concurrent.Executors;
 import static in.quietdrive.home.Dashboard.*;
 
 public final class HomeActivity extends Activity {
-    private static final int RECOMMENDED=-12, UPDATES=-11, CHECKS=-10, GARAGE=-9, SPEED=-8, SPEED_PERMISSION=5403;
+    private static final int THEME_CHECK=-13, RECOMMENDED=-12, UPDATES=-11, CHECKS=-10, GARAGE=-9, SPEED=-8, SPEED_PERMISSION=5403;
     private static final String OBD_ADDRESS="obdAddress";
     private static final int PHONE=-7, PLAYER_PAGE=-6, BT_PAGE=-5, DETAILS=-4, HOME=-3, PREFS=-2, DRAWER=-1;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -92,6 +92,7 @@ public final class HomeActivity extends Activity {
         if(page==CHECKS)checks();
         else if(page==PREFS)settings();
         else if(page==RECOMMENDED)recommended();
+        else if(page==THEME_CHECK)themeCheck();
         else if(page==DETAILS){if(audioCheck==null||!audioCheck.pending())bluetoothDetails();}
         else if(page==GARAGE)themes();
         else if(page==SPEED)speedSettings();
@@ -174,7 +175,7 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onDestroy(){link.stop();if(returnPosted)ReturnShortcut.clear(this);leave();worker.shutdownNow();super.onDestroy();}
     @Override public void onBackPressed(){
-        if(page==DETAILS||page==SPEED||page==CHECKS||page==UPDATES||page==RECOMMENDED)settings();
+        if(page==DETAILS||page==SPEED||page==CHECKS||page==UPDATES||page==RECOMMENDED||page==THEME_CHECK)settings();
         else if((page==BLUETOOTH||page==EQUALIZER)&&previous==CHECKS)checks();
         else if(page==GARAGE&&previous==PLAYER_PAGE)tab(PLAYER,false);
         else if(page==GARAGE&&previous==BT_PAGE)tab(BLUETOOTH,false);
@@ -315,7 +316,7 @@ public final class HomeActivity extends Activity {
     private void act(int id,boolean held) {
         if(dashboard!=null)dashboard.cancelAutomatic();
         if(stereoOnly()){
-            if(id==PLAYER||(id==BLUETOOTH&&!held)){stock();return;}
+            if(id==PLAYER||(id==BLUETOOTH&&!held)){choosePlayer(id);return;}
             if(id==PLAY||id==PREV||id==NEXT)return;
         }
         switch(id) {
@@ -331,6 +332,20 @@ public final class HomeActivity extends Activity {
             case PREV:mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS);break;
             case NEXT:mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT);break;
         }
+    }
+    private void choosePlayer(int id){
+        new android.app.AlertDialog.Builder(this,palette.light?android.R.style.Theme_Material_Light_Dialog_Alert:
+                android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Stereo only is on")
+            .setMessage("Use Quiet Drive to restore both tabs and turn off Stereo only. Open stereo keeps the current setting.")
+            .setNegativeButton("Cancel",null)
+            .setNeutralButton("Open stereo",(dialog,which)->{if(active&&page==HOME)stock();})
+            .setPositiveButton("Use Quiet Drive",(dialog,which)->{
+                if(!active||page!=HOME)return;
+                prefs.edit().putBoolean("stereoOnly",false).apply();
+                syncPlayer();
+                tab(id,false);
+            }).show();
     }
     private void enumerate(Received done) {
         final int request=++generation;
@@ -550,8 +565,8 @@ public final class HomeActivity extends Activity {
             linkButton.setTextColor(palette.accent);
             addRow(body,linkButton,test,mode);
         }else addRow(body,test,mode);
-        TextView reading=note(stereoOnly()?"Bluetooth and Audio player open the factory app. Turn Stereo only off to test the link. "+returnHint():
-                "If music pauses on Home, try Stereo only. It turns off player monitoring, controls and automatic slide. Both audio tabs open the stereo app.");
+        TextView reading=note(stereoOnly()?"Choose Open stereo from either audio tab. Turn Stereo only off to restore both Quiet Drive tabs. "+returnHint():
+                "If music pauses on Home, try Stereo only. It turns off player monitoring, controls and automatic slide. Both audio tabs will offer a choice of player.");
         reading.setTextColor(palette.ink);
         reading.setBackground(shape(palette.panel,palette.line));
         body.addView(reading);
@@ -564,7 +579,7 @@ public final class HomeActivity extends Activity {
             linkStatus=note("");
             linkStatus.setTextColor(palette.ink);
             body.addView(linkStatus);
-            reading.setText("Park first. Test BT link checks what Android shares. Stereo only opens the factory app and hides Quiet Drive controls.");
+            reading.setText("Park first. Test BT link checks what Android shares. Stereo only offers the factory app and hides Home controls.");
         }
         TextView phones=note("Checking phone data…");
         body.addView(phones);
@@ -645,7 +660,7 @@ public final class HomeActivity extends Activity {
         new android.app.AlertDialog.Builder(this,palette.light?android.R.style.Theme_Material_Light_Dialog_Alert:
                 android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Test audio while parked")
-            .setMessage("Start opens Stereo Bluetooth. Tap its music note and play. Wait 15 seconds. "+returnHint()+"\n\nTwo Android checks read music activity, volume and player counts. Nothing is recorded or sent.")
+            .setMessage("Start opens Stereo Bluetooth. Tap its music note and play. Wait 15 seconds. Back can pause your phone. "+returnHint()+"\n\nTwo Android checks read music activity, volume and player counts. Nothing is recorded or sent.")
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Start",(dialog,which)->{
                 if(!active||page!=DETAILS||audioCheck==null||!reading.isAttachedToWindow())return;
@@ -913,6 +928,28 @@ public final class HomeActivity extends Activity {
         row.addView(action,px(128),px(60));
         body.addView(row,-1,-2);
     }
+    private void themeCheck(){
+        page=THEME_CHECK;
+        LinearLayout main=frame("Theme check",button("Refresh",this::themeCheck));
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout body=layout(true);
+        scroll.addView(body,-1,-2);
+        main.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        TextView heading=note("Theme candidate  ·  Comparing with V7.3.8.125.220924_theme_100");
+        heading.setTextColor(palette.accent);
+        body.addView(heading);
+        TextView report=note("Checking local app details…");
+        report.setTextColor(palette.ink);
+        report.setBackground(shape(palette.panel,palette.line));
+        body.addView(report);
+        body.addView(note("Listed means a component or configuration entry was found. Access and playback still need testing. Results stay on the stereo."));
+        addRow(body,button("Bluetooth details",this::bluetoothDetails));
+        int request=generation;
+        worker.execute(()->{
+            String text=ThemeCheck.read(getApplicationContext());
+            runOnUiThread(()->{if(request==generation&&page==THEME_CHECK)report.setText(text);});
+        });
+    }
     void settings() {
         page=PREFS;
         LinearLayout frame=frame("Settings",button("Setup & checks",this::checks));
@@ -929,7 +966,8 @@ public final class HomeActivity extends Activity {
         addRow(body,button("Vehicle speed    "+(prefs.contains(OBD_ADDRESS)?"On":"Off"),this::speedSettings),
             button("Bluetooth details",this::bluetoothDetails));
         addRow(body,toggle("Wi-Fi shortcut","wifiShortcut",true),button("Recommended apps",this::recommended));
-        addRow(body,button("Bluetooth app",()->list(BLUETOOTH)),button("Equalizer app",()->list(EQUALIZER)));
+        addRow(body,button("Theme check",this::themeCheck),button("Bluetooth app",()->list(BLUETOOTH)),
+            button("Equalizer app",()->list(EQUALIZER)));
         Button playbackControls=toggle("Playback controls","transport",true);
         Button songAccess=button("Song access",this::allowSongs);
         if(stereoOnly()){

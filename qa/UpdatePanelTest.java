@@ -137,7 +137,7 @@ public class UpdatePanelTest {
         assertEquals(0,repeats.get());
         await("GitHub releases").performClick();
         assertEquals("https://github.com/vijayindalkar/quiet-drive/releases",activity.getNextStartedActivity().getDataString());
-        await("Reinstall 2.6").performClick();
+        await("Reinstall 2.6.1").performClick();
         View confirm=await("Confirm reinstall");
         assertEquals(1,repeats.get());
         assertNull(activity.getNextStartedActivity());
@@ -154,12 +154,12 @@ public class UpdatePanelTest {
             if(mode==UpdatePanel.Mode.STABLE)return null;
             if(mode!=UpdatePanel.Mode.LATEST)throw new IOException();
             Files.write(file.toPath(),new byte[]{1,2,3});
-            return new UpdatePanel.Download("2.6.1",true);
+            return new UpdatePanel.Download("2.6.2",true);
         });
         await("No newer stable release");
         assertEquals(1,requests.get());
         await("Latest including tests").performClick();
-        await("Quiet Drive 2.6.1 (test build)");
+        await("Quiet Drive 2.6.2 (test build)");
         assertEquals(2,requests.get());
         assertNull(activity.getNextStartedActivity());
         await("Install test build").performClick();

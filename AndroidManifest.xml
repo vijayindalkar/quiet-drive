@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="in.quietdrive.home" android:versionCode="11" android:versionName="2.6">
+    package="in.quietdrive.home" android:versionCode="12" android:versionName="2.6.1">
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
     <uses-feature android:name="android.hardware.telephony" android:required="false"/>
@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <queries>
+        <package android:name="com.dofun.variety"/>
         <package android:name="com.android.bluetooth"/>
         <package android:name="com.tw.bt"/>
         <intent>
@@ -25,6 +26,10 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
         </intent>
     </queries>
     <application android:label="Quiet Drive" android:icon="@drawable/ic_quiet"

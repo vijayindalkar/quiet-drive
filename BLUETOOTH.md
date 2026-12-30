@@ -1,6 +1,17 @@
-# Bluetooth link test · 2.6
+# Bluetooth link test · 2.6 and 2.6.1
 
 [Stable downloads](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6) · [Setup](SETUP.md)
+
+## Compare the installed launcher
+
+In **2.6.1**, tap **Settings → Theme check** while parked. No other APK is needed. Keep the factory launcher installed and leave your Home default unchanged. Results stay on the stereo. Use **Refresh** to repeat the comparison.
+
+- The version comparison uses the 7.3.8 build name. A base match lacks the exact suffix. A separate signer check compares the current certificate with [Theme 9.7.2](https://github.com/cbkii/ts-theme/blob/main/docs/FEASIBILITY.md). Matching certificates do not imply identical features.
+- The media permission belongs to the displayed app. A listener or service listed in the report may lack access. The custom Cardoor service and the Android media browser are distinct. A Bluetooth reference in a display configuration can mean an icon alone. The separate music shortcut check looks for the specific TS20 activity on a system Bluetooth app. A negative result says nothing about other screens.
+- The check uses Android package information and looks for one Bluetooth package name in the known launcher's public display configuration. It never launches or binds to Theme, sends media commands, reads phone records or requests a new permission. Android can limit the results.
+- To check live updates, leave the factory player open in Recent apps, switch to the original Theme dashboard and change tracks once on the phone. Watch whether the title changes. A theme preview cannot answer this. If a **Media mode** setting exists, note the current option without changing it. Compare with **Test BT link** below. Song titles, contacts and device IDs are unnecessary.
+
+With **Stereo only** enabled, tap either audio tab and choose **Use Quiet Drive** to restore both tabs. **Open stereo** preserves Stereo only. The existing setting in **Bluetooth details** works on both releases.
 
 ## First run while parked
 

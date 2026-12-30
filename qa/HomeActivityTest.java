@@ -821,6 +821,10 @@ public class HomeActivityTest {
         assertNull(activity.getNextStartedActivity());
         for(String label:new String[]{"Bluetooth","Audio player"}){
             tap(label);
+            assertNull(activity.getNextStartedActivity());
+            ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+            ShadowLooper.idleMainLooper();
+            assertTrue(prefs.getBoolean("stereoOnly",false));
             assertEquals(stock,activity.getNextStartedActivity().getComponent());
             controller.pause().newIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)).resume();
             assertNull(find(content(),"Play or pause"));
@@ -836,6 +840,40 @@ public class HomeActivityTest {
         tap("Bluetooth");get("Devices");
         assertTrue(prefs.getBoolean("slide",false));
         assertTrue(prefs.getBoolean("transport",false));
+    }
+    @Test public void cancelKeepsStereoOnlyAndUseQuietDriveRestoresEitherTab(){
+        ShadowActivity activity=Shadow.extract(app);
+        ShadowAudioManager audio=Shadow.extract(app.getSystemService(AudioManager.class));
+        for(String label:new String[]{"Bluetooth","Audio player"}){
+            prefs.edit().putBoolean("stereoOnly",true).apply();
+            app.showHome();
+            tap(label);
+            ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+            ShadowLooper.idleMainLooper();
+            assertTrue(prefs.getBoolean("stereoOnly",false));
+            assertNull(activity.getNextStartedActivity());
+            tap(label);
+            ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            ShadowLooper.idleMainLooper();
+            assertFalse(prefs.getBoolean("stereoOnly",true));
+            get("Bluetooth".equals(label)?"Devices":"Stereo Bluetooth");
+            assertNull(activity.getNextStartedActivity());
+        }
+        assertNull(audio.getLastAudioFocusRequest());
+        assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+    }
+    @Test public void themeCheckCanRefreshAndReturnWithoutLaunchingAnApp() throws Exception {
+        tap("Settings");tap("Theme check");
+        await(()->find(content(),"Theme unavailable")!=null);
+        tap("Refresh");
+        await(()->find(content(),"Theme unavailable")!=null);
+        tap("Refresh");
+        app.onBackPressed();
+        ShadowLooper.idleMainLooper();
+        get("Setup & checks");
+        assertNull(find(content(),"Theme unavailable"));
+        ShadowActivity activity=Shadow.extract(app);
+        assertNull(activity.getNextStartedActivity());
     }
     @Test public void audioCheckCanceledByOwnerDoesNotLaunchAnApp() throws Exception {
         install("test.suite","Bluetooth");

@@ -1,14 +1,14 @@
-# Building Quiet Drive 2.6
+# Building Quiet Drive 2.6.1
 
 Run these commands in the launcher folder. Neither build connects to a stereo.
 
 ```sh
 ./build.sh
 ./build.sh --static
-(cd dist && shasum -a 256 -c QuietDrive-2.6.apk.sha256 QuietDrive-2.6-Static.apk.sha256)
+(cd dist && shasum -a 256 -c QuietDrive-2.6.1.apk.sha256 QuietDrive-2.6.1-Static.apk.sha256)
 ```
 
-The signed outputs are `dist/QuietDrive-2.6.apk` and `dist/QuietDrive-2.6-Static.apk`. Both use `in.quietdrive.home`, version code 11 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
+The signed outputs are `dist/QuietDrive-2.6.1.apk` and `dist/QuietDrive-2.6.1-Static.apk`. Both use `in.quietdrive.home`, version code 12 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
 
 ## Tools
 
