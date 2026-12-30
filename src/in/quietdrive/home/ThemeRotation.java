@@ -1,5 +1,6 @@
 package in.quietdrive.home;
 
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -8,13 +9,38 @@ import static in.quietdrive.home.Dashboard.*;
 
 /** A single UI callback. Keep the deadline while suspended and skip missed intervals. */
 final class ThemeRotation implements Runnable {
-    private static final long PERIOD=15*60_000L;
+    enum Interval {
+        OFF(0,"Off"), SECONDS_30(30,"30 sec"), MINUTES_5(300,"5 min"),
+        MINUTES_10(600,"10 min"), MINUTES_15(900,"15 min");
+
+        final int seconds;
+        final String label;
+        Interval(int seconds,String label){this.seconds=seconds;this.label=label;}
+
+        static Interval read(SharedPreferences prefs){
+            // Before 2.6.9 the only enabled interval was 15 minutes.
+            if(!prefs.getBoolean("shuffle",false))return OFF;
+            int saved=prefs.getInt("shuffleSeconds",MINUTES_15.seconds);
+            for(Interval interval:values())if(interval.seconds==saved)return interval;
+            return OFF;
+        }
+        void save(SharedPreferences prefs){
+            prefs.edit().putBoolean("shuffle",this!=OFF).putInt("shuffleSeconds",seconds).apply();
+        }
+    }
+
+    private final long period;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Runnable change;
-    private long due=SystemClock.uptimeMillis()+PERIOD;
+    private long due;
     private boolean queued;
 
-    ThemeRotation(Runnable change){this.change=change;}
+    ThemeRotation(Interval interval,Runnable change){
+        if(interval==Interval.OFF)throw new IllegalArgumentException("Shuffle is off");
+        this.change=change;
+        period=interval.seconds*1000L;
+        due=SystemClock.uptimeMillis()+period;
+    }
 
     void ready(boolean eligible){
         if(eligible==queued)return;
@@ -30,7 +56,7 @@ final class ThemeRotation implements Runnable {
     }
     @Override public void run(){
         queued=false;
-        due=SystemClock.uptimeMillis()+PERIOD;
+        due=SystemClock.uptimeMillis()+period;
         change.run();
     }
 

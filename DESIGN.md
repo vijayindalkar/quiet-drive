@@ -10,7 +10,7 @@
 
 A flat list of saved pairings made it hard to identify the phone currently connected. **Connected now** leads with live devices. **Saved** shows the number of remembered pairings. If Android cannot identify a live connection, the screen points to the factory Bluetooth app.
 
-The landscape gallery fits 12 themes in four columns and three rows. Animated offers **Shuffle themes · 15 min** as a separate switch. It preserves light or dark mode and leaves the controls, player and speed reader in place. The default is off.
+The landscape gallery fits 12 themes in four columns and three rows. In Animated, **Shuffle themes** displays the current timer. The picker offers 30 seconds and 5, 10 or 15 minutes, with a separate Off button. It preserves light or dark mode and leaves the controls, player and speed reader in place. The default is off.
 
 ## What needed work
 

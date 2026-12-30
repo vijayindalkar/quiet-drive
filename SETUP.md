@@ -21,11 +21,13 @@ The **Wi-Fi** icon on Home opens Android’s Wi-Fi chooser or settings. Enter pa
 
 In **Settings → Recommended apps**, choose **Play Store** beside **Google Maps Go**. If the store is unavailable, Quiet Drive tries the same [Google Play listing](https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite) in a browser. Install while parked and return here to tap **Open**. Google Maps Go requires Chrome. Device compatibility is shown by Google Play. The full Google Maps app is separate.
 
+On Android 7 and later **Termux → Download APK** opens [F-Droid’s universal Termux 0.118.3 APK](https://f-droid.org/repo/com.termux_1002.apk) in your browser (108 MiB). Install while parked. For future updates use [the same F-Droid source](https://f-droid.org/packages/com.termux/) for Termux and its plugins. A terminal alone does not enable wireless debugging. On Android 8.1 the [standard ADB over Wi-Fi procedure](https://developer.android.com/tools/adb#wireless) requires an authorized initial USB connection. No debugging is required for Bluetooth playback.
+
 The list also includes [Tanmay’s four recommendations](https://github.com/mrtanmaypandey/car-home/blob/v1.5.0/README.md#recommended-apps). Tap **Open** for an installed app, or **GitHub** to review its publisher and release assets. Choose [NewPipe](https://github.com/TeamNewPipe/NewPipe/releases/latest) for video while parked, [Metrolist](https://github.com/MetrolistGroup/Metrolist/releases/latest) for streaming, [Auxio](https://github.com/OxygenCobalt/Auxio/releases/latest) for local music, or [LocalSend](https://github.com/localsend/localsend/releases/latest) to transfer files on the same network. These apps are optional and update independently.
 
-## Try the photo finish and rolling themes in 2.6.8
+## Try the photo finish and rolling themes in 2.6.9
 
-While parked, turn on **Show car** and **Car animation** in Animated. Choose **Themes → Flash Red**, then **Themes → Storm Blue**. Flash Red rolls away first. Storm Blue drives in and settles. Choosing the same rolling car again replays its entrance. Automatic shuffle uses the same change every 15 minutes. Changing the light or dark setting alone skips the motion. Back finishes a change immediately and leaves the selected car in place.
+While parked, turn on **Show car** and **Car animation** in Animated. Choose **Themes → Flash Red**, then **Themes → Storm Blue**. Flash Red rolls away first. Storm Blue drives in and settles. Choosing the same rolling car again replays its entrance. Automatic shuffle uses the same transition at the interval you choose. Changing the light or dark setting alone skips the motion. Back finishes a change immediately and leaves the selected car in place.
 
 WagonR, Flash Red, Storm Blue, Dinoco, Copper, Pacific and Pearl have five expressions. Leave the dashboard open for 45 seconds to see all five, including each car’s signature gesture. The other five themes use a moving checkered flag over a fixed portrait. With motion disabled, themes switch immediately.
 
@@ -33,13 +35,15 @@ While parked, tap the red **lightning bolt** next to **Audio player**. Animated 
 
 With OBD speed enabled, animations require a fresh zero reading and stop if it changes. The entrance is skipped if the adapter is reconnecting when you choose a car. With OBD off, the app cannot detect movement. Use the button only while parked.
 
-## Bluetooth player in 2.6.8
+## Bluetooth player in 2.6.9
 
 Choose the factory player under **Settings → Bluetooth app** first. Keep **Stereo only** off. On a supported system, tap **Audio player → Link Bluetooth → Use Bluetooth**. To switch back to local Android players, tap **Settings → Bluetooth details → BT player On**. This mode starts off and resets when you choose a different Bluetooth app or enable Stereo only.
 
 On a recognized T3 p1 system, **Factory controls** appears in Audio player. Start playback through **Stereo Bluetooth** once and leave that app open. Return using the notification or Recent apps. Try **Next** once, then use Quiet Drive’s **Home** tab. Check the phone timer and the speakers separately. If **No factory match** appears in Bluetooth details, Quiet Drive keeps the Android player path. No permissions or firmware changes can force a match.
 
-The [parked walkthrough](BLUETOOTH.md) covers the music screen and the optional title request. Ordinary Bluetooth launches also offer a silent return shortcut on Android 8 through 12L where available. It disappears after two minutes or on return. Leave the stereo app open in Recent apps.
+To keep Home updated, turn on **Settings → Bluetooth details → Auto titles**. This optional feature checks for a title about every ten seconds on Home and Audio player. Other apps can receive the stereo’s reply. For a single request, use **Request title** instead.
+
+From **Audio player → Stereo Bluetooth**, expand the return notification and choose **Quiet Drive Home** to bypass both factory Back arrows. The [parked walkthrough](BLUETOOTH.md) covers the music screen and the tests. Ordinary Bluetooth launches also offer a silent return shortcut on Android 8 through 12L where available. It disappears after two minutes or on return. Leave the stereo app open in Recent apps.
 
 ## Factory Bluetooth data
 
@@ -73,7 +77,9 @@ Tap the striped icon to open **Themes**. Choose a car, then reopen **Themes** an
 
 Select **WagonR** in **Themes** to see the pearl white sport design. In stable 2.6 Animated, turn **Car animation** on and leave **Automatic slide** off. Stay on Home for 12 seconds to catch two winks, 10 seconds apart. If a speed reader is selected, motion requires a fresh reading of 0 km/h. Doc Hudson, Luigi, Ramone, Fillmore and Flo are still portraits. Static keeps every car and the text still.
 
-In Animated, **Settings → Shuffle themes · 15 min** is off by default. Turn it on to choose a different theme every 15 minutes of device uptime. The app waits for Home to be visible and idle and, with a speed reader configured, for a fresh zero-speed reading. It keeps your light or dark mode. Picking a theme manually restarts the timer. Car animation and shuffle are separate switches.
+In Animated, open **Settings → Shuffle themes** and pick **30 sec**, **5 min**, **10 min**, **15 min** or **Off**. A check mark shows the current choice. The timer is off by default. Upgrading keeps the existing 15-minute setting if shuffle was on. Changing the interval starts a full countdown on return to Home. Back leaves your choice unchanged.
+
+The timer uses device uptime. The app waits for Home to be visible and idle and, with a speed reader configured, for a fresh zero-speed reading. It keeps your light or dark mode. Picking a theme manually restarts the timer. You can turn off car animation and still shuffle themes. Static has no shuffle timer.
 
 ## Start with your iPhone
 

@@ -251,6 +251,124 @@ public class FactoryPlayerTest {
         commands(8,7,8,6);
         assertNull(activity.getNextStartedActivity());
     }
+    private void advance(long millis){
+        ShadowLooper.getShadowMainLooper().idleFor(millis,TimeUnit.MILLISECONDS);
+    }
+    private String homeTitle(){
+        DashboardView dashboard=ReflectionHelpers.getField(app,"dashboard");
+        Playback.Snapshot current=ReflectionHelpers.getField(dashboard,"music");
+        assertFalse(current.known);
+        return current.title;
+    }
+    private void enableTitles() throws Exception {
+        linkPlayer();
+        tap("Bluetooth details");settle();
+        tap("Auto titles    Off");confirm(true);
+        shown("Auto titles    On");
+        advance(12000);
+        commands();
+        app.showHome();
+        controller.windowFocusChanged(true);
+    }
+    @Test public void titlePollingHasSeparateConsentAndRequiresAVerifiedPlayer() throws Exception {
+        linkPlayer();
+        tap("Bluetooth details");settle();
+        tap("Auto titles    Off");confirm(false);
+        shown("Auto titles    Off");
+        app.showHome();controller.windowFocusChanged(true);
+        advance(12000);commands();
+        tap("Audio player");tap("Bluetooth details");settle();
+        tap("Auto titles    Off");confirm(true);
+        controller.pause().resume();settle();
+        assertFalse(app.factoryPlayer());
+        app.showHome();controller.windowFocusChanged(true);
+        advance(30000);commands();
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void autoTitleRefreshIsContinuousAndExpiresOnMissedReplies() throws Exception {
+        enableTitles();
+        advance(1499);commands();
+        advance(1);commands(8);
+        report("First track");
+        assertEquals("First track",homeTitle());
+        advance(10000);commands(8,8);
+        assertEquals("First track",homeTitle());
+        report("Second track");
+        assertEquals("Second track",homeTitle());
+        assertFalse(prefs.getAll().toString().contains("Second track"));
+        advance(29999);commands(8,8,8,8);
+        assertEquals("Second track",homeTitle());
+        advance(1);assertEquals("",homeTitle());
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void automaticRefreshAfterSkipWaitsForCancelledReply() throws Exception {
+        enableTitles();
+        advance(1500);
+        tap("Next track");commands(8,7);
+        advance(1600);report("Old title");
+        assertEquals("",homeTitle());
+        advance(2399);commands(8,7);
+        advance(1);commands(8,7,8);
+        report("New title");
+        assertEquals("New title",homeTitle());
+        tap("Audio player");shown("New title");
+        tap("Previous");
+        advance(1499);commands(8,7,8,6);
+        advance(1);commands(8,7,8,6,8);
+        report("Earlier title");shown("Earlier title");
+        tap("Home");assertEquals("Earlier title",homeTitle());
+    }
+    @Test public void titlePollingStopsOnFocusLossAndDisconnectAndCanBeDisabled() throws Exception {
+        enableTitles();
+        advance(1500);
+        controller.windowFocusChanged(false);
+        report("Ignore this");advance(30000);commands(8);
+        assertEquals("",homeTitle());
+        controller.windowFocusChanged(true);advance(1500);commands(8,8);
+        report("Visible");assertEquals("Visible",homeTitle());
+        app.sendBroadcast(new Intent(BluetoothLink.DISCONNECTED));
+        advance(30000);commands(8,8);assertEquals("",homeTitle());
+        app.sendBroadcast(new Intent(BluetoothLink.CONNECTED));
+        advance(1500);commands(8,8,8);
+        report("Another title");
+        tap("Audio player");shown("Another title");
+        tap("Bluetooth details");settle();
+        tap("Auto titles    On");
+        app.showHome();advance(30000);commands(8,8,8);
+        assertEquals("",homeTitle());
+        assertFalse(prefs.contains("autoTitlePlayer"));
+    }
+    @Test public void autoTitlesResumeOnlyAfterReverificationAndUnlinkResetsConsent() throws Exception {
+        enableTitles();advance(1500);commands(8);
+        controller.pause();report("Background");advance(30000);commands(8);
+        controller.resume();match();controller.windowFocusChanged(true);
+        assertEquals("",homeTitle());
+        advance(1500);commands(8,8);
+        tap("Audio player");tap("Bluetooth details");settle();
+        tap("BT player    On");
+        assertFalse(prefs.contains("autoTitlePlayer"));
+        app.showHome();advance(30000);commands(8,8);
+    }
+    @Test public void directHomeActionLeavesFactoryTaskAloneAndNeverSendsPlay() throws Exception {
+        linkPlayer();tap("Stereo Bluetooth");
+        Intent music=activity.getNextStartedActivity();
+        assertTrue((music.getFlags()&Intent.FLAG_ACTIVITY_NEW_TASK)!=0);
+        ShadowNotificationManager shade=Shadow.extract(app.getSystemService(NotificationManager.class));
+        Notification note=shade.getNotification(ReturnShortcut.ID);
+        assertEquals(1,note.actions.length);
+        assertEquals("Quiet Drive Home",note.actions[0].title.toString());
+        controller.pause();
+        note.actions[0].actionIntent.send();
+        Intent back=activity.getNextStartedActivity();
+        assertEquals(ReturnShortcut.RETURN_HOME,back.getAction());
+        controller.newIntent(back).resume();
+        match();advance(15000);
+        shown("Next track");
+        assertNull(shade.getNotification(ReturnShortcut.ID));
+        assertTrue(app.getIntent().hasCategory(Intent.CATEGORY_HOME));
+        commands();
+        assertNull(activity.getNextStartedActivity());
+    }
     @Test public void musicOnlyOnManualAudioShortcutAndReturnLeavesPairingAlone() throws Exception {
         linkPlayer();
         tap("Stereo Bluetooth");
@@ -260,7 +378,7 @@ public class FactoryPlayerTest {
         ShadowNotificationManager shade=Shadow.extract(app.getSystemService(NotificationManager.class));
         Notification note=shade.getNotification(ReturnShortcut.ID);
         assertNotNull(note);
-        assertTrue(note.actions==null||note.actions.length==0);
+        assertEquals(1,note.actions.length);
         controller.pause();
         note.contentIntent.send();
         Intent back=activity.getNextStartedActivity();

@@ -9,8 +9,28 @@ process.chdir(path.resolve(__dirname,'..'));
     const page=await browser.newPage({viewport:{width:1410,height:938},reducedMotion:'no-preference'});
     const click=name=>page.locator('[data-do="'+name+'"]').last().click({timeout:3000});
     const theme=()=>page.locator('#viewport').getAttribute('data-theme');
-    const shuffle='pref-Shuffle themes · 15 min';
-    const shuffleButton=page.locator('[data-do="'+shuffle+'"]');
+    const shuffleButton=page.locator('[data-do="shuffle"]');
+    const shuffleLabels=new Map([[30,'30 sec'],[300,'5 min'],[600,'10 min'],[900,'15 min'],[0,'Off']]);
+    const picker=page.getByRole('dialog',{name:'Shuffle themes'});
+    const openShuffle=async current=>{
+      assert.equal(await shuffleButton.locator('span').textContent(),shuffleLabels.get(current));
+      await click('shuffle');
+      const options=picker.locator('.shuffle-options button');
+      assert.deepEqual(await options.evaluateAll(buttons=>buttons.map(b=>b.firstChild.textContent)),[...shuffleLabels.values()]);
+      assert.equal(await picker.locator('[aria-pressed=true]').getAttribute('data-do'),'shuffle-'+current);
+      assert.ok(await picker.locator('[aria-pressed=true]').evaluate(b=>document.activeElement===b));
+      assert.ok(await picker.evaluate(dialog=>[dialog,dialog.querySelector('.grid')].every(
+        el=>el.scrollHeight<=el.clientHeight && el.scrollWidth<=el.clientWidth)));
+    };
+    const selectShuffle=async(previous,seconds)=>{
+      await click('settings');
+      await openShuffle(previous);
+      await click('shuffle-'+seconds);
+      assert.ok(await picker.isHidden());
+      assert.ok(await shuffleButton.evaluate(button=>document.activeElement===button));
+      assert.equal(await shuffleButton.locator('span').textContent(),shuffleLabels.get(seconds));
+      await click('back');
+    };
     const interval=15*60*1000;
     const check=async name=>{
       await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].filter(i=>i.src).map(i=>i.decode()))});
@@ -51,13 +71,19 @@ process.chdir(path.resolve(__dirname,'..'));
       const dialog=page.getByRole('dialog',{name:'Recommended apps'});
       await trigger.click({timeout:3000});
       const links=dialog.getByRole('link');
-      assert.equal(await links.count(),5);
+      assert.equal(await links.count(),6);
       const maps=links.first();
       assert.match(await maps.innerText(),/Google Maps Go.*Requires Chrome.*Play Store/s);
       assert.equal(await maps.getAttribute('href'),'https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite');
       assert.equal(await maps.getAttribute('target'),'_blank');
       assert.match(await maps.getAttribute('rel'),/noopener noreferrer/);
       assert.ok(await maps.isVisible());
+      const termux=links.nth(1);
+      assert.match(await termux.innerText(),/Termux.*Terminal · F-Droid · 108 MiB.*Download APK/s);
+      assert.equal(await termux.getAttribute('href'),'https://f-droid.org/repo/com.termux_1002.apk');
+      assert.equal(await termux.getAttribute('target'),'_blank');
+      assert.match(await termux.getAttribute('rel'),/noopener noreferrer/);
+      assert.ok(await termux.isVisible());
       for(const [app,repo] of Object.entries({LocalSend:'localsend/localsend',Auxio:'OxygenCobalt/Auxio',
           Metrolist:'MetrolistGroup/Metrolist',NewPipe:'TeamNewPipe/NewPipe'})){
         const link=dialog.getByRole('link',{name:new RegExp('^'+app)});
@@ -66,9 +92,14 @@ process.chdir(path.resolve(__dirname,'..'));
         assert.match(await link.getAttribute('rel'),/noopener/);
         assert.ok(await link.isVisible());
       }
-      assert.ok(await dialog.evaluate(d=>[d,d.querySelector('.grid')].every(el=>
-        el.scrollHeight<=el.clientHeight && el.scrollWidth<=el.clientWidth)));
-      await check('recommended-'+edition.toLowerCase());
+      const original=page.viewportSize();
+      for(const size of [original,{width:390,height:844}]){
+        await page.setViewportSize(size);
+        assert.ok(await dialog.evaluate(d=>[d,d.querySelector('.grid'),...d.querySelectorAll('a')].every(el=>
+          el.scrollHeight<=el.clientHeight && el.scrollWidth<=el.clientWidth)));
+        await check('recommended-'+edition.toLowerCase()+(size===original?'':'-compact'));
+      }
+      await page.setViewportSize(original);
       await click('close');
       assert.ok(await trigger.evaluate(b=>document.activeElement===b));
     };
@@ -305,11 +336,8 @@ process.chdir(path.resolve(__dirname,'..'));
     await phase(10000,false);
     // Shuffle survives reload, resets on a manual choice and changes only idle Home.
     await page.emulateMedia({reducedMotion:'no-preference'});
-    await click('settings');
-    assert.equal(await shuffleButton.getAttribute('aria-pressed'),'false');
-    await click(shuffle);
-    assert.equal(await shuffleButton.getAttribute('aria-pressed'),'true');
-    await click('back');await click('brightness');await selected('wagon',true);
+    await selectShuffle(0,900);
+    await click('brightness');await selected('wagon',true);
     await page.reload();
     await page.clock.fastForward(interval-1);await selected('wagon',true);
     await page.clock.runFor(1);
@@ -351,10 +379,48 @@ process.chdir(path.resolve(__dirname,'..'));
     await click('static');
     const stillTheme=await theme();
     await page.clock.fastForward(interval*2);assert.equal(await theme(),stillTheme);
-    await click('animated');await click('settings');await click(shuffle);await click('back');
+    await click('animated');await selectShuffle(900,0);
     await page.reload();await page.clock.fastForward(interval+10);
     assert.equal(await theme(),stillTheme);
+
+    // Changing intervals discards the previous deadline. Re-selecting or
+    // dismissing the current setting must leave its remaining time intact.
+    const expectSwap=async ms=>{
+      const before=await theme();
+      await page.clock.fastForward(ms-1);
+      assert.equal(await theme(),before);
+      await page.clock.runFor(1);
+      assert.notEqual(await theme(),before);
+    };
+    await selectShuffle(0,30);
+    await page.reload();
+    await expectSwap(30000);
+    await page.clock.fastForward(18000);
+    await click('settings');await openShuffle(30);await check('shuffle');
+    await page.setViewportSize({width:390,height:844});await check('shuffle-compact');
+    await page.keyboard.press('Escape');
+    await openShuffle(30);await click('shuffle-30');await click('back');
+    await page.setViewportSize({width:1280,height:846});
+    await expectSwap(12000);
+    await page.clock.fastForward(29000);
+    await selectShuffle(30,300);await expectSwap(300000);
+    await selectShuffle(300,600);await expectSwap(600000);
+    await selectShuffle(600,0);
+    const disabled=await theme();
+    await page.clock.fastForward(interval*2);assert.equal(await theme(),disabled);
+
+    // Legacy on/off values and unexpected data remain safe after upgrading.
+    for(const [raw,current] of [['on',900],['off',0],['-1',0]]){
+      await page.evaluate(value=>localStorage.setItem('quietdrive.preview.shuffle',value),raw);
+      await page.reload();await click('settings');await openShuffle(current);
+      await click('close');await click('back');
+      if(current)await expectSwap(interval);
+      else {
+        const unchanged=await theme();
+        await page.clock.fastForward(interval+1);assert.equal(await theme(),unchanged);
+      }
+    }
     assert.deepEqual(issues,[]);
-    console.log('Offline browser checks passed · Wi-Fi visibility, recommended apps, stable, test and reinstall links, connected and saved devices, 12 themes in dark and light, faint scenery, 15-minute shuffle and deferral, playback layout, 10-second motion interval, hidden pause, still, marquee, speed, automatic slide, contacts, dial pad, player, private mode, preference memory and reduced motion');
+    console.log('Offline browser checks passed · Wi-Fi visibility, recommended apps, stable, test and reinstall links, connected and saved devices, 12 themes in dark and light, faint scenery, 30 sec / 5 / 10 / 15 min shuffle, Off, legacy preferences and deferral, playback layout, 10-second motion interval, hidden pause, still, marquee, speed, automatic slide, contacts, dial pad, player, private mode, preference memory and reduced motion');
   }catch(e){console.error(issues);throw e}finally{await browser.close()}
 })().catch(e=>{console.error(e.stack.slice(0,990));process.exitCode=1});

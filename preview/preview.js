@@ -8,9 +8,15 @@ const themeKey = 'quietdrive.preview.theme';
 const shuffleKey = 'quietdrive.preview.shuffle';
 const wifiKey = 'quietdrive.preview.wifiShortcut';
 const wifiLabel = 'Wi-Fi shortcut';
-const shuffleLabel = 'Shuffle themes · 15 min';
-const shufflePeriod = 15*60*1000;
-let shuffle=false,wifi=true;
+// Intervals are in seconds. The previous preview stored a single on/off switch.
+const shuffleLabel='Shuffle themes';
+const shuffleOptions=new Map([[30,'30 sec'],[300,'5 min'],[600,'10 min'],[900,'15 min'],[0,'Off']]);
+let shuffleSeconds=0,wifi=true;
+function savedShuffle(value){
+  if(value==='on')return 900;
+  const seconds=Number(value);
+  return String(seconds)===value && shuffleOptions.has(seconds)?seconds:0;
+}
 const byId = id => THEMES.find(t=>t.id===id);
 const themes = THEMES.filter(t=>!t.light);
 const variant = (key,light) => byId(key+(light?'-light':''));
@@ -18,7 +24,7 @@ let theme = themes[0];
 try {
   const saved = localStorage.getItem(themeKey);
   theme = byId(['light','day'].includes(saved)?'pearl-light':saved) || theme;
-  shuffle = localStorage.getItem(shuffleKey)==='on';
+  shuffleSeconds = savedShuffle(localStorage.getItem(shuffleKey));
   wifi = localStorage.getItem(wifiKey)!=='off';
 } catch { /* Storage is optional. */ }
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -28,7 +34,7 @@ fit();
 
 const state = {page:'home', tab:'Devices', saved:false, private:false, digits:'', filter:'All',
   playing:true, session:true, track:0, time:78, bt:'Bluetooth', eq:'Equalizer', speed:'off', animated:true};
-const preferences = {[shuffleLabel]:shuffle,'Car animation':true,'Automatic slide':false,'Playback controls':true,
+const preferences = {'Car animation':true,'Automatic slide':false,'Playback controls':true,
   'Show system bar':false,'Show car':true,[wifiLabel]:wifi};
 const tracks = [
   ['Night Drive','Mira Sen','After Hours',217],
@@ -100,14 +106,35 @@ function eligible(){
   return state.page==='home' && overlay.hidden && !document.hidden && document.hasFocus() &&
     !down.size && ['off','0'].includes(state.speed);
 }
+function shufflePicker(){
+  if(!state.animated)return;
+  const choices=[...shuffleOptions].map(([seconds,label])=>{
+    const selected=seconds===shuffleSeconds;
+    return btn('shuffle-'+seconds,label+(selected?'<span aria-hidden="true">✓</span>':''),
+      selected?'chosen':'',`aria-pressed="${selected}"`);
+  });
+  dialog(shuffleLabel,'<div class="grid shuffle-options">'+choices.join('')+'</div>','','Back');
+  overlay.querySelector('.dialog').classList.add('shuffle-picker');
+  overlay.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+}
+function chooseShuffle(seconds){
+  if(!state.animated || !shuffleOptions.has(seconds))return;
+  if(shuffleSeconds!==seconds)shuffleDue=0;
+  shuffleSeconds=seconds;
+  closeDialog();
+  const trigger=$('[data-do="shuffle"]');
+  if(trigger)trigger.querySelector('span').textContent=shuffleOptions.get(seconds);
+  try { localStorage.setItem(shuffleKey,String(seconds)); }
+  catch { toast('Setting changed for this visit only'); }
+}
 function scheduleShuffle(){
   clearTimeout(shuffleTimer);
-  if(!state.animated || !preferences[shuffleLabel])shuffleDue=0;
-  if(!state.animated || !preferences[shuffleLabel] || !eligible())return;
+  if(!state.animated || !shuffleSeconds){shuffleDue=0;return;}
+  if(!eligible())return;
   const now=performance.now();
-  if(!shuffleDue)shuffleDue=now+shufflePeriod;
+  if(!shuffleDue)shuffleDue=now+shuffleSeconds*1000;
   shuffleTimer=setTimeout(()=>{
-    if(!eligible() || !state.animated || !preferences[shuffleLabel])return;
+    if(!eligible() || !state.animated || !shuffleSeconds)return;
     const others=themes.filter(t=>t.key!==theme.key);
     const next=others[Math.floor(Math.random()*others.length)];
     selectTheme(variant(next.key,theme.light));
@@ -212,10 +239,13 @@ function recommended() {
     ['LocalSend','Share files over Wi-Fi','localsend/localsend']
   ];
   dialog('Recommended apps',`
-    <p class="message">Links open Google Play or GitHub in a new tab.</p>
+    <p class="message">Termux downloads an APK from F-Droid.</p>
     <div class="grid recommendations">
-      <a class="btn maps-go" href="https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite" target="_blank" rel="noopener noreferrer">
+      <a class="btn featured-app" href="https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite" target="_blank" rel="noopener noreferrer">
         <div>Google Maps Go<span>Lightweight maps · Requires Chrome</span></div><span>Play Store ↗</span>
+      </a>
+      <a class="btn featured-app" href="https://f-droid.org/repo/com.termux_1002.apk" target="_blank" rel="noopener noreferrer">
+        <div>Termux<span>Terminal · F-Droid · 108 MiB</span></div><span>Download APK ↗</span>
       </a>${apps.map(([name,use,repo])=>github(repo+'/releases/latest',
       `${name}<span>${use}</span>`)).join('')}</div>`,'','Back');
   overlay.querySelector('.dialog').classList.add('app-links');
@@ -334,7 +364,8 @@ function settings(apps) {
     toggle(wifiLabel)+link('recommended','Recommended apps')+
     link('pick-bt','Bluetooth app',state.bt)+link('pick-eq','Equalizer app',state.eq)+
     link('speed','Vehicle speed',speeds[state.speed])+link('songs','Song access')+
-    Object.keys(preferences).filter(key=>key!==wifiLabel && (state.animated || ![shuffleLabel,'Car animation','Automatic slide'].includes(key)))
+    (state.animated?link('shuffle',shuffleLabel,shuffleOptions.get(shuffleSeconds)):'')+
+    Object.keys(preferences).filter(key=>key!==wifiLabel && (state.animated || !['Car animation','Automatic slide'].includes(key)))
       .map(toggle).join('')+
     link('system','System settings')+link('default','Default home app')+link('details','Bluetooth details')+link('replay','Preview home');
   return `<div class="settings"><div class="row">${btn('back',icon('back')+'Back')}<h2>${apps?'All apps':'Settings'}</h2>
@@ -397,6 +428,7 @@ function doAction(key) {
   switch(key) {
     case 'theme': render('themes');return;
     case 'updates': updates();return;
+    case 'shuffle': shufflePicker();return;
     case 'recommended': recommended();return;
     case 'wifi': external('Wi-Fi','On the stereo, this opens Android’s Wi-Fi controls. The preview can’t change your network.');return;
     case 'mode': case 'brightness': selectTheme(variant(theme.key,!theme.light));return;
@@ -448,6 +480,7 @@ function doAction(key) {
     case 'clear': case 'erase': state.digits=key==='clear'?'':state.digits.slice(0,-1);break;
     default:
       if (key.startsWith('choose-')) { selectTheme(variant(key.slice(7),theme.light));return; }
+      if (key.startsWith('shuffle-')) { chooseShuffle(Number(key.slice(8)));return; }
       if (key.startsWith('speed-')) { setSpeed(key.slice(6));return; }
       if (key.startsWith('person-')) { askDial(contacts[Number(key.slice(7))]); return; }
       if (key.startsWith('digit-')) state.digits=(state.digits+key.slice(6)).slice(0,18);
@@ -457,8 +490,8 @@ function doAction(key) {
         const k=key.slice(5);
         preferences[k]=!preferences[k];
         render('settings');
-        if(k===shuffleLabel || k===wifiLabel){
-          try{localStorage.setItem(k===wifiLabel?wifiKey:shuffleKey,preferences[k]?'on':'off');}
+        if(k===wifiLabel){
+          try{localStorage.setItem(wifiKey,preferences[k]?'on':'off');}
           catch{toast('Setting changed for this visit only');}
         }
         return;

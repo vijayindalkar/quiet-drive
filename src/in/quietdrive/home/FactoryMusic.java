@@ -12,6 +12,7 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.KeyEvent;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -130,11 +131,14 @@ final class FactoryMusic {
     }
 
     // The factory response is public, unverified and may be cached. It is display text only.
+    static final int RESPONSE_MS=4000;
     boolean requestTitle(Result callback){
         if(receiver!=null||callback==null||!current())return false;
+        long expires=SystemClock.elapsedRealtime()+RESPONSE_MS;
         receiver=new BroadcastReceiver(){
             @Override public void onReceive(Context c,Intent i){
                 if(this!=receiver||isInitialStickyBroadcast()||i==null||!REPLY.equals(i.getAction()))return;
+                if(SystemClock.elapsedRealtime()>=expires){cancel();callback.received("","");return;}
                 String title,artist;
                 try{
                     if(i.getIntExtra("action",-1)!=1||!PACKAGE.equals(i.getStringExtra("packageName")))return;
@@ -153,7 +157,7 @@ final class FactoryMusic {
             IntentFilter filter=new IntentFilter(REPLY);
             if(Build.VERSION.SDK_INT>=33)app.registerReceiver(receiver,filter,Context.RECEIVER_EXPORTED);
             else app.registerReceiver(receiver,filter);
-            if(!main.postDelayed(timeout,4000)){cancel();return false;}
+            if(!main.postDelayed(timeout,RESPONSE_MS)){cancel();return false;}
             send(8);
             return true;
         }catch(RuntimeException unavailable){cancel();return false;}

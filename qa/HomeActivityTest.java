@@ -397,6 +397,28 @@ public class HomeActivityTest {
         tap("Back");get("Audio player");
     }
 
+    private static final String GET_TERMUX="Download Termux APK from F-Droid";
+    @Test public void termuxOpensOnlyOnTapAndUsesInstalledPackageOnReturn() throws Exception {
+        ShadowActivity activity=Shadow.extract(app);
+        install("test.lookalike","Termux");
+        tap("Settings");tap("Recommended apps");
+        await(()->find(content(),GET_TERMUX)!=null);
+        assertNoLinkEffects();
+        tap(GET_TERMUX);
+        Intent link=activity.getNextStartedActivity();
+        assertEquals(Intent.ACTION_VIEW,link.getAction());
+        assertEquals("https://f-droid.org/repo/com.termux_1002.apk",link.getDataString());
+        assertNoLinkEffects();
+        controller.pause();
+        ComponentName installed=install("com.termux","Terminal");
+        controller.resume();
+        await(()->find(content(),"Open Termux")!=null);
+        assertNull(find(content(),GET_TERMUX));
+        tap("Open Termux");
+        assertEquals(installed,activity.getNextStartedActivity().getComponent());
+        assertNoLinkEffects();
+    }
+
     private static final String MAPS_GO_LISTING="https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite";
     private static final String GET_MAPS_GO="Get Google Maps Go on Play Store";
 
@@ -493,6 +515,9 @@ public class HomeActivityTest {
         try{
             tap(GET_MAPS_GO);
             get("No Play Store or browser.");
+            assertNoLinkEffects();
+            tap(GET_TERMUX);
+            get("No browser. Get Termux from f-droid.org");
             assertNoLinkEffects();
             tap("Get NewPipe on GitHub");
             get("No browser. Visit github.com/TeamNewPipe/NewPipe");

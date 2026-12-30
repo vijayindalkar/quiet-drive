@@ -251,7 +251,16 @@ final class Dashboard {
         motion=showCar?1:progress;
         if(!showCar) {
             ribbon(p,progress);
-            if(!stageOnly)speed(p,48*u,headerHeight+56*u,u);
+            if(!stageOnly){
+                speed(p,48*u,headerHeight+56*u,u);
+                if(section==HOME_TAB&&!song.isEmpty()){
+                    float width=(portrait?w:w*.56f)-96*u;
+                    float baseline=Math.max(headerHeight+136*u,centerY);
+                    p.box(palette.alpha(223),palette.line,u,32*u,baseline-64*u,width+48*u,120*u,24*u);
+                    p.title(song,56*u,baseline,HEADLINE*u,width,palette.ink);
+                    p.fit(secondary,56*u,baseline+32*u,LABEL*u,width,palette.detail);
+                }
+            }
             return;
         }
         float y=portrait?centerY+64*u:centerY-8*u;
@@ -279,7 +288,7 @@ final class Dashboard {
                 float ht=(i==0?10:i==1?20:i==2?16:8)*k;
                 p.box(palette.accent2,0,0,left+i*6*k,mid-64*k-ht/2,4*k,ht,2*k);
             }
-            String state=hasSession?(playing?"NOW PLAYING":"PAUSED"):"AUDIO SOURCE";
+            String state=hasSession?(playing?"NOW PLAYING":"PAUSED"):song.isEmpty()?"AUDIO SOURCE":"BLUETOOTH";
             p.text(state,false,left+32*k,mid-58*k,CAPTION*k,palette.accent2);
         }
         String title=song.isEmpty()?(hasSession?"Title unavailable":"Bluetooth"):song;

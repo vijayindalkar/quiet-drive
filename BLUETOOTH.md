@@ -1,4 +1,4 @@
-# Bluetooth player and tests · 2.6.8
+# Bluetooth player and tests · 2.6.9
 
 [Stable downloads](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6) · [Setup](SETUP.md)
 
@@ -7,10 +7,16 @@
 1. Keep the existing Bluetooth app and firmware installed. Under **Settings → Bluetooth app**, select the factory player. If prompted, choose **Use Quiet Drive** to turn off Stereo only.
 2. Tap **Audio player → Link Bluetooth → Use Bluetooth**. If already linked, leave the setting on. Quiet Drive checks the selected system app locally. **Factory controls** indicates a match with one of two reviewed T3 p1 builds. No notification access is needed for those buttons.
 3. Tap **Stereo Bluetooth** in Audio player. On a match, this opens the original music tab. Start playback on the phone and confirm that the speakers are audible. Leave the factory app open. The Devices section keeps the regular pairing shortcut.
-4. Swipe down and tap **Return to Quiet Drive** within two minutes on Android 8 through 12L. If unavailable, use Recent apps. The factory Back or Home button may pause the phone. Quiet Drive’s return shortcut preserves the current tab without pressing a media key or requesting audio focus.
+4. Within two minutes, swipe down and expand **Return to Quiet Drive** (Android 8 through 12L). Tap **Quiet Drive Home** to go straight to the dashboard, or tap the notification body to return to Audio player. If unavailable, use Recent apps and select Quiet Drive. Avoid both factory Back arrows and its Home button. They may pause the phone. Neither shortcut presses a media key or requests audio focus. Android can still reclaim a [background process](https://developer.android.com/guide/components/activities/process-lifecycle).
 5. Tap **Next** once in Quiet Drive. Check the phone for a track change. Try **Previous** and **Play / pause** separately. Tap Quiet Drive’s **Home** tab and check that the phone timer and audible output both continue. The same three buttons work on Home when dashboard controls are enabled. **Sent to Stereo Bluetooth** confirms a request was sent. The receiver gives no playback confirmation.
-6. Optionally choose **Request title → Request once** to check the current song. Other apps may receive the stereo’s response. The reported title and artist can be cached. The response window is four seconds. Text clears on track skip, disconnect, leaving the app or after 30 seconds. Request again after changing a track on the phone.
+6. On a matching system, tap **Settings → Bluetooth details → Auto titles Off → Turn on**. Open Home or Audio player and wait for a title. Stay on Home for 35 seconds. Skip once on your phone and wait up to 15 seconds for the new title. Then tap Next once on Home. Compare the phone timer, dashboard title and speaker output separately. No names or track details are needed when reporting the results.
 7. To restore other Android players, tap **Settings → Bluetooth details → BT player On**. If the system player changed, turn BT player off and back on to recheck. **Test audio** and **Test BT link** are separate diagnostics that suspend this player temporarily.
+
+### Automatic titles
+
+Auto titles starts off. **Request title → Request once** remains available separately. With permission, an eligible foreground screen asks the verified factory app about every 10 seconds. Each request waits up to four seconds. After a missed response the app waits 15 seconds to retry. A skip clears the previous title immediately and allows the track to settle before refreshing. A cached reply can still identify the wrong song. A reported title alone cannot confirm playback.
+
+Other installed apps may receive the stereo’s title and artist broadcasts. Quiet Drive keeps the text in memory for up to 30 seconds since the last valid response and clears it on disconnect or leaving the app. Only the opt-in for the selected player is saved. To stop, tap **Auto titles On**. Unlinking BT player, changing Bluetooth apps or enabling Stereo only also resets permission. This option never enables recurring requests through the legacy interface.
 
 ### What the readings mean
 

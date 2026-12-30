@@ -313,7 +313,7 @@ final class DashboardView extends ViewGroup {
             long delay=Math.min(ticking&&layout.elapsed<music.duration?1000L:Long.MAX_VALUE,drawing.next);
             if(delay<Long.MAX_VALUE)postDelayed(refresh,delay);
         }
-        if(!layout.showCar)c.drawRect(0,0,getWidth(),getHeight(),edge);
+        if(!layout.showCar&&layout.song.isEmpty()&&!hasSpeed)c.drawRect(0,0,getWidth(),getHeight(),edge);
         if(race!=null){
             int top=layout.headerHeight;
             int bottom=layout.boxes[transport?Dashboard.PLAY:Dashboard.APPS].y;

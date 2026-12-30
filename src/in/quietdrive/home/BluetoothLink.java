@@ -15,6 +15,7 @@ import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.KeyEvent;
 import java.util.concurrent.Executor;
 
@@ -39,6 +40,11 @@ final class BluetoothLink {
     private boolean running,ready,live;
     private FactoryMusic factory;
     private boolean checking,requesting,unmatched;
+    private boolean autoTitles,automaticRequest,automaticResult,disconnected;
+    private long nextTitleAt,replyUntil;
+    private final Runnable refreshTitle=()->{
+        if(autoTitles&&factoryPlayer()&&!disconnected&&!requesting)requestSong(true);
+    };
     private int cycle;
     private String reportedPhone="";
     private final Runnable forgetPhone=this::forgetPhone;
@@ -142,7 +148,7 @@ final class BluetoothLink {
         },6000);
     }
 
-    // A separate, opt-in foreground link. No outgoing track requests on start or resume.
+    // The link alone never requests titles. Automatic refresh requires separate consent.
     void startLive(){startLive(null,null);}
     void startLive(Executor worker,String component){
         if(live)return;
@@ -191,29 +197,75 @@ final class BluetoothLink {
         if(key!=KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)clearText();
         return "Sent to Stereo Bluetooth";
     }
-    void requestSong(){
+    // Never poll a general Android player or the legacy broadcast interface.
+    // Navigation between eligible tabs keeps the same schedule.
+    void autoTitles(boolean enabled){
+        enabled=enabled&&factoryPlayer();
+        if(autoTitles==enabled)return;
+        autoTitles=enabled;
+        if(enabled)nextTitleAt=Math.max(nextTitleAt,SystemClock.uptimeMillis()+1500);
+        if(!enabled&&automaticRequest){
+            cancelTitle();
+            song=title.isEmpty()?"Request title for track info":"Title received";
+        }
+        scheduleTitle();
+    }
+    void optOutTitles(){
+        autoTitles(false);
+        if(automaticResult&&!requesting)clearText();
+    }
+    private void scheduleTitle(){
+        main.removeCallbacks(refreshTitle);
+        if(autoTitles&&factoryPlayer()&&!disconnected&&!requesting)
+            main.postAtTime(refreshTitle,Math.max(replyUntil,nextTitleAt));
+    }
+    private void cancelTitle(){
+        // Replies have no request id. After cancelling, wait out the old
+        // response window before registering a receiver for another track.
+        if(factory!=null)factory.cancel();
+        requesting=automaticRequest=false;
+    }
+    void requestSong(){requestSong(false);}
+    private void requestSong(boolean automatic){
         if(!running||checking||requesting)return;
         if(factory!=null){
-            main.removeCallbacks(stale);
-            title=artist="";
+            long now=SystemClock.uptimeMillis();
+            if(now<replyUntil){song="Wait a moment before requesting again";update();return;}
+            main.removeCallbacks(refreshTitle);
             requesting=true;
+            automaticRequest=automatic;
+            replyUntil=now+FactoryMusic.RESPONSE_MS;
             song="Requesting title…";
             FactoryMusic target=factory;
             if(!target.requestTitle((name,by)->{
                 if(!live||target!=factory||!requesting)return;
-                requesting=false;
-                title=name;
-                artist=by;
+                requesting=automaticRequest=false;
+                replyUntil=0;
+                nextTitleAt=SystemClock.uptimeMillis()+(name.isEmpty()?15000:10000);
                 song=name.isEmpty()?"No title received":"Title received";
-                if(!name.isEmpty())main.postDelayed(stale,30000);
+                // A missed refresh must neither flash a blank title nor extend
+                // the old title's lifetime. Only a new result resets expiry.
+                if(!name.isEmpty()){
+                    disconnected=false;
+                    automaticResult=automatic;
+                    title=name;
+                    artist=by;
+                    main.removeCallbacks(stale);
+                    main.postDelayed(stale,30000);
+                }
+                scheduleTitle();
                 update();
             })){
-                requesting=false;
+                requesting=automaticRequest=false;
+                replyUntil=0;
+                nextTitleAt=now+15000;
                 song="Title request blocked";
+                scheduleTitle();
             }
             update();
             return;
         }
+        if(automatic)return;
         if(receiver==null)return;
         try{
             context.sendBroadcast(new Intent(ASK).setPackage(FACTORY));
@@ -249,6 +301,11 @@ final class BluetoothLink {
                                 ||value.matches("(?i)([0-9a-f]{2}[:-]){5}[0-9a-f]{2}|[0-9a-f]{12}"))value="";
                         main.removeCallbacks(forgetPhone);
                         if(!value.isEmpty())main.postDelayed(forgetPhone,30000);
+                        if(disconnected){
+                            disconnected=false;
+                            nextTitleAt=Math.max(nextTitleAt,SystemClock.uptimeMillis()+1500);
+                            scheduleTitle();
+                        }
                         if(!value.equals(reportedPhone)){
                             boolean changeOfPhone=!reportedPhone.isEmpty();
                             reportedPhone=value;
@@ -260,6 +317,7 @@ final class BluetoothLink {
                             &&i.getIntExtra(BluetoothAdapter.EXTRA_STATE,-1)==BluetoothAdapter.STATE_OFF))){
                         main.removeCallbacks(forgetPhone);
                         reportedPhone="";
+                        disconnected=true;
                         clearText();
                     }
                 }catch(RuntimeException malformed){ /* Ignore malformed vendor extras. */ }
@@ -279,8 +337,10 @@ final class BluetoothLink {
     }
     private void clearText(){
         main.removeCallbacks(stale);
-        if(factory!=null)factory.cancel();
-        requesting=false;
+        cancelTitle();
+        automaticResult=false;
+        nextTitleAt=SystemClock.uptimeMillis()+1500;
+        scheduleTitle();
         title=artist="";
         song=factory==null?"Listening":"Request title for track info";
         update();
@@ -306,8 +366,8 @@ final class BluetoothLink {
     }
     void stop(){
         cycle++;
-        checking=requesting=unmatched=false;
-        if(factory!=null)factory.cancel();
+        checking=unmatched=autoTitles=automaticResult=disconnected=false;
+        cancelTitle();
         factory=null;
         main.removeCallbacksAndMessages(null);
         if(receiver!=null){

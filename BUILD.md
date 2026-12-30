@@ -1,20 +1,20 @@
-# Building Quiet Drive 2.6.8
+# Building Quiet Drive 2.6.9
 
 Run these commands in the launcher folder. Neither build connects to a stereo.
 
 ```sh
 ./build.sh
 ./build.sh --static
-(cd dist && shasum -a 256 -c QuietDrive-2.6.8.apk.sha256 QuietDrive-2.6.8-Static.apk.sha256)
+(cd dist && shasum -a 256 -c QuietDrive-2.6.9.apk.sha256 QuietDrive-2.6.9-Static.apk.sha256)
 ```
 
-The signed outputs are `dist/QuietDrive-2.6.8.apk` and `dist/QuietDrive-2.6.8-Static.apk`. Both use `in.quietdrive.home`, version code 19 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
+The signed outputs are `dist/QuietDrive-2.6.9.apk` and `dist/QuietDrive-2.6.9-Static.apk`. Both use `in.quietdrive.home`, version code 20 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
 
 ## Home animations
 
 `Dashboard` draws the button. `DashboardView` owns the short timer, speed check and cancellation. `KaChow` draws the cars on the dashboard canvas using the existing WebP assets and small wheel crops. The race loads the supplied McQueen pose at half resolution and reuses the WagonR artwork. The mask, moving tongue and checkered stripe share the same track coordinates. The still frame uses the midpoint of the race. During a theme change, `ThemePass` briefly holds the outgoing poster alongside the new one. It derives the wheels once for each moving car, uses a bounded layer to soften the edge beside the song and releases both sets of wheels at the end. Each decoded 544 × 306 poster uses about 650 KiB at four bytes per pixel. `CarMotion` and `CarEyes` reuse the selected image and the same paints, paths and gradients for five expressions. The overlay uses no audio focus, video files or additional permissions.
 
-Use `./preview.sh --still` for layout checks and `python3 qa/run.py` for Android simulations, including `KaChowTest`. The [interactive 2.6.8 simulation](https://vijayindalkar.github.io/quiet-drive/#2.6.8) is built separately with the [Pages tools](https://github.com/vijayindalkar/quiet-drive/tree/gh-pages/tools).
+Use `./preview.sh --still` for layout checks and `python3 qa/run.py` for Android simulations, including `KaChowTest`. The [interactive 2.6.9 simulation](https://vijayindalkar.github.io/quiet-drive/#2.6.9) is built separately with the [Pages tools](https://github.com/vijayindalkar/quiet-drive/tree/gh-pages/tools).
 
 ## Tools
 
@@ -38,7 +38,7 @@ The 2.4 release build used Eclipse Temurin 21.0.13.1+2 for macOS ARM64, Android 
 04e7f3a72044de4926fa038fa0e251a37bba1e1c3fb8beab6f8401bfd9eb4bf3  build-tools_r36_macosx.zip
 ```
 
-For this prerelease, upload the two versioned APKs and SHA256SUMS under tag `v2.6.8`. Mark it as a prerelease. Keep the stable download aliases on 2.6.
+For this prerelease, upload the two versioned APKs and SHA256SUMS under tag `v2.6.9`. Mark it as a prerelease. Keep the stable download aliases on 2.6.
 
 ## Preserving app updates
 
@@ -58,7 +58,7 @@ Use the bundled assets. The build runs `cwebp` on `assets/drive.webp` and `asset
 
 [Dashboard](src/in/quietdrive/home/Dashboard.java) defines colors and geometry. [DashboardView](src/in/quietdrive/home/DashboardView.java) handles Home drawing and long titles. [DriveFrames](src/in/quietdrive/home/DriveFrames.java) caches the active car image. Animated draws details on Android Canvas with [CarMotion](src/in/quietdrive/home/CarMotion.java) and [MovingParts](src/in/quietdrive/home/MovingParts.java). Static substitutes [a disabled implementation](static/CarMotion.java) at compile time and skips car and ribbon motion, title scrolling, shuffle and automatic slides.
 
-[ThemeRotation](src/in/quietdrive/home/ThemeRotation.java) chooses a different theme every 15 minutes of uptime when enabled in Animated. Home suspends the callback during interactions, while another screen is visible and while a configured speed reader lacks a fresh zero-speed reading. Resuming skips missed intervals. [ThemePicker](src/in/quietdrive/home/ThemePicker.java) uses four columns on a landscape stereo.
+[ThemeRotation](src/in/quietdrive/home/ThemeRotation.java) chooses a different theme after 30 seconds or 5, 10 or 15 minutes of uptime in Animated. Existing installations with shuffle enabled and no saved interval keep the 15-minute period. Changing the interval discards the suspended timer. Home suspends the callback during interactions, while another screen is visible and while a configured speed reader lacks a fresh zero-speed reading. Resuming skips missed intervals. [ThemePicker](src/in/quietdrive/home/ThemePicker.java) uses four columns on a landscape stereo.
 
 If you edit [the audio bar SVG](assets/audio.svg), run `python3 test/import_svg.py` before building to regenerate [AudioMotion.java](src/in/quietdrive/home/AudioMotion.java).
 

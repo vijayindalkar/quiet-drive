@@ -33,7 +33,7 @@ import static org.junit.Assert.*;
 @SQLiteMode(SQLiteMode.Mode.LEGACY)
 @ConscryptMode(ConscryptMode.Mode.OFF)
 public class ThemeRotationTest {
-    private static final String SHUFFLE="Shuffle themes · 15 min";
+    private static final String SHUFFLE="Shuffle themes    ";
     private ActivityController<HomeActivity> controller;
     private HomeActivity app;
     private SharedPreferences prefs;
@@ -66,7 +66,93 @@ public class ThemeRotationTest {
         assertNotNull(label,v);
         assertTrue(v.performClick());
     }
-    private void enable(){tap("Settings");tap(SHUFFLE+"    Off");tap("Back");}
+    private void choose(String previous,String choice){
+        tap("Settings");
+        tap(SHUFFLE+previous);
+        View root=app.findViewById(android.R.id.content);
+        for(String label:new String[]{"30 sec","5 min","10 min","15 min","Off"}){
+            View option=find(root,label);
+            assertNotNull(label,option);
+            assertEquals(label,previous.equals(label),option.isSelected());
+        }
+        tap(choice);
+        assertNotNull(find(root,SHUFFLE+choice));
+        tap("Back");
+    }
+    private void enable(){choose("Off","15 min");}
+    private void verifyPeriod(int seconds){
+        String key=app.palette.key;
+        seconds(seconds-1);
+        assertEquals(key,app.palette.key);
+        seconds(1);
+        assertNotEquals(key,app.palette.key);
+        assertTrue(app.palette.light);
+    }
+
+    @Test public void everyTimerRepeatsAtTheSelectedIntervalAndOffCancels(){
+        String[] labels={"30 sec","5 min","10 min","15 min"};
+        int[] durations={30,300,600,900};
+        String prior="Off";
+        for(int i=0;i<labels.length;i++){
+            choose(prior,labels[i]);
+            assertEquals(durations[i],prefs.getInt("shuffleSeconds",-1));
+            verifyPeriod(durations[i]);
+            verifyPeriod(durations[i]);
+            prior=labels[i];
+        }
+        choose(prior,"Off");
+        assertNull(ReflectionHelpers.getField(app,"rotation"));
+        Dashboard.Palette last=app.palette;
+        seconds(1900);
+        assertSame(last,app.palette);
+    }
+    @Test public void changingTheTimerReplacesTheOldDeadlineAndPersists(){
+        choose("Off","30 sec");
+        seconds(29);
+        choose("30 sec","10 min");
+        verifyPeriod(600);
+        seconds(598);
+        choose("10 min","30 sec");
+        verifyPeriod(30);
+        controller.recreate().windowFocusChanged(true);app=controller.get();
+        verifyPeriod(30);
+        choose("30 sec","Off");
+        controller.recreate().windowFocusChanged(true);app=controller.get();
+        assertNull(ReflectionHelpers.getField(app,"rotation"));
+    }
+    @Test public void existingEnabledSettingKeepsFifteenMinutesAndInvalidInputCannotLoop(){
+        prefs.edit().putBoolean("shuffle",true).remove("shuffleSeconds").commit();
+        controller.recreate().windowFocusChanged(true);app=controller.get();
+        verifyPeriod(900);
+        tap("Settings");tap(SHUFFLE+"15 min");
+        app.onConfigurationChanged(app.getResources().getConfiguration());
+        assertTrue(find(app.findViewById(android.R.id.content),"15 min").isSelected());
+        app.onBackPressed();
+        assertNotNull(find(app.findViewById(android.R.id.content),SHUFFLE+"15 min"));
+        tap("Back");
+        prefs.edit().putInt("shuffleSeconds",-1).commit();
+        controller.recreate().windowFocusChanged(true);app=controller.get();
+        assertNull(ReflectionHelpers.getField(app,"rotation"));
+    }
+    @Test public void shortIntervalWaitsAtSpeedThenOnlyAdvancesOnce(){
+        choose("Off","30 sec");
+        Dashboard.Palette first=app.palette;
+        app.speedReading(35,"OBD-II");
+        seconds(95);
+        app.speedReading(-1,"Disconnected");
+        seconds(30);
+        assertSame(first,app.palette);
+        app.speedReading(0,"OBD-II");
+        seconds(1);
+        assertNotEquals(first.key,app.palette.key);
+        verifyPeriod(30);
+    }
+    @Test public void dismissingThePickerKeepsRemainingTime(){
+        choose("Off","30 sec");
+        seconds(18);
+        tap("Settings");tap(SHUFFLE+"30 sec");tap("Back");tap("Back");
+        verifyPeriod(12);
+    }
 
     @Test public void optInChangesAtFifteenMinutesAndNeverRepeatsTheCurrentCar(){
         Dashboard.Palette start=app.palette;
@@ -88,7 +174,7 @@ public class ThemeRotationTest {
         Dashboard.Palette last=app.palette;
         controller.recreate().windowFocusChanged(true);app=controller.get();
         assertSame(last,app.palette);
-        tap("Settings");tap(SHUFFLE+"    On");tap("Back");
+        choose("15 min","Off");
         seconds(1801);
         assertSame(last,app.palette);
     }
@@ -168,9 +254,9 @@ public class ThemeRotationTest {
 
     @Test public void overdueShuffleYieldsToLightningAndResetsOnlyOnce(){
         prefs.edit().putBoolean("motion",true).apply();
-        enable();
+        choose("Off","30 sec");
         Dashboard.Palette first=app.palette;
-        seconds(899);
+        seconds(29);
         DashboardView home=ReflectionHelpers.getField(app,"dashboard");
         Object attached=ReflectionHelpers.getField(home,"mAttachInfo");
         ReflectionHelpers.setField(attached,"mWindowVisibility",View.VISIBLE);
@@ -185,7 +271,7 @@ public class ThemeRotationTest {
         DashboardView after=ReflectionHelpers.getField(app,"dashboard");
         assertFalse(after.presenting());
         controller.windowFocusChanged(true);
-        seconds(895);
+        seconds(25);
         assertSame(second,app.palette);
     }
 }

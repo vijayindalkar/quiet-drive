@@ -22,6 +22,7 @@ import java.util.UUID;
 final class ReturnShortcut {
     static final int ID=2041;
     static final String RETURN="in.quietdrive.home.RETURN_FROM_BLUETOOTH";
+    static final String RETURN_HOME="in.quietdrive.home.RETURN_HOME";
     private static final String CHANNEL="stereo-return";
     private static final long LIFETIME=120000;
     // All lifecycle changes, taps and timeouts run on the main thread.
@@ -30,7 +31,8 @@ final class ReturnShortcut {
     static String testStatus(){return status;}
     static boolean supported(){return Build.VERSION.SDK_INT>=26&&Build.VERSION.SDK_INT<33;}
     static boolean show(Context context){return show(context,false);}
-    static boolean show(Context context,boolean testNext){
+    static boolean show(Context context,boolean testNext){return show(context,testNext,false);}
+    static boolean show(Context context,boolean testNext,boolean musicHome){
         if(active!=null)active.close();
         if(testNext)status="Unavailable";
         if(!supported())return false;
@@ -57,6 +59,12 @@ final class ReturnShortcut {
                     .setContentIntent(tap).setLocalOnly(true).setOnlyAlertOnce(true)
                     .setVisibility(Notification.VISIBILITY_SECRET)
                     .setAutoCancel(true).setTimeoutAfter(LIFETIME);
+            if(musicHome&&!testNext){
+                Intent home=new Intent(launch).setAction(RETURN_HOME);
+                PendingIntent dashboard=PendingIntent.getActivity(context,ID+2,home,
+                        PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+                builder.addAction(new Notification.Action.Builder(null,"Quiet Drive Home",dashboard).build());
+            }
             if(testNext){
                 try{
                     active=new NextTest(context.getApplicationContext());
