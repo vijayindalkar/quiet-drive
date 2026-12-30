@@ -41,12 +41,12 @@ async function main(){
     }
     await p.goto(root);
     const widths=[320,390,480,640,768,854,1024,1120,1310,1440,1600];
-    for (const v of ['2.6.5','2.6.4','2.6.3','2.6','2.5','2.4','2.3','2.2','2.1']) {
-      if(v!=='2.6.5') await p.locator('#history a[href="#'+v+'"]').click();
+    for (const v of ['2.6.6','2.6.5','2.6.4','2.6.3','2.6','2.5','2.4','2.3','2.2','2.1']) {
+      if(v!=='2.6.6') await p.locator('#history a[href="#'+v+'"]').click();
       await verify(v);
-      const inside=['2.6.5','2.6.4'].includes(v);
+      const inside=['2.6.6','2.6.5','2.6.4'].includes(v);
       assert.equal(await one('#race').count(),inside?1:0);
-      if(v==='2.6.5')assert.equal(await one('#viewport').getAttribute('data-theme'),'flash');
+      if(v==='2.6.6' || v==='2.6.5')assert.equal(await one('#viewport').getAttribute('data-theme'),'flash');
       if(v==='2.6.4')assert.equal(await one('#race').innerText(),'Ka-Chow!');
       assert.equal(await p.locator('#race').isVisible(),!inside);
       await action('next'); await action('play'); await action('prev');
@@ -252,9 +252,10 @@ async function main(){
     assert.equal(await p.locator('audio,video').count(),0);
     console.log('PASS lazy race images, Escape, second click, dashboard access, one-shot completion, narrow layout and reduced motion');
     await p.goto(root+'#2.6.5');
-    await verify('2.6.5');await entrances();await homeRace(f,false);
+    await verify('2.6.5');await entrances();
+    await p.goto(root+'#2.6.6');await verify('2.6.6');await homeRace(f,false);
     await p.setViewportSize({width:390,height:844});
-    await p.goto(root+'previews/2.6.5.html');
+    await p.goto(root+'previews/2.6.6.html');
     await homeRace(p,true);
     const selected=await p.locator('#viewport').getAttribute('data-theme');
     await p.reload();
@@ -262,8 +263,8 @@ async function main(){
     assert.equal(await p.locator('.arrival').count(),0);
     assert.equal(raceImages.length,2, 'The standalone Home preview must reuse its embedded cutouts');
     await p.setViewportSize({width:1440,height:960});
-    await p.goto(root+'#2.6.5');
-    await verify('2.6.5');await action('player');await action('link');await action('link-now');
+    await p.goto(root+'#2.6.6');
+    await verify('2.6.6');await action('player');await action('link');await action('link-now');
     await p.clock.install();
     await action('title'); await action('report');
     await expectText('.song h2','Night Drive');

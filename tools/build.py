@@ -1,4 +1,4 @@
-"""Build the nine self-contained previews from hash-verified public release assets.
+"""Build the ten self-contained previews from hash-verified public release assets.
 
 Usage from this directory
     python3 build.py --releases /path/to/releases
@@ -125,6 +125,52 @@ def arrival_preview(html):
     return protect_script(html)
 
 
+
+def relay_preview(html):
+    """Use one selection path for the garage, swatches, replay and shuffle."""
+    def read(name):
+        return (ROOT / name).read_text(encoding='utf-8')
+
+    html = patch(html, 'Quiet Drive 2.6.5 · Flash Red simulation', 'Quiet Drive 2.6.6 · Theme relay simulation')
+    html = patch(html, 'id="version">2.6.5<', 'id="version">2.6.6<')
+    # The new renderer uses one poster per theme. Retire the old eye
+    # sprites instead of shipping a second, unused animation pack.
+    prefix, marker, body = html.partition('<script>const THEMES=')
+    themes, end = json.JSONDecoder().raw_decode(body)
+    supplied = {'flash', 'wagon', 'pearl', 'storm', 'coast', 'king', 'tow'}
+    for item in themes:
+        for field in ('frames', 'step', 'mirror', 'rect'):
+            item.pop(field, None)
+        if item['id'] in supplied:
+            item['expressions'] = True
+    html = prefix + marker + json.dumps(themes, separators=(',', ':')) + body[end:]
+    html = patch(html, '!byId(theme.key).frames', '!byId(theme.key).expressions')
+    html = patch(html, '  const [x,y,w,h]=asset.rect;\n', '')
+    html = patch(html, next(line for line in html.splitlines() if line.startswith('    ${asset.frames?')) + '\n', '')
+    html = patch(html, "  const patch=$('.patch');\n  if (patch) patch.hidden=true;\n", '')
+    html = patch(html, '</style>', read('relay.css') + '\n</style>')
+    html = patch(html, read('arrival.js'), read('wheels.js') + '\n' + read('relay.js'))
+    # The seven supplied cars use the new expression renderer. Keep each
+    # previous self-contained release frozen, including its old patch data.
+    old = html[html.index('function armGesture()'):html.index('let timer, tip, returnFocus;')]
+    html = patch(html, old, '\n'.join(read(f) for f in ('eyes.js', 'motion.js', 'expressions.js')))
+    html = patch(html, 'function stopMotion() {\n  clearTimeout(motionTimer);',
+                 'function stopMotion() {\n  stopExpression();')
+    html = patch(html, "function selectTheme(t) {", "function selectTheme(t,drive=false) {\n  const previous=theme;\n  if(previous.key!==t.key)nextMood=0;")
+    html = patch(html, "  try { localStorage.setItem(themeKey",
+                 "  if(drive)document.dispatchEvent(new CustomEvent('drive-in',{detail:previous}));\n"
+                 "  try { localStorage.setItem(themeKey")
+    html = patch(html, "selectTheme(variant(next.key,theme.light));", "selectTheme(variant(next.key,theme.light),true);")
+    html = patch(html, "selectTheme(variant(key.slice(7),theme.light)); document.dispatchEvent(new Event('drive-in'));",
+                 "selectTheme(variant(key.slice(7),theme.light),true);")
+    html = patch(html, "!down.size &&", "!down.size && !$('#screen').classList.contains('racing') &&")
+    html = patch(html, "if(panel)panel.classList.add('racing');",
+                 "if(panel){stopExpression();panel.classList.add('racing');scheduleShuffle();}")
+    html = patch(html, "if(panel)panel.classList.remove('racing');",
+                 "if(panel){panel.classList.remove('racing');armGesture();scheduleShuffle();}")
+    return protect_script(html)
+
+
 def write_preview(version, source, expected=None):
     """Only change files whose generated contents differ."""
     target = OUT / f'{version}.html'
@@ -159,10 +205,12 @@ def main():
             home = home_preview(bluetooth)
             write_preview('2.6.3', bluetooth, '31f24f91d5587431bcdbba84dedf9135094693c48c86fd58771dede3dc277bb3')
             write_preview('2.6.4', home, '9b1c23f8c039834e41bdd1425e86c07778bb35590ecbd745078351870a3d4022')
-            write_preview('2.6.5', arrival_preview(home))
+            arrival = arrival_preview(home)
+            write_preview('2.6.5', arrival, 'e4d86f7834c473706b5347264c0a6a8517261325382a5ae704010ddff4226df9')
+            write_preview('2.6.6', relay_preview(arrival))
         if not target.is_file() or target.read_bytes() != data:
             target.write_bytes(data)
-    print('Verified six releases and generated the 2.6.3, 2.6.4 and 2.6.5 previews.')
+    print('Verified six releases and generated test previews 2.6.3 through 2.6.6.')
 
 
 if __name__ == '__main__':
