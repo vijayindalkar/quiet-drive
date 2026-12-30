@@ -1,0 +1,11 @@
+#screen .shuffle-options .btn{font-size:32px;min-height:110px;padding:0 32px}
+#screen .shuffle-options .btn[aria-pressed=true] span{font-size:36px}
+#screen .shuffle-options .btn:last-child{grid-column:1/-1}
+#screen .shuffle-options .btn:focus-visible{outline-offset:-7px}
+@media(max-width:700px),(max-height:450px){
+  .dialog.shuffle-picker{width:1140px;padding:28px;gap:16px}
+  .shuffle-picker h2{font-size:56px}
+  #screen .shuffle-options .btn{min-height:116px;font-size:48px}
+  #screen .shuffle-options .btn[aria-pressed=true] span{font-size:50px}
+  #screen .shuffle-picker .row .btn{min-height:104px;padding:0 46px;font-size:42px}
+}

@@ -1,4 +1,4 @@
-"""Build the twelve self-contained previews from verified assets.
+"""Build the thirteen self-contained previews from verified assets.
 
 Usage from this directory
     python3 build.py --releases /path/to/releases
@@ -237,6 +237,90 @@ function updates()""")
     return protect_script(html)
 
 
+def shuffle_preview(html):
+    """Replace the animated-only toggle while keeping the existing eligibility guards."""
+    changes = [
+        ("""const shuffleLabel = 'Shuffle themes · 15 min';
+const shufflePeriod = 15*60*1000;
+let shuffle=false,wifi=true;""", (ROOT / 'shuffle.js').read_text().rstrip()),
+        ("shuffle = localStorage.getItem(shuffleKey)==='on';", "shuffleSeconds = savedShuffle(localStorage.getItem(shuffleKey));"),
+        ("} catch { /* Storage is optional. */ }", """} catch {
+  if(window!==window.top)shuffleSeconds=savedShuffle(location.hash.slice(1));
+}"""),
+        ("{[shuffleLabel]:shuffle,'Car animation'", "{'Car animation'"),
+        ("now+shufflePeriod", "now+shuffleSeconds*1000"),
+        ("    Object.keys(preferences).filter", """    (state.animated?link('shuffle',shuffleLabel,shuffleOptions.get(shuffleSeconds)):'')+
+    Object.keys(preferences).filter"""),
+        ("![shuffleLabel,'Car animation','Automatic slide']", "!['Car animation','Automatic slide']"),
+        ("    case 'recommended':", """    case 'shuffle': shufflePicker();return;
+    case 'recommended':"""),
+        ("      if (key.startsWith('speed-'))", """      if (key.startsWith('shuffle-')) { chooseShuffle(Number(key.slice(8)));return; }
+      if (key.startsWith('speed-'))"""),
+        ("if(k===shuffleLabel || k===wifiLabel)", "if(k===wifiLabel)"),
+        ("localStorage.setItem(k===wifiLabel?wifiKey:shuffleKey,", "localStorage.setItem(wifiKey,"),
+        ("</style>", (ROOT / 'shuffle.css').read_text() + '</style>'),
+    ]
+    for before, after in changes:
+        html = patch(html, before, after)
+    if html.count('!preferences[shuffleLabel]') != 3:
+        raise ValueError('Unexpected shuffle scheduler')
+    return html.replace('!preferences[shuffleLabel]', '!shuffleSeconds')
+
+
+def auto_titles_preview(html):
+    """Keep title polling and the temporary return actions in the sample player."""
+    old_report = html[html.index('function clearReport()'):html.index('function sendFactory(')]
+    old_details = html[html.index('function detailsDemo()'):html.index('function factoryAction(')]
+    old_stock = html[html.index("    case 'stock':", html.index('function factoryAction(')):html.index("    case 'details': detailsDemo();")]
+    old_track = html[html.index('  const [song,artist]=tracks[state.track];', html.index('function player()')):html.index("  const keys=['prev','play','next']")]
+    changes = [
+        (old_details, ''),
+        (old_track, "  const {meta,track,by,hint}=reportedTrack();\n"),
+        (old_report, (ROOT / 'auto-titles.js').read_text()),
+        (old_stock, """    case 'stock': stereoDemo();break;
+    case 'stock-play':
+      state.playing=!state.playing;
+      $('[data-do=stock-play]').textContent=state.playing?'Pause sample':'Play sample';
+      break;
+    case 'stock-return': render('player');break;
+    case 'quiet-home': render('home');break;
+    case 'auto-titles': toggleAuto();break;
+    case 'allow-auto':
+      if(factory.linked && verifiedStereo()){
+        factory.auto=true;paintReport();detailsDemo();
+      }
+      break;
+"""),
+        ("    clearReport();\n    factory.linked=false;", "    removeLink();"),
+        ("      clearReport(); factory.linked=false; factory.only", "      removeLink(); factory.only"),
+        ("        factory.linked=false;\n        clearReport();", "        removeLink();"),
+        ("  overlay.hidden = true;", "  clearTimeout(factory.returnTimer);\n  overlay.hidden = true;"),
+        ("  clearTimeout(shuffleTimer);", "  syncTitles();\n  clearTimeout(shuffleTimer);"),
+        ("      state.private = key==='private';", "      state.private = key==='private';\n      if(state.private)clearReport();"),
+        ("</style>", (ROOT / 'auto-titles.css').read_text() + '</style>'),
+    ]
+    for before, after in changes:
+        html = patch(html, before, after)
+    return html
+
+
+def termux_preview(html):
+    """Only 2.6.9 offers the universal Termux download, after Maps Go."""
+    html = patch(html, 'Links open Google Play or GitHub in a new tab.',
+                 'Sources include Google Play, F-Droid and GitHub.')
+    html = patch(html, 'class="btn maps-go"', 'class="btn app-source maps-go"')
+    html = html.replace('#screen .recommendations .maps-go', '#screen .recommendations .app-source')
+    html = patch(html, '</a>${apps.map', """</a>
+      <a class="btn app-source termux" href="https://f-droid.org/repo/com.termux_1002.apk" target="_blank" rel="noopener noreferrer">
+        <div>Termux<span>Terminal · F-Droid · 108 MiB</span></div><span>Download APK ↓</span>
+      </a>${apps.map""")
+    html = patch(html, '#screen .recommendations .btn{min-height:134px;font-size:46px}',
+                 """.app-links .recommendations{gap:9px}
+  #screen .recommendations .btn{min-height:108px;font-size:42px}""")
+    return patch(html, '#screen .recommendations .btn span{font-size:38px}',
+                 '#screen .recommendations .btn span{font-size:34px}')
+
+
 def write_preview(version, source, expected=None):
     """Only change files whose generated contents differ."""
     target = OUT / f'{version}.html'
@@ -277,10 +361,15 @@ def main():
             write_preview('2.6.6', relay, '3d6dc9ba8e26716f0045bae20d8d3a3b55c17a09024852296817a01cd94fa500')
             photo = photo_finish(relay)
             write_preview('2.6.7', photo, 'fe2cc6f4b4eac91bc7cf7c24995401cbd1c93fe79222cd78a67f461ef10f0d89')
-            write_preview('2.6.8', maps_preview(photo))
+            maps = maps_preview(photo)
+            write_preview('2.6.8', maps, '21ecc3d131c78a53f3bc9421147d06f7b4cbaa7799d39bb6a8b29834e90352fb')
+            preview = patch(maps, 'Quiet Drive 2.6.8 · Google Maps Go simulation', 'Quiet Drive 2.6.9 · Shuffle timer simulation')
+            preview = patch(preview, 'id="version">2.6.8<', 'id="version">2.6.9<')
+            preview = termux_preview(preview)
+            write_preview('2.6.9', protect_script(auto_titles_preview(shuffle_preview(preview))))
         if not target.is_file() or target.read_bytes() != data:
             target.write_bytes(data)
-    print('Verified six releases and generated test previews 2.6.3 through 2.6.8.')
+    print('Verified six releases and generated test previews 2.6.3 through 2.6.9.')
 
 
 if __name__ == '__main__':

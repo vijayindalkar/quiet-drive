@@ -1,0 +1,12 @@
+.dialog.bt-demo{width:904px;gap:18px;padding:32px}
+#screen .bt-demo .btn{font-size:27px;min-height:88px;justify-content:center}
+.stereo-return{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stereo-return p{grid-column:1/-1;font-size:23px;color:var(--muted)}
+@media(max-width:700px),(max-height:450px){
+  .dialog.bt-demo{width:1220px;max-height:688px;gap:14px;padding:26px}
+  .bt-demo .message{font-size:34px;line-height:1.25}
+  .bt-demo h2{font-size:54px}
+  .stereo-return p{font-size:32px}
+  #screen .bt-demo .btn{min-height:98px;font-size:39px}
+  #screen .bt-demo .row .btn{padding:0 42px}
+}

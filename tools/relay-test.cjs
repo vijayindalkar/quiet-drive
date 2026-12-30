@@ -29,7 +29,7 @@ async function main(){
     page.on('console',e=>{if(e.type()==='error')errors.push(e.text().slice(0,140));});
     await page.clock.install({time:new Date('2026-03-01T00:00:00Z')});
     await page.clock.pauseAt(new Date('2026-03-01T00:00:01Z'));
-    await page.goto(pathToFileURL(path.resolve(__dirname,'../previews/2.6.8.html')).href);
+    await page.goto(pathToFileURL(path.resolve(__dirname,'../previews/2.6.9.html')).href);
     const tick=ms=>page.clock.fastForward(ms);
     const action=id=>page.evaluate(id=>document.querySelector('[data-do="'+id+'"]').click(),id);
     const ready=()=>page.evaluate(async()=>{
@@ -78,7 +78,7 @@ async function main(){
     for(const timed of [false,true]){
       if(timed){
         await action('brightness');await parked();
-        await action('settings');await action('pref-Shuffle themes · 15 min');await action('back');
+        await action('settings');await action('shuffle');await action('shuffle-900');await action('back');
       }
       for(const [i,to] of order.slice(1).entries()){
         const from=order[i];
@@ -105,7 +105,7 @@ async function main(){
       }
       console.log('PASS 132 directed '+(timed?'15-minute light shuffle':'manual dark')+' changes, both phases, direction, stationary masks and restoration');
     }
-    await action('settings');await action('pref-Shuffle themes · 15 min');await action('back');
+    await action('settings');await action('shuffle');await action('shuffle-0');await action('back');
     await page.evaluate(()=>{
       const render=window.drawCar;
       window.samples=[];
@@ -179,9 +179,9 @@ async function main(){
     // A race overlapping the deadline must defer the change, then rearm
     // exactly one second after the race ends. Exercise a hidden tab too.
     await action('play');
-    await action('settings');await action('pref-Shuffle themes · 15 min');await action('back');
+    await action('settings');await action('shuffle');await action('shuffle-30');await action('back');
     const current=await key();
-    await tick(899000);
+    await tick(29000);
     await page.evaluate(()=>document.querySelector('#race').click());
     await page.waitForSelector('#sprint',{state:'attached',timeout:3000});
     // A point just beyond the far edge of the slanted checker at y=295
@@ -206,7 +206,7 @@ async function main(){
     });
     await parked();
     const hiddenCar=await key();
-    await tick(901000);assert.equal(await key(),hiddenCar);await parked();
+    await tick(91000);assert.equal(await key(),hiddenCar);await parked();
     await page.evaluate(()=>{
       delete document.hidden;
       document.dispatchEvent(new Event('visibilitychange'));
