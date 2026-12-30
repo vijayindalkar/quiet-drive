@@ -21,6 +21,8 @@ import java.util.UUID;
  */
 final class ReturnShortcut {
     static final int ID=2041;
+    static final String RETURN="in.quietdrive.home.RETURN_FROM_BLUETOOTH";
+    static final String RETURN_HOME="in.quietdrive.home.RETURN_HOME";
     private static final String CHANNEL="stereo-return";
     private static final long LIFETIME=120000;
     // All lifecycle changes, taps and timeouts run on the main thread.
@@ -29,7 +31,8 @@ final class ReturnShortcut {
     static String testStatus(){return status;}
     static boolean supported(){return Build.VERSION.SDK_INT>=26&&Build.VERSION.SDK_INT<33;}
     static boolean show(Context context){return show(context,false);}
-    static boolean show(Context context,boolean testNext){
+    static boolean show(Context context,boolean testNext){return show(context,testNext,false);}
+    static boolean show(Context context,boolean testNext,boolean musicHome){
         if(active!=null)active.close();
         if(testNext)status="Unavailable";
         if(!supported())return false;
@@ -45,17 +48,23 @@ final class ReturnShortcut {
             NotificationChannel current=manager.getNotificationChannel(CHANNEL);
             if(current==null||current.getImportance()==NotificationManager.IMPORTANCE_NONE
                     ||current.getSound()!=null||current.shouldVibrate())return false;
-            Intent launch=new Intent(context,HomeActivity.class).setAction(Intent.ACTION_MAIN)
-                    .addCategory(Intent.CATEGORY_LAUNCHER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            Intent launch=new Intent(context,HomeActivity.class).setAction(RETURN)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             PendingIntent tap=PendingIntent.getActivity(context,ID,launch,
                     PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
             Notification.Builder builder=new Notification.Builder(context,CHANNEL)
                     .setSmallIcon(R.drawable.ic_audio_return)
                     .setContentTitle("Return to Quiet Drive")
-                    .setContentText("Switch back without pressing the stereo’s Home button.")
+                    .setContentText("Tap here instead of Back to leave the stereo player open.")
                     .setContentIntent(tap).setLocalOnly(true).setOnlyAlertOnce(true)
                     .setVisibility(Notification.VISIBILITY_SECRET)
                     .setAutoCancel(true).setTimeoutAfter(LIFETIME);
+            if(musicHome&&!testNext){
+                Intent home=new Intent(launch).setAction(RETURN_HOME);
+                PendingIntent dashboard=PendingIntent.getActivity(context,ID+2,home,
+                        PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+                builder.addAction(new Notification.Action.Builder(null,"Quiet Drive Home",dashboard).build());
+            }
             if(testNext){
                 try{
                     active=new NextTest(context.getApplicationContext());

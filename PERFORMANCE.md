@@ -1,6 +1,19 @@
-# Quiet Drive 2.6 performance and verification
+# Quiet Drive performance and verification
 
 For the T3 p1, choose **Animated** for the WagonR wink or **Static** for the smallest install. Static keeps the car, ribbon and text still and never switches tabs automatically. Switching editions uses an ordinary app update and retains the selected theme.
+
+## Version 2.6.10
+
+| Edition | Signed APK bytes | Home motion |
+| --- | ---: | --- |
+| [Animated](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.6.10/QuietDrive-2.6.10.apk) | 383,574 | Tap reactions, 5- or 3-second expressions and optional shuffle |
+| [Static](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.6.10/QuietDrive-2.6.10-Static.apk) | 363,094 | None |
+
+Both APKs passed signature and alignment checks. Across overlapping suites there were 686 simulated Android test runs. Animated covered 233 tests on API 27, 262 on API 28 and 20 additional motion tests on API 27. Static covered 171 on API 28. Desktop rendering covered 50,578 layout and shortcut checks. The dashboard simulation covered 264 theme transitions and 35 expressions on a timer and by touch.
+
+The stereo still needs a parked check for title freshness, speaker output and the return from the factory Bluetooth app. The numbers above describe installer size and simulated behavior. We do not have physical RAM measurements for 2.6.10.
+
+## Previous release 2.6
 
 | Version 2.6 | Signed APK bytes | Home motion |
 | --- | ---: | --- |

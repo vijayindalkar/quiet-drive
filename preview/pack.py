@@ -1,4 +1,4 @@
-"""Build the offline interactive preview from Preview.java output and WebP overlays."""
+"""Build the offline interactive preview from Preview.java output and local car art."""
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from xml.etree import ElementTree
@@ -14,8 +14,8 @@ def encode(data):
 def url(blob,mime='image/webp'):
     return 'data:'+mime+';base64,'+encode(blob)
 
-# Preserve sharp edges on the navigation rows. Ship just the active overlay
-# regions for motion, never the full-frame MP4s or repeated dashboard shots.
+# Preserve sharp edges on the navigation rows. Expressions share the poster
+# with the theme picker so there are no extra animation frames to ship.
 def compress(path,*opts):
     return url(subprocess.check_output(['cwebp','-quiet','-m','3',*opts,str(path),'-o','-']))
 
@@ -34,14 +34,14 @@ def package(t):
         t[variant]=compress(plates/(variant+'-'+t['id']+'.png'),'-lossless')
     if not t['light']:
         still=assets/('drive.webp' if key=='pearl' else 'garage/'+key+'.webp')
-        patches=assets/('wink' if key=='pearl' else 'garage/'+key)
         t['poster']=artwork(still)
-        if t['rect'][2]:
-            t['frames']=[artwork(patches/f'{idx:03}.webp') for idx in range(10 if t['mirror'] else 20)]
+        t['expressions']=bool(t['rect'][2])
+    for field in ('rect','mirror','step'):
+        t.pop(field,None)
     return t
 
 html=(here/'index.html').read_text()
-js=(here/'preview.js').read_text()
+js='\n'.join((here/name).read_text() for name in ('eyes.js','motion.js','preview.js'))
 css=(here/'preview.css').read_text().replace('../assets/Manrope.ttf',url((assets/'Manrope.ttf').read_bytes(),'font/ttf'))
 themes=json.loads((plates/'themes.json').read_text())
 with ThreadPoolExecutor(max_workers=4) as pool:

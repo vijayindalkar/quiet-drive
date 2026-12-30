@@ -82,8 +82,8 @@ final class AudioCheck {
         timer.postDelayed(()->{
             Runnable done=compared;
             String back=read(result.getContext());
-            finish("Away    "+away+"\nBack    "+back+(done==null?
-                    "\nAndroid readings only. Check the speakers and phone separately.":""));
+            finish("Away    "+away+"\nBack    "+back+
+                    "\nAndroid readings only. Check the speakers and phone separately.");
             if(done!=null)done.run();
         },2000);
     }

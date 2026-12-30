@@ -2,7 +2,9 @@ package in.quietdrive.home;
 
 import android.app.Application;
 import android.app.NotificationManager;
+import android.bluetooth.BluetoothAdapter;
 import android.content.ComponentName;
+import android.content.Intent;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
@@ -63,7 +65,7 @@ public class PlaybackTest {
     private final List<String> commands=new ArrayList<>();
     private final List<String> targets=new ArrayList<>();
     private final List<KeyEvent> buttons=new ArrayList<>();
-    private boolean acceptDown,acceptUp,failUp;
+    private boolean acceptDown,acceptUp,failUp,failTransport;
 
     @Before public void setup() {
         app=RuntimeEnvironment.getApplication();
@@ -105,7 +107,10 @@ public class PlaybackTest {
                     }
                     if(name.equals("seekTo"))commands.add("seek "+args[args.length-1]);
                     if(Arrays.asList("next","previous","play","pause","stop","adjustVolume","setVolumeTo")
-                            .contains(name))commands.add(name);
+                            .contains(name)){
+                        commands.add(name);
+                        if(failTransport)throw new SecurityException("Player disconnected");
+                    }
                     return null;
                 });
         MediaSession.Token token=Shadow.newInstanceOf(MediaSession.Token.class);
@@ -439,6 +444,90 @@ public class PlaybackTest {
         playback.stop();
         assertTrue(player.getCallbacks().isEmpty());
     }
+    @Test public void bluetoothWithMissingFlagsUsesOneDirectCommandAndRefreshesMissedState() throws Exception {
+        ShadowMediaController bt=add("com.tw.bt",state(PlaybackState.STATE_PLAYING,0,0),track("Music",3000));
+        playback.start();
+        assertPassive(musicVolume());
+        playback.press(KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+        playback.press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        // The vendor did not send the state callback for this change.
+        bt.setPlaybackState(state(PlaybackState.STATE_PAUSED,10,PlaybackState.ACTION_SEEK_TO));
+        playback.press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        playback.press(KeyEvent.KEYCODE_MEDIA_NEXT);
+        assertEquals(Arrays.asList("previous","pause","play","next"),commands);
+        assertFalse(playback.snapshot().playing);
+        assertTrue(buttons.isEmpty());
+        assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+    }
+    @Test public void staleToggleDoesNotStartAnotherPlayerAfterRefreshingTheState() throws Exception {
+        ShadowMediaController stale=add("com.tw.bt",state(PlaybackState.STATE_PLAYING,0,0),track("One",2000));
+        add("com.android.bluetooth",state(PlaybackState.STATE_PAUSED,0,0),track("Two",3000));
+        playback.start();
+        playback.link(null,"","");
+        assertEquals("One",playback.snapshot().title);
+        stale.setPlaybackState(null);
+        assertTrue(playback.press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE).contains("Player changed"));
+        assertEquals("Two",playback.snapshot().title);
+        assertPassive(musicVolume());
+    }
+    @Test public void unknownStateOrToggleOnlyBluetoothUsesOneTargetedKeyWithoutGlobalRetry() throws Exception {
+        ShadowMediaController bt=add("com.android.bluetooth",null,track("Music",3000));
+        playback.start();
+        for(PlaybackState next:new PlaybackState[]{null,
+                state(PlaybackState.STATE_NONE,-1,PlaybackState.ACTION_PLAY),
+                state(PlaybackState.STATE_PAUSED,0,PlaybackState.ACTION_PLAY_PAUSE)}){
+            bt.setPlaybackState(next);
+            buttons.clear();
+            targets.clear();
+            playback.press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+            assertPair(buttons,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+            assertEquals(Arrays.asList("com.android.bluetooth","com.android.bluetooth"),targets);
+            assertTrue(commands.isEmpty());
+            assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+        }
+    }
+    @Test public void revokedAccessDuringLinkedTapNeverFallsThroughToGlobalPlayer() throws Exception {
+        add("com.tw.bt",state(PlaybackState.STATE_PLAYING,0,PlaybackState.ACTION_SKIP_TO_NEXT),null);
+        add("other",state(PlaybackState.STATE_PLAYING,0,0),null);
+        playback.start();
+        playback.link(null,"","");
+        grant(false);
+        playback.press(KeyEvent.KEYCODE_MEDIA_NEXT);
+        assertTrue(playback.snapshot().linked);
+        assertFalse(playback.snapshot().allowed);
+        assertFalse(playback.snapshot().active);
+        playback.press(KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+        assertPassive(musicVolume());
+    }
+    @Test public void bluetoothTransportFailureDoesNotDuplicateOrRedirectATap() throws Exception {
+        add("com.tw.bt",state(PlaybackState.STATE_PLAYING,0,PlaybackState.ACTION_SKIP_TO_NEXT),null);
+        playback.start();
+        failTransport=true;
+        assertTrue(playback.press(KeyEvent.KEYCODE_MEDIA_NEXT).contains("failed"));
+        assertEquals(Arrays.asList("next"),commands);
+        assertTrue(buttons.isEmpty());
+        assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+    }
+    @Test public void activeBluetoothTitleBeatsEmptyEqualStateBrowserAndNeverUsesOtherArtists() throws Exception {
+        add("com.android.bluetooth",state(PlaybackState.STATE_PLAYING,0,0),null);
+        MediaController browser=app.getSystemService(MediaSessionManager.class)
+                .getActiveSessions(new ComponentName(app,MediaAccess.class)).get(0);
+        sessions.clearControllers();
+        ShadowMediaController bt=add("com.tw.bt",state(PlaybackState.STATE_PLAYING,0,0),track("One",1000));
+        playback.start();
+        playback.link(browser,"One","Artist");
+        assertEquals("com.tw.bt",playback.snapshot().player);
+        assertEquals("One",playback.snapshot().title);
+        assertEquals("Artist",playback.snapshot().artist);
+        bt.executeOnMetadataChanged(track("Two",2000));
+        ShadowLooper.idleMainLooper();
+        assertEquals("Two",playback.snapshot().title);
+        assertEquals("",playback.snapshot().artist);
+        bt.executeOnSessionDestroyed();
+        ShadowLooper.idleMainLooper();
+        assertEquals("com.android.bluetooth",playback.snapshot().player);
+        assertPassive(musicVolume());
+    }
     @Test public void noSongRequestsUnlessExplicitlyEnabled(){
         playback.start();
         BluetoothLink link=new BluetoothLink(app,playback,()->{});
@@ -480,5 +569,165 @@ public class PlaybackTest {
         app.sendBroadcast(msg);
         ShadowLooper.idleMainLooper();
         assertEquals("",playback.snapshot().title);
+    }
+    private int trackRequests(){
+        int count=0;
+        for(Intent i:org.robolectric.Shadows.shadowOf(app).getBroadcastIntents()){
+            if(!BluetoothLink.ASK.equals(i.getAction()))continue;
+            assertEquals(BluetoothLink.FACTORY,i.getPackage());
+            count++;
+        }
+        return count;
+    }
+    private void signal(Intent message){
+        app.sendBroadcast(message);
+        ShadowLooper.idleMainLooper();
+    }
+    private void song(String name,String artist){
+        signal(new Intent(BluetoothLink.REPLY).putExtra("musicTitle",name).putExtra("musicArtist",artist));
+    }
+    private static void seconds(int count){
+        ShadowLooper.getShadowMainLooper().idleFor(count,java.util.concurrent.TimeUnit.SECONDS);
+    }
+    @Test public void liveLinkNeverRequestsATrackWithoutAnExplicitTap(){
+        playback.start();
+        BluetoothLink link=new BluetoothLink(app,playback,()->changes++);
+        try{
+            link.startLive();
+            link.startLive();
+            seconds(15);
+            assertTrue(link.live());
+            assertTrue(link.ready());
+            assertFalse(link.testing());
+            assertEquals(0,trackRequests());
+            link.requestSong();
+            seconds(10);
+            assertEquals(1,trackRequests());
+            song(" First\nTrack ","By");
+            assertEquals("First Track",playback.snapshot().title);
+            assertEquals("By",playback.snapshot().artist);
+            assertFalse(playback.snapshot().active);
+            song("Second",null);
+            assertEquals("Second",playback.snapshot().title);
+            assertEquals("",playback.snapshot().artist);
+            assertFalse(link.status().contains("Second"));
+            assertTrue(playback.press(KeyEvent.KEYCODE_MEDIA_NEXT).contains("No Bluetooth player"));
+            assertPassive(musicVolume());
+            assertEquals(1,trackRequests());
+        }finally{link.stop();}
+    }
+    @Test public void firstPhoneLabelCanArriveAfterSongAndDoesNotExposeNumericIdentifiers(){
+        playback.start();
+        BluetoothLink link=new BluetoothLink(app,playback,()->changes++);
+        try{
+            link.startLive();
+            song("Current track","Artist");
+            for(String label:new String[]{"aa-bb-cc-dd-ee-ff","AABbCCDDEeFf","+1 (000) 555-0100",""}){
+                signal(new Intent(BluetoothLink.CONNECTED).putExtra("name",label));
+                assertEquals("",link.phone());
+            }
+            signal(new Intent(BluetoothLink.CONNECTED).putExtra("name","Phone"));
+            assertEquals("Phone",link.phone());
+            assertTrue(playback.snapshot().reportedTitle);
+            assertEquals("Current track",playback.snapshot().title);
+            assertEquals("Artist",playback.snapshot().artist);
+        }finally{link.stop();}
+    }
+    @Test public void livePhoneAcceptsOneLabelOnlyAndClearsOldTextWhenItChanges(){
+        playback.start();
+        BluetoothLink link=new BluetoothLink(app,playback,()->changes++);
+        try{
+            link.startLive();
+            signal(new Intent(BluetoothLink.CONNECTED).putExtra("name",new String[]{"  One phone  "}));
+            assertEquals("One phone",link.phone());
+            assertFalse(link.status().contains("One phone"));
+            song("Previous track","First artist");
+            signal(new Intent(BluetoothLink.CONNECTED).putExtra("name",new String[]{"One phone","Other phone"}));
+            assertEquals("",link.phone());
+            assertEquals("",playback.snapshot().title);
+            signal(new Intent(BluetoothLink.CONNECTED).putExtra("name","aa:bb:cc:dd:ee:ff"));
+            assertEquals("",link.phone());
+            signal(new Intent(BluetoothLink.CONNECTED).putExtra("name","Phone B"));
+            assertEquals("Phone B",link.phone());
+            song("Track B","Other");
+            signal(new Intent(BluetoothLink.CONNECTED).putExtra("name","Phone C"));
+            assertEquals("Phone C",link.phone());
+            assertEquals("",playback.snapshot().title);
+            assertEquals("",playback.snapshot().artist);
+            assertFalse(playback.snapshot().active);
+            assertEquals(0,trackRequests());
+        }finally{link.stop();}
+    }
+    @Test public void livePhoneAndTrackExpireIndependentlyAfterThirtySeconds(){
+        playback.start();
+        BluetoothLink link=new BluetoothLink(app,playback,()->changes++);
+        try{
+            link.startLive();
+            signal(new Intent(BluetoothLink.CONNECTED).putExtra("name","Phone"));
+            seconds(10);
+            song("Music","Artist");
+            seconds(19);
+            assertEquals("Phone",link.phone());
+            seconds(1);
+            assertEquals("",link.phone());
+            assertEquals("Music",playback.snapshot().title);
+            seconds(9);
+            assertEquals("Artist",playback.snapshot().artist);
+            seconds(1);
+            assertEquals("",playback.snapshot().title);
+            assertEquals("",playback.snapshot().artist);
+            assertTrue(link.live());
+            assertEquals(0,trackRequests());
+            assertPassive(musicVolume());
+        }finally{link.stop();}
+    }
+    @Test public void untrustedDisconnectClearsDisplaySignalsButCannotChangeAndroidPlayback() throws Exception {
+        add("com.tw.bt",state(PlaybackState.STATE_PLAYING,0,0),track("Android song",5000));
+        playback.start();
+        BluetoothLink link=new BluetoothLink(app,playback,()->changes++);
+        try{
+            link.startLive();
+            for(Intent end:new Intent[]{new Intent(BluetoothLink.DISCONNECTED),new Intent(BluetoothLink.CLOSED),
+                    new Intent(BluetoothAdapter.ACTION_STATE_CHANGED).putExtra(BluetoothAdapter.EXTRA_STATE,BluetoothAdapter.STATE_OFF)}){
+                signal(new Intent(BluetoothLink.CONNECTED).putExtra("name","Phone"));
+                song("Android song","Signal artist");
+                assertEquals("Signal artist",playback.snapshot().artist);
+                signal(end);
+                assertEquals("",link.phone());
+                assertEquals("",playback.snapshot().artist);
+                assertEquals("Android song",playback.snapshot().title);
+                assertEquals("com.tw.bt",playback.snapshot().player);
+                assertTrue(playback.snapshot().playing);
+                assertTrue(playback.snapshot().linked);
+            }
+            assertPassive(musicVolume());
+        }finally{link.stop();}
+    }
+    @Test public void stoppedLiveLinkDropsDelayedSignalsAndRestartsEmpty(){
+        playback.start();
+        BluetoothLink link=new BluetoothLink(app,playback,()->changes++);
+        try{
+            link.startLive();
+            signal(new Intent(BluetoothLink.CONNECTED).putExtra("name","Phone"));
+            song("Music","Artist");
+            link.stop();
+            playback.stop();
+            int before=changes;
+            song("Delayed","Delayed artist");
+            signal(new Intent(BluetoothLink.CONNECTED).putExtra("name","Delayed phone"));
+            link.requestSong();
+            seconds(31);
+            assertEquals(before,changes);
+            assertFalse(playback.snapshot().linked);
+            assertEquals("",link.phone());
+            assertEquals("",playback.snapshot().title);
+            playback.start();
+            link.startLive();
+            seconds(8);
+            assertEquals("",link.phone());
+            assertEquals("",playback.snapshot().title);
+            assertEquals(0,trackRequests());
+            assertPassive(musicVolume());
+        }finally{link.stop();}
     }
 }

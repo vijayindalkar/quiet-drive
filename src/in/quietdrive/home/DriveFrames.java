@@ -11,7 +11,9 @@ import java.io.InputStream;
 
 /** Exactly one cached picture, no animation frame pool or background decoder. */
 final class DriveFrames {
-    static final int DELAY_MS=950;
+    static final int DELAY_MS=950, MOOD_MS=2000, MOODS=5;
+    private int mood=-1;
+    int mood(){return mood;}
     private static Bitmap shared;
     private static String key="";
     final Dashboard.Palette theme;
@@ -27,6 +29,10 @@ final class DriveFrames {
         still=poster(c,theme);
     }
 
+    // Retain the outgoing poster only during a handoff. Never decode it twice.
+    static synchronized Bitmap cached(Dashboard.Palette palette){
+        return key.equals(palette.key)?shared:null;
+    }
     private static synchronized Bitmap poster(Context c,Dashboard.Palette theme){
         if(shared!=null&&key.equals(theme.key))return shared;
         key=theme.key;
@@ -40,10 +46,16 @@ final class DriveFrames {
         return shared;
     }
 
-    void start(){
+    void start(){start(DELAY_MS);}
+    void startNow(){start(0);}
+    private void start(int delay){
+        long now=SystemClock.uptimeMillis();
+        // A tap during the entrance brings forward the first queued expression.
+        boolean waiting=begins>now;
         stop();
         if(still==null||!theme.hasGesture())return;
-        begins=SystemClock.uptimeMillis()+DELAY_MS;
+        if(!waiting)mood=(mood+1)%MOODS;
+        begins=now+delay;
         main.postAtTime(tick,begins);
     }
     void stop(){
@@ -52,12 +64,12 @@ final class DriveFrames {
     }
     float phase(){
         long elapsed=SystemClock.uptimeMillis()-begins;
-        if(begins<0||elapsed<0||elapsed>=20*theme.step)return -1;
-        return elapsed/(20f*theme.step);
+        if(begins<0||elapsed<0||elapsed>=MOOD_MS)return -1;
+        return elapsed/(float)MOOD_MS;
     }
     private void advance(){
         if(begins<0)return;
-        long now=SystemClock.uptimeMillis(),end=begins+20*theme.step;
+        long now=SystemClock.uptimeMillis(),end=begins+MOOD_MS;
         if(now>=end)begins=-1;
         else main.postAtTime(tick,Math.min(end,begins+40*((now-begins)/40+1)));
         invalidate.run();

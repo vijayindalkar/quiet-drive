@@ -32,10 +32,11 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import in.quietdrive.home.ThemeRotation.Interval;
 import static in.quietdrive.home.Dashboard.*;
 
 public final class HomeActivity extends Activity {
-    private static final int RECOMMENDED=-12, UPDATES=-11, CHECKS=-10, GARAGE=-9, SPEED=-8, SPEED_PERMISSION=5403;
+    private static final int SHUFFLE=-14, THEME_CHECK=-13, RECOMMENDED=-12, UPDATES=-11, CHECKS=-10, GARAGE=-9, SPEED=-8, SPEED_PERMISSION=5403;
     private static final String OBD_ADDRESS="obdAddress";
     private static final int PHONE=-7, PLAYER_PAGE=-6, BT_PAGE=-5, DETAILS=-4, HOME=-3, PREFS=-2, DRAWER=-1;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -51,6 +52,11 @@ public final class HomeActivity extends Activity {
     private Playback playback;
     private AudioCheck audioCheck;
     private BluetoothLink link;
+    private Devices devices;
+    private static final String BT_PLAYER="btPlayer";
+    private static final String AUTO_TITLES="autoTitlePlayer";
+    private static final String REFRESH_SKIP="refreshAfterSkip";
+    private Button sourceButton,requestButton,autoButton,skipButton;
     private Button linkButton;
     private TextView linkStatus;
     private TextView playerDetails;
@@ -73,7 +79,8 @@ public final class HomeActivity extends Activity {
         sizes();
         playback=new Playback(this,this::audioChanged);
         link=new BluetoothLink(this,playback,this::audioChanged);
-        home(saved==null);
+        devices=new Devices(this,null);
+        home(saved==null&&!ReturnShortcut.RETURN_HOME.equals(getIntent().getAction()));
     }
     private void sizes() {
         int w=getResources().getDisplayMetrics().widthPixels;
@@ -82,7 +89,11 @@ public final class HomeActivity extends Activity {
         span=w>1.28f*h?2:1;
     }
     @Override protected void onNewIntent(Intent i) {
-        super.onNewIntent(i);setIntent(i);
+        super.onNewIntent(i);
+        // Returning is navigation only. Keep the original Home role and current
+        // dashboard tab. Never issue a command or claim audio focus on resume.
+        if(ReturnShortcut.RETURN.equals(i.getAction()))return;
+        if(!ReturnShortcut.RETURN_HOME.equals(i.getAction()))setIntent(i);
         if(audioCheck!=null&&audioCheck.pending())return;
         if(page!=HOME)showHome();
     }
@@ -92,6 +103,8 @@ public final class HomeActivity extends Activity {
         if(page==CHECKS)checks();
         else if(page==PREFS)settings();
         else if(page==RECOMMENDED)recommended();
+        else if(page==SHUFFLE)shuffleSettings();
+        else if(page==THEME_CHECK)themeCheck();
         else if(page==DETAILS){if(audioCheck==null||!audioCheck.pending())bluetoothDetails();}
         else if(page==GARAGE)themes();
         else if(page==SPEED)speedSettings();
@@ -102,7 +115,7 @@ public final class HomeActivity extends Activity {
         if(returnPosted){ReturnShortcut.clear(this);returnPosted=false;}
         syncPlayer();
         if(audioCheck!=null)audioCheck.resume();
-        if(link.running()&&(audioCheck==null||!audioCheck.pending()))link.stop();
+        devices.start();
         if(stereo!=null)stereo.resume();
         if(phone!=null)phone.resume();
         if(updates!=null)updates.resume();
@@ -123,6 +136,7 @@ public final class HomeActivity extends Activity {
         if(updates!=null)updates.pause();
         if(dashboard!=null)dashboard.settle();
         stopPanels();
+        devices.stop();
         playback.stop();
         super.onPause();
     }
@@ -137,7 +151,11 @@ public final class HomeActivity extends Activity {
     }
     @Override public void onWindowFocusChanged(boolean focus){
         super.onWindowFocusChanged(focus);
-        if(!focus)touching=false;
+        syncTitles();
+        if(!focus){
+            touching=false;
+            if(dashboard!=null)dashboard.stopEntry();
+        }
         scheduleRotation();
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
@@ -162,7 +180,8 @@ public final class HomeActivity extends Activity {
     private void leave(){
         if(audioCheck!=null){audioCheck.cancel();audioCheck=null;}
         if(link.running()&&!link.ready())link.stop();
-        linkButton=null;linkStatus=null;playerDetails=null;
+        linkButton=sourceButton=requestButton=autoButton=skipButton=null;linkStatus=null;playerDetails=null;
+        if(active)restorePlayer();
         if(updates!=null){updates.pause();updates=null;}
         if(dashboard!=null)dashboard.settle();
         stopPanels();
@@ -172,9 +191,10 @@ public final class HomeActivity extends Activity {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         generation++;
     }
-    @Override protected void onDestroy(){link.stop();if(returnPosted)ReturnShortcut.clear(this);leave();worker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){active=false;devices.stop();link.stop();if(returnPosted)ReturnShortcut.clear(this);leave();worker.shutdownNow();super.onDestroy();}
     @Override public void onBackPressed(){
-        if(page==DETAILS||page==SPEED||page==CHECKS||page==UPDATES||page==RECOMMENDED)settings();
+        if(page==HOME&&dashboard!=null&&(dashboard.stopRace()||dashboard.stopEntry()))return;
+        if(page==DETAILS||page==SPEED||page==CHECKS||page==UPDATES||page==RECOMMENDED||page==THEME_CHECK||page==SHUFFLE)settings();
         else if((page==BLUETOOTH||page==EQUALIZER)&&previous==CHECKS)checks();
         else if(page==GARAGE&&previous==PLAYER_PAGE)tab(PLAYER,false);
         else if(page==GARAGE&&previous==BT_PAGE)tab(BLUETOOTH,false);
@@ -210,7 +230,12 @@ public final class HomeActivity extends Activity {
         Button mode=button(palette.light?"Dark mode":"Light mode",()->pickTheme(palette.mode(!palette.light)));
         mode.setGravity(Gravity.CENTER);
         LinearLayout frame=frame("Themes",mode);
-        ThemePicker picker=new ThemePicker(this,span>1?4:2,worker,this::pickTheme);
+        ThemePicker picker=new ThemePicker(this,span>1?4:2,worker,choice->{
+            Palette before=palette;
+            android.graphics.Bitmap outgoing=DriveFrames.cached(before);
+            pickTheme(choice);
+            if(dashboard!=null)dashboard.rollFrom(before,outgoing);
+        });
         frame.addView(picker,new LinearLayout.LayoutParams(-1,0,1));
     }
     private void pickTheme(Palette theme){
@@ -226,17 +251,106 @@ public final class HomeActivity extends Activity {
     }
     void showHome(){home(false);}
     private boolean stereoOnly(){return prefs.getBoolean("stereoOnly",false);}
+    Devices devices(){return devices;}
+    String stereoReport(){return link.phone();}
+    boolean supportsPlayer(){
+        return !stereoOnly()&&BluetoothLink.selected(this,prefs.getString("bt",null));
+    }
+    private boolean configured(){
+        String selected=prefs.getString("bt",null);
+        return selected!=null&&selected.equals(prefs.getString(BT_PLAYER,null))&&supportsPlayer();
+    }
+    private boolean comparing(){return audioCheck!=null&&audioCheck.pending();}
+    boolean testingPlayer(){return link.testing();}
+    boolean livePlayer(){return link.live();}
+    boolean factoryPlayer(){return link.factoryPlayer();}
+    boolean checkingPlayer(){return link.checking();}
+    boolean requestingTitle(){return link.requesting();}
+    String titleStatus(){return link.titleStatus();}
+    private void restorePlayer(){
+        if(active&&!link.running()&&!comparing()&&configured())
+            link.startLive(worker,prefs.getString("bt",null));
+    }
     private void syncPlayer(){
-        if(stereoOnly()){link.stop();playback.stop();}
-        else if(!link.ready())playback.start();
+        if(stereoOnly()){link.stop();playback.stop();return;}
+        if(link.live()&&!configured())link.stop();
+        if(!link.ready())playback.start();
+        restorePlayer();
+    }
+    void chooseSource(){
+        if(!active||comparing()||link.testing()||!supportsPlayer())return;
+        if(configured()){
+            prefs.edit().remove(BT_PLAYER).remove(AUTO_TITLES).apply();
+            link.stop();
+            syncPlayer();
+            audioChanged();
+            return;
+        }
+        String component=prefs.getString("bt",null);
+        new android.app.AlertDialog.Builder(this,palette.light?android.R.style.Theme_Material_Light_Dialog_Alert:
+                android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Use the Bluetooth player?")
+            .setMessage("Buttons will control Bluetooth only. On a compatible stereo, Next and Previous also ask for the new song title. Other apps may receive the reply. You can turn off Refresh after skip in Bluetooth details.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Use Bluetooth",(dialog,which)->{
+                if(!active||comparing()||link.testing()||!supportsPlayer()||!component.equals(prefs.getString("bt",null)))return;
+                prefs.edit().putString(BT_PLAYER,component).apply();
+                restorePlayer();
+                audioChanged();
+            }).show();
+    }
+    private boolean titlesEnabled(){
+        String component=prefs.getString(AUTO_TITLES,null);
+        return component!=null&&component.equals(prefs.getString("bt",null));
+    }
+    private void syncTitles(){
+        if(link==null)return;
+        boolean eligible=active&&hasWindowFocus()&&(page==HOME||page==PLAYER_PAGE)
+                &&link.factoryPlayer()&&configured();
+        link.titleModes(eligible&&titlesEnabled(),eligible&&prefs.getBoolean(REFRESH_SKIP,true));
+    }
+    private void chooseTitles(){
+        if(titlesEnabled()){
+            prefs.edit().remove(AUTO_TITLES).apply();
+            link.optOutTitles();
+            audioChanged();
+            return;
+        }
+        if(!active||!factoryPlayer()||!configured())return;
+        int cycle=link.cycle();
+        new android.app.AlertDialog.Builder(this,palette.light?android.R.style.Theme_Material_Light_Dialog_Alert:
+                android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Turn on auto titles?")
+            .setMessage("On Home and Audio player, ask Stereo Bluetooth for the title and artist about every 10 seconds. Other apps may receive the reply. Tracks may be out of date. Quiet Drive saves no song history.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Turn on",(dialog,which)->{
+                if(!active||!factoryPlayer()||!configured()||cycle!=link.cycle())return;
+                prefs.edit().putString(AUTO_TITLES,prefs.getString("bt",null)).apply();
+                audioChanged();
+            }).show();
+    }
+    void requestTitle(){
+        if(!active||!link.live()||!configured()||link.checking()||link.requesting())return;
+        int cycle=link.cycle();
+        new android.app.AlertDialog.Builder(this,palette.light?android.R.style.Theme_Material_Light_Dialog_Alert:
+                android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Request the current song?")
+            .setMessage(link.factoryPlayer()?
+                "Ask Stereo Bluetooth once for the title and artist. Other apps may also receive this information. The track can be out of date.":
+                "Ask the factory app once. Some stereos then broadcast song titles to other apps until the Bluetooth app restarts. This cannot enable playback controls.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Request once",(dialog,which)->{
+                if(active&&link.live()&&configured()&&cycle==link.cycle())link.requestSong();
+            }).show();
     }
     private void home(boolean intro){
         leave();
         page=HOME;
         systemBar(!prefs.getBoolean("bar",false));
-        if(CarMotion.ENABLED&&THEMES.length>1&&prefs.getBoolean("shuffle",false)){
-            if(rotation==null)rotation=new ThemeRotation(this::rotateTheme);
-        }else rotation=null;
+        if(CarMotion.ENABLED&&THEMES.length>1&&rotation==null){
+            Interval interval=Interval.read(prefs);
+            if(interval!=Interval.OFF)rotation=new ThemeRotation(interval,this::rotateTheme);
+        }
         drawHome(intro);
         startSpeed();
         scheduleRotation();
@@ -260,11 +374,18 @@ public final class HomeActivity extends Activity {
     private void rotateTheme(){
         if(rotation==null||!canRotate())return;
         // Replace only the visual layer. Keep the current media listener and OBD socket.
-        Palette next=ThemeRotation.next(palette);
+        if(dashboard.presenting()){
+            rotation.defer();
+            return;
+        }
+        Palette before=palette;
+        android.graphics.Bitmap outgoing=DriveFrames.cached(before);
+        Palette next=ThemeRotation.next(before);
         prefs.edit().putString("theme",next.key).apply();
         dashboard.settle();
         applyTheme(next);
         drawHome(false);
+        dashboard.rollFrom(before,outgoing);
         scheduleRotation();
     }
     private void automaticSlide(){
@@ -274,6 +395,7 @@ public final class HomeActivity extends Activity {
         DashboardView last=dashboard;
         leave();
         page=id==BLUETOOTH?BT_PAGE:PLAYER_PAGE;
+        if(page==BT_PAGE)getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         systemBar(!prefs.getBoolean("bar",false));
         stereo=new Stereo(this,playback,id);
         dashboard=new DashboardView(this,palette,false,false,this::act,id,stereo.view(),false,null);
@@ -290,6 +412,7 @@ public final class HomeActivity extends Activity {
             dashboard.animate().translationX(0).setDuration(410).start();
         }else setContentView(dashboard);
         if(active)stereo.resume();
+        syncTitles();
     }
     void phonePage(int mode){
         page=PHONE;
@@ -300,22 +423,40 @@ public final class HomeActivity extends Activity {
         if(active)phone.resume();
     }
     void stock(){shortcut(BLUETOOTH);}
+    void stockMusic(){
+        // Only a manual tap from the linked player may use the dedicated music screen.
+        // Keep the saved pairing shortcut intact, including if the music screen disappears.
+        if(!active||page!=PLAYER_PAGE)return;
+        if(link.checking()){toast("Checking factory Bluetooth…");return;}
+        if(factoryPlayer()){
+            Intent music=configured()?link.musicIntent():null;
+            if(music==null||!launchShortcut(BLUETOOTH,music))
+                toast("Music screen unavailable. Check the Bluetooth app in Settings.");
+            return;
+        }
+        if(link.live()&&configured()&&BluetoothLink.musicAvailable(this)
+                &&launchShortcut(BLUETOOTH,BluetoothLink.MUSIC.flattenToString()))return;
+        stock();
+    }
     void eq(){shortcut(EQUALIZER);}
     void audioChanged(){
         if(!active)return;
+        syncTitles();
         if(page==HOME&&dashboard!=null)dashboard.track(playback.snapshot());
         if(page==PLAYER_PAGE&&stereo!=null)stereo.media();
+        if(page==BT_PAGE&&stereo!=null)stereo.report();
         if(page==DETAILS&&playerDetails!=null)updatePlayerDetails();
     }
     void mediaKey(int key){
         if(!active||stereoOnly())return;
-        String report=playback.press(key);
+        if(link.live()&&!configured()){toast("Check the Bluetooth app in Settings.");return;}
+        String report=link.press(key);
         if(!report.isEmpty())toast(report);
     }
     private void act(int id,boolean held) {
         if(dashboard!=null)dashboard.cancelAutomatic();
         if(stereoOnly()){
-            if(id==PLAYER||(id==BLUETOOTH&&!held)){stock();return;}
+            if(id==PLAYER||(id==BLUETOOTH&&!held)){choosePlayer(id);return;}
             if(id==PLAY||id==PREV||id==NEXT)return;
         }
         switch(id) {
@@ -323,6 +464,10 @@ public final class HomeActivity extends Activity {
             case HOME_TAB:showHome();break;
             case PLAYER:tab(id,false);break;
             case EQUALIZER:if(held)list(id);else shortcut(id);break;
+            case KA_CHOW:
+                if(active&&page==HOME&&dashboard!=null&&!dashboard.toggleRace())
+                    toast("Park and wait for a zero speed reading to race.");
+                break;
             case WIFI:openWifi();break;
             case SETTINGS:settings();break;
             case THEME:themes();break;
@@ -331,6 +476,20 @@ public final class HomeActivity extends Activity {
             case PREV:mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS);break;
             case NEXT:mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT);break;
         }
+    }
+    private void choosePlayer(int id){
+        new android.app.AlertDialog.Builder(this,palette.light?android.R.style.Theme_Material_Light_Dialog_Alert:
+                android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Stereo only is on")
+            .setMessage("Use Quiet Drive to restore both tabs and turn off Stereo only. Open stereo keeps the current setting.")
+            .setNegativeButton("Cancel",null)
+            .setNeutralButton("Open stereo",(dialog,which)->{if(active&&page==HOME)stock();})
+            .setPositiveButton("Use Quiet Drive",(dialog,which)->{
+                if(!active||page!=HOME)return;
+                prefs.edit().putBoolean("stereoOnly",false).apply();
+                syncPlayer();
+                tab(id,false);
+            }).show();
     }
     private void enumerate(Received done) {
         final int request=++generation;
@@ -349,6 +508,7 @@ public final class HomeActivity extends Activity {
         String id=prefs.getString(keyFor(slot),null);
         if(id!=null) {
             if(!launchShortcut(slot,id)) {
+                if(slot==BLUETOOTH){link.stop();prefs.edit().remove(BT_PLAYER).remove(AUTO_TITLES).apply();audioChanged();}
                 prefs.edit().remove(keyFor(slot)).remove(keyFor(slot)+"Label").apply();
                 list(slot);
             }
@@ -362,10 +522,18 @@ public final class HomeActivity extends Activity {
         });
     }
     private boolean launchShortcut(int slot,String id){
-        if(!launch(id))return false;
-        if(slot==BLUETOOTH&&(stereoOnly()||(audioCheck!=null&&audioCheck.pending()))){
-            returnPosted=ReturnShortcut.show(this,link.running()&&!link.ready());
-            if(!returnPosted)toast("Use Recent apps to switch back if available.");
+        try{return launchShortcut(slot,Apps.intent(id));}
+        catch(RuntimeException invalid){return false;}
+    }
+    private boolean launchShortcut(int slot,Intent intent){
+        try{startActivity(intent);}
+        catch(RuntimeException unavailable){return false;}
+        if(slot==BLUETOOTH){
+            boolean music=page==PLAYER_PAGE&&factoryPlayer()&&"a2dp".equals(intent.getStringExtra("showui"));
+            returnPosted=ReturnShortcut.show(this,link.testing()&&!link.ready(),music);
+            if(!returnPosted)toast("Use Recent apps to return. Back can pause music.");
+            else if(music)toast("Swipe down and tap Quiet Drive Home. Both Back arrows can pause music.");
+            else if(!comparing())toast("Swipe down for Return to Quiet Drive. Back can pause music.");
         }
         return true;
     }
@@ -374,7 +542,10 @@ public final class HomeActivity extends Activity {
         catch(RuntimeException e){return false;}
     }
     private void save(int slot, Apps.Item item) {
-        if(slot==BLUETOOTH)link.stop();
+        if(slot==BLUETOOTH&&!item.id.equals(prefs.getString("bt",null))){
+            link.stop();
+            prefs.edit().remove(BT_PLAYER).remove(AUTO_TITLES).apply();
+        }
         String k=keyFor(slot);
         prefs.edit().putString(k,item.id).putString(k+"Label",item.label).apply();
     }
@@ -384,6 +555,16 @@ public final class HomeActivity extends Activity {
         if(android.os.Build.VERSION.SDK_INT>=29&&openSettingsPage(Settings.Panel.ACTION_WIFI))return;
         if(openSettingsPage(Settings.ACTION_WIFI_SETTINGS)||openSettingsPage(Settings.ACTION_WIRELESS_SETTINGS))return;
         openSystem(false);
+    }
+    // Only Android can present the installed browsers and apply the user's choice.
+    private void openDefaultBrowser(){
+        if(android.os.Build.VERSION.SDK_INT>=24&&openSettingsPage(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)){
+            toast("Choose Browser app, then your preferred browser.");
+            return;
+        }
+        if(openSettingsPage(Settings.ACTION_APPLICATION_SETTINGS)||openSettingsPage(Settings.ACTION_SETTINGS))
+            toast("Find Default apps → Browser app.");
+        else toast("Use the stereo’s Settings button to choose a browser.");
     }
     private boolean openSettingsPage(String action){
         try{startActivity(new Intent(action));return true;}
@@ -429,6 +610,7 @@ public final class HomeActivity extends Activity {
     private LinearLayout frame(String title) {return frame(title,null);}
     private LinearLayout frame(String title,Button action) {
         leave();
+        link.titleModes(false,false);
         systemBar(false);
         LinearLayout main=layout(true);main.setBackgroundColor(palette.base);
         main.setPadding(px(24),px(8),px(24),px(16));
@@ -465,7 +647,8 @@ public final class HomeActivity extends Activity {
             grid.setOnItemClickListener((p,view,pos,id)->{
                 Apps.Item item=items.get(pos);
                 if(slot==DRAWER) {
-                    if(!launch(item.id))toast("This app can’t open from a launcher.");
+                    boolean bt=item.id.equals(prefs.getString("bt",null))||BluetoothLink.selected(this,item.id);
+                    if(!launchShortcut(bt?BLUETOOTH:DRAWER,item.id))toast("This app can’t open from a launcher.");
                 } else {
                     save(slot,item);
                     if(previous==PREFS)settings();else if(previous==CHECKS)checks();else showHome();
@@ -539,7 +722,7 @@ public final class HomeActivity extends Activity {
         test.setEnabled(false);
         Button mode=button("Stereo only    "+(stereoOnly()?"On":"Off"),()->{
             if(audioCheck!=null&&audioCheck.pending())return;
-            prefs.edit().putBoolean("stereoOnly",!stereoOnly()).apply();
+            prefs.edit().remove(BT_PLAYER).remove(AUTO_TITLES).putBoolean("stereoOnly",!stereoOnly()).apply();
             bluetoothDetails();
         });
         if(stereoOnly())mode.setTextColor(palette.accent);
@@ -549,22 +732,29 @@ public final class HomeActivity extends Activity {
             linkButton.setEnabled(false);
             linkButton.setTextColor(palette.accent);
             addRow(body,linkButton,test,mode);
+            sourceButton=button("BT player",this::chooseSource);
+            requestButton=button("Request title",this::requestTitle);
+            autoButton=button("Auto titles",this::chooseTitles);
+            addRow(body,sourceButton,requestButton,autoButton);
+            skipButton=toggle("Refresh after skip",REFRESH_SKIP,true);
+            addRow(body,skipButton);
         }else addRow(body,test,mode);
-        TextView reading=note(stereoOnly()?"Bluetooth and Audio player open the factory app. Turn Stereo only off to test the link. "+returnHint():
-                "If music pauses on Home, try Stereo only. It turns off player monitoring, controls and automatic slide. Both audio tabs open the stereo app.");
+        TextView reading=note(stereoOnly()?"Choose Open stereo from either audio tab. Turn Stereo only off to restore both Quiet Drive tabs. "+returnHint():
+                "If music pauses on Home, try Stereo only. It turns off player monitoring, controls and automatic slide. Both audio tabs will offer a choice of player.");
         reading.setTextColor(palette.ink);
         reading.setBackground(shape(palette.panel,palette.line));
         body.addView(reading);
         audioCheck=new AudioCheck(reading,()->{
             link.stop();
             if(returnPosted){ReturnShortcut.clear(this);returnPosted=false;}
+            restorePlayer();
             audioChanged();
         });
         if(linkButton!=null){
             linkStatus=note("");
             linkStatus.setTextColor(palette.ink);
             body.addView(linkStatus);
-            reading.setText("Park first. Test BT link checks what Android shares. Stereo only opens the factory app and hides Quiet Drive controls.");
+            reading.setText("BT player uses Bluetooth controls and song info while Quiet Drive is open. Test BT link compares playback while parked.");
         }
         TextView phones=note("Checking phone data…");
         body.addView(phones);
@@ -589,7 +779,7 @@ public final class HomeActivity extends Activity {
             if(linkButton!=null){
                 linkButton.setEnabled(true);
                 linkButton.setOnClickListener(v->{
-                    if(link.running()){
+                    if(link.testing()){
                         link.stop();
                         bluetoothDetails();
                     }else if(audioCheck!=null&&!audioCheck.pending())confirmLink(id,reading);
@@ -627,10 +817,13 @@ public final class HomeActivity extends Activity {
                         ||!reading.isAttachedToWindow()||!BluetoothLink.selected(this,id))return;
                 link.arm(extra.isChecked());
                 audioCheck.arm(()->{
-                    if(active&&page==DETAILS&&link.running())link.afterComparison();
+                    if(!active||page!=DETAILS)return;
+                    if(link.testing())link.afterComparison();
+                    else {restorePlayer();audioChanged();} // The link expired during the Back sample.
                 });
+                audioChanged();
                 if(!launchShortcut(BLUETOOTH,id)){
-                    link.stop();audioCheck.cancel();
+                    link.stop();audioCheck.cancel();restorePlayer();
                     reading.setText("Cannot open the factory player. Check the Bluetooth app setting.");
                 }
                 audioChanged();
@@ -645,23 +838,36 @@ public final class HomeActivity extends Activity {
         new android.app.AlertDialog.Builder(this,palette.light?android.R.style.Theme_Material_Light_Dialog_Alert:
                 android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Test audio while parked")
-            .setMessage("Start opens Stereo Bluetooth. Tap its music note and play. Wait 15 seconds. "+returnHint()+"\n\nTwo Android checks read music activity, volume and player counts. Nothing is recorded or sent.")
+            .setMessage("Start opens Stereo Bluetooth. Tap its music note and play. Wait 15 seconds. Back can pause your phone. "+returnHint()+"\n\nTwo Android checks read music activity, volume and player counts. Nothing is recorded or sent.")
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Start",(dialog,which)->{
                 if(!active||page!=DETAILS||audioCheck==null||!reading.isAttachedToWindow())return;
-                link.stop();syncPlayer();audioCheck.arm();
+                link.stop();
+                audioCheck.arm(()->{restorePlayer();audioChanged();});
+                syncPlayer();
+                audioChanged();
                 if(!launchShortcut(BLUETOOTH,id)){
-                    audioCheck.cancel();
+                    audioCheck.cancel();restorePlayer();
                     reading.setText("Cannot open the player. Choose Settings → Bluetooth app, then retry.");
                 }
             }).show();
     }
     private void updatePlayerDetails(){
         if(linkStatus!=null){
-            linkButton.setText(link.running()?"End BT test":"Test BT link");
+            linkButton.setText(link.testing()?"End BT test":"Test BT link");
+            sourceButton.setText("BT player    "+(link.live()?"On":"Off"));
+            sourceButton.setTextColor(link.live()?palette.accent:palette.ink);
+            sourceButton.setEnabled(!link.testing()&&!comparing());
+            boolean automatic=titlesEnabled();
+            autoButton.setText("Auto titles    "+(automatic?"On":"Off"));
+            autoButton.setTextColor(automatic?palette.accent:palette.ink);
+            autoButton.setEnabled(automatic||(factoryPlayer()&&configured()));
+            skipButton.setVisibility(factoryPlayer()&&configured()?View.VISIBLE:View.GONE);
+            requestButton.setEnabled(link.live()&&!link.checking()&&!link.requesting());
             linkStatus.setVisibility(link.running()?View.VISIBLE:View.GONE);
-            if(link.running())linkStatus.setText(link.status()+(link.ready()?
-                    (playback.snapshot().active?"\nTry controls in Audio player.":"\nNo player control. Use Stereo Bluetooth."):""));
+            if(link.running())linkStatus.setText(link.status()+(link.ready()&&!link.checking()?
+                    (factoryPlayer()?"\nRefresh after skip asks for the title after Next or Previous. Other apps may receive the reply.":
+                    playback.snapshot().active?"\nTry controls in Audio player.":"\nNo player control. Use Stereo Bluetooth."):""));
         }
         PackageManager pm=getPackageManager();
         StringBuilder out=new StringBuilder("Android API ").append(android.os.Build.VERSION.SDK_INT);
@@ -672,9 +878,11 @@ public final class HomeActivity extends Activity {
         if(stereoOnly())out.append("    Player monitoring off");
         else{
             out.append("    Song access   ").append(now.allowed?"On":"Unavailable");
-            out.append("\nPlayer   ").append(now.active?now.player:"None reported");
+            out.append("\nPlayer   ").append(factoryPlayer()?"Factory Bluetooth 1.0":
+                    now.active?now.player:"None reported");
             out.append("\nTitle   ").append(now.title.isEmpty()?"Unavailable":"Available");
         }
+        if(factoryPlayer())out.append("\nFactory controls   Previous  Play/pause  Next");
         if(now.active){
             out.append("    Artist   ").append(now.artist.isEmpty()?"Unavailable":"Available");
             out.append("\nPlayer controls   ");
@@ -863,7 +1071,14 @@ public final class HomeActivity extends Activity {
         TextView guide=note("Checking installed apps…");
         body.addView(guide);
         enumerate(items->{
-            guide.setText("While parked, open GitHub and choose the APK under Assets.");
+            guide.setText("Install while parked. On GitHub, choose the APK under Assets.");
+            recommendation(body,items,"Google Maps Go","Lightweight maps · Requires Chrome",
+                    "com.google.android.apps.mapslite",null,"");
+            if(android.os.Build.VERSION.SDK_INT>=24){
+                recommendation(body,items,"Termux","Terminal","com.termux",TERMUX_APK,"F-Droid · 108 MiB");
+                recommendation(body,items,"EinkBro","WebView browser","info.plateaukao.einkbro",EINKBRO_APK,
+                        "F-Droid · 4.6 MiB");
+            }
             recommendation(body,items,"NewPipe","Online video while parked","org.schabi.newpipe",
                     "TeamNewPipe/NewPipe","Standard APK");
             recommendation(body,items,"Metrolist","Stream music","com.metrolist.music",
@@ -882,8 +1097,11 @@ public final class HomeActivity extends Activity {
         }
         return "Check CPU support";
     }
+    // F-Droid's suggested builds for Android 7 and later. Android handles the URL on tap.
+    private static final String TERMUX_APK="https://f-droid.org/repo/com.termux_1002.apk";
+    private static final String EINKBRO_APK="https://f-droid.org/repo/info.plateaukao.einkbro_160800.apk";
     private void recommendation(LinearLayout body,List<Apps.Item> items,String name,String purpose,
-                                String pkg,String repository,String hint){
+                                String pkg,String source,String hint){
         String shortcut=null;
         for(Apps.Item item:items){
             if(pkg.equals(item.info.activityInfo.packageName)){shortcut=item.id;break;}
@@ -898,20 +1116,91 @@ public final class HomeActivity extends Activity {
         detail.setPadding(0,0,px(8),0);
         label.addView(title);label.addView(detail);
         row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-        Button action=button(id==null?"GitHub":"Open",()->{
+        boolean fdroid=source!=null&&source.startsWith("https://f-droid.org/repo/");
+        String store=fdroid?"Download APK":source==null?"Play Store":"GitHub";
+        Button action=button(id==null?store:"Open",()->{
             if(id!=null){
                 if(!launch(id)){toast("App unavailable. Checking again…");recommended();}
                 return;
             }
-            try{startActivity(new Intent(Intent.ACTION_VIEW,
-                    android.net.Uri.parse("https://github.com/"+repository+"/releases/latest")));}
-            catch(RuntimeException missing){detail.setText("No browser. Visit github.com/"+repository+" on your phone.");}
+            if(fdroid){
+                try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(source)));}
+                catch(RuntimeException missing){detail.setText("No browser. Get "+name+" from f-droid.org on your phone.");}
+            }else if(source==null){
+                Intent listing=new Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://play.google.com/store/apps/details?id="+pkg));
+                try{startActivity(listing.setPackage("com.android.vending"));return;}
+                catch(android.content.ActivityNotFoundException|SecurityException unavailable){
+                    // Some head units have a browser but no usable Play Store.
+                    listing.setPackage(null);
+                }
+                try{startActivity(listing);}
+                catch(android.content.ActivityNotFoundException|SecurityException missing){
+                    detail.setText("No Play Store or browser. Search Google Play on your phone.");
+                }
+            }else{
+                try{startActivity(new Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://github.com/"+source+"/releases/latest")));}
+                catch(RuntimeException missing){detail.setText("No browser. Visit github.com/"+source+" on your phone.");}
+            }
         });
-        action.setContentDescription(id==null?"Get "+name+" on GitHub":"Open "+name);
+        action.setContentDescription(id!=null?"Open "+name:fdroid?"Download "+name+" APK from F-Droid":"Get "+name+" on "+store);
         action.setGravity(Gravity.CENTER);
         action.setTextColor(palette.accent);
-        row.addView(action,px(128),px(60));
+        row.addView(action,px(fdroid&&id==null?184:128),px(60));
         body.addView(row,-1,-2);
+    }
+    private void themeCheck(){
+        page=THEME_CHECK;
+        LinearLayout main=frame("Theme check",button("Refresh",this::themeCheck));
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout body=layout(true);
+        scroll.addView(body,-1,-2);
+        main.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        TextView heading=note("Theme candidate  ·  Comparing with V7.3.8.125.220924_theme_100");
+        heading.setTextColor(palette.accent);
+        body.addView(heading);
+        TextView report=note("Checking local app details…");
+        report.setTextColor(palette.ink);
+        report.setBackground(shape(palette.panel,palette.line));
+        body.addView(report);
+        body.addView(note("Listed means a component or configuration entry was found. Access and playback still need testing. Results stay on the stereo."));
+        addRow(body,button("Bluetooth details",this::bluetoothDetails));
+        int request=generation;
+        worker.execute(()->{
+            String text=ThemeCheck.read(getApplicationContext());
+            runOnUiThread(()->{if(request==generation&&page==THEME_CHECK)report.setText(text);});
+        });
+    }
+    private void shuffleSettings(){
+        page=SHUFFLE;
+        LinearLayout frame=frame("Shuffle themes");
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout body=layout(true);
+        scroll.addView(body,-1,-2);
+        frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        body.addView(note("Choose how often to switch cars on Home."));
+        Interval current=Interval.read(prefs);
+        addRow(body,intervalButton(Interval.SECONDS_30,current),intervalButton(Interval.MINUTES_5,current));
+        addRow(body,intervalButton(Interval.MINUTES_10,current),intervalButton(Interval.MINUTES_15,current));
+        addRow(body,intervalButton(Interval.OFF,current));
+    }
+    private Button intervalButton(Interval option,Interval current){
+        boolean selected=option==current;
+        Button choice=button(option.label+(selected?"   ✓":""),()->{
+            if(!selected){
+                option.save(prefs);
+                // Settings has already suspended the callback. Start a full period back on Home.
+                rotation=null;
+            }
+            settings();
+        });
+        choice.setContentDescription(option.label);
+        choice.setSelected(selected);
+        choice.setGravity(Gravity.CENTER);
+        choice.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(22));
+        if(selected)choice.setTextColor(palette.accent);
+        return choice;
     }
     void settings() {
         page=PREFS;
@@ -924,22 +1213,38 @@ public final class HomeActivity extends Activity {
         theme.setTextColor(palette.accent);
         addRow(body,theme,button("Preview home",()->home(true)));
         Button update=button("Check for updates    ·    GitHub",()->checkUpdates(UpdatePanel::fetch));
-        if(CarMotion.ENABLED)addRow(body,toggle("Shuffle themes · 15 min","shuffle",false),update);
-        else addRow(body,update);
+        if(CarMotion.ENABLED){
+            Interval interval=Interval.read(prefs);
+            Button shuffle=button("Shuffle themes    "+interval.label,this::shuffleSettings);
+            if(interval!=Interval.OFF)shuffle.setTextColor(palette.accent);
+            addRow(body,shuffle,update);
+        }else addRow(body,update);
         addRow(body,button("Vehicle speed    "+(prefs.contains(OBD_ADDRESS)?"On":"Off"),this::speedSettings),
             button("Bluetooth details",this::bluetoothDetails));
         addRow(body,toggle("Wi-Fi shortcut","wifiShortcut",true),button("Recommended apps",this::recommended));
-        addRow(body,button("Bluetooth app",()->list(BLUETOOTH)),button("Equalizer app",()->list(EQUALIZER)));
+        addRow(body,button("Theme check",this::themeCheck),button("Bluetooth app",()->list(BLUETOOTH)),
+            button("Equalizer app",()->list(EQUALIZER)));
         Button playbackControls=toggle("Playback controls","transport",true);
         Button songAccess=button("Song access",this::allowSongs);
         if(stereoOnly()){
             playbackControls.setEnabled(false);
             playbackControls.setText("Stereo controls only");
         }
-        if(CarMotion.ENABLED)addRow(body,toggle("Car animation","motion",true),playbackControls);
-        else addRow(body,playbackControls,songAccess);
+        if(CarMotion.ENABLED){
+            Button timing=button("",()->{});
+            Runnable label=()->timing.setText("Expression timer    "+
+                    (prefs.getBoolean("quickExpressions",false)?"3 sec":"5 sec"));
+            label.run();
+            timing.setOnClickListener(v->{
+                prefs.edit().putBoolean("quickExpressions",!prefs.getBoolean("quickExpressions",false)).apply();
+                label.run();
+            });
+            addRow(body,toggle("Car animation","motion",true),timing);
+        }
+        addRow(body,playbackControls,songAccess);
         addRow(body,toggle("Show system bar","bar",false),toggle("Show car","car",true));
-        addRow(body,button("Default home app",()->openSystem(true)),button("System settings",()->openSystem(false)));
-        if(CarMotion.ENABLED)addRow(body,stereoOnly()?button("Stereo only    On",this::bluetoothDetails):toggle("Automatic slide","slide",false),songAccess);
+        addRow(body,button("Default home app",()->openSystem(true)),button("Default browser",this::openDefaultBrowser),
+            button("System settings",()->openSystem(false)));
+        if(CarMotion.ENABLED)addRow(body,stereoOnly()?button("Stereo only    On",this::bluetoothDetails):toggle("Automatic slide","slide",false));
     }
 }

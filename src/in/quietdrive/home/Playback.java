@@ -25,22 +25,27 @@ final class Playback {
     static final class Snapshot {
         final String title,artist,album,player;
         final long duration,position,actions;
-        final boolean allowed,active,playing,canSeek,linked,known;
+        final boolean allowed,active,playing,canSeek,linked,known,reportedTitle,factory;
 
-        private Snapshot(boolean allowed,Session session,boolean linked,String name,String by) {
+        private Snapshot(boolean allowed,Session session,boolean linked,String name,String by,boolean factory) {
+            this.factory=factory;
             this.linked=linked;
             this.allowed=allowed;
             active=session!=null;
             boolean fallback=linked&&!name.isEmpty()&&(!active||session.title.isEmpty());
+            reportedTitle=fallback;
             title=fallback?name:active?session.title:"";
-            artist=fallback?by:active?session.artist:"";
+            // Optional track text cannot select a player. Only fill a missing
+            // artist when the session and display signal agree on the title.
+            boolean same=linked&&!name.isEmpty()&&name.equalsIgnoreCase(title);
+            artist=active&&!fallback&&!session.artist.isEmpty()?session.artist:same?by:"";
             album=fallback?"":active?session.album:"";
             player=active?session.player:"";
             duration=active?session.duration:-1;
             position=active?estimate(session.state,duration):-1;
             actions=active && session.state!=null?session.state.getActions():0;
             playing=active && session.playing();
-            known=active&&(playing||session.mode()==PlaybackState.STATE_PAUSED);
+            known=active&&session.known();
             canSeek=active && session.seekable();
         }
         boolean supports(long action){return (actions&action)!=0;}
@@ -54,13 +59,17 @@ final class Playback {
     private MediaSessionManager manager;
     private Listener listener;
     private Session selected,direct;
-    private boolean linked;
+    private boolean linked,factory;
     private String linkTitle="",linkArtist="";
 
     // An opt-in comparison must never control a different music app. A title
     // from the optional vendor broadcast cannot create a controller.
     void link(MediaController controller,String title,String artist){
+        link(controller,title,artist,false);
+    }
+    void link(MediaController controller,String title,String artist,boolean factory){
         linked=true;
+        this.factory=factory;
         linkTitle=title;
         linkArtist=artist;
         if(direct!=null&&direct.controller==controller)return;
@@ -75,13 +84,15 @@ final class Playback {
         if(direct!=null)direct.detach();
         direct=null;
         linkTitle=linkArtist="";
-        linked=false;
+        linked=factory=false;
     }
     private Session target(){
         if(!linked)return selected;
+        // This transport supplies no clock, seek state or playback acknowledgement.
+        if(factory)return null;
         Session best=direct;
         for(Session s:watched){
-            if(BluetoothLink.bluetooth(s.player)&&(best==null||s.priority()>best.priority()))best=s;
+            if(BluetoothLink.bluetooth(s.player)&&s.preferredTo(best))best=s;
         }
         return best;
     }
@@ -122,6 +133,12 @@ final class Playback {
 
     void stop() {
         unlink();
+        stopWatching();
+    }
+
+    // Losing notification access removes the session list. Only unlink() may
+    // remove the Bluetooth-only routing guard or the separate browser token.
+    private void stopWatching() {
         Listener old=listener;
         listener=null;
         if(old!=null) {
@@ -136,7 +153,7 @@ final class Playback {
         @Override public void onActiveSessionsChanged(List<MediaController> controllers) {
             if(this!=listener)return;
             if(approved())watch(controllers);
-            else stop();
+            else stopWatching();
             onChange.run();
         }
     }
@@ -176,10 +193,7 @@ final class Playback {
     // over a stale playing session, and remains selected when paused.
     private void select() {
         Session best=null;
-        for(Session s:watched) {
-            if(best==null || s.priority()>best.priority()
-                    || (s==selected && s.priority()==best.priority()))best=s;
-        }
+        for(Session s:watched)if(s.preferredTo(best))best=s;
         selected=best;
     }
 
@@ -203,12 +217,13 @@ final class Playback {
             if(direct==this)return linked;
             if(!watched.contains(this))return false;
             if(approved())return true;
-            stop();
+            stopWatching();
             onChange.run();
             return false;
         }
         int mode(){return state==null?PlaybackState.STATE_NONE:state.getState();}
         boolean playing(){return moving(mode()) || mode()==PlaybackState.STATE_BUFFERING;}
+        boolean known(){return playing()||mode()==PlaybackState.STATE_PAUSED;}
         boolean supports(long action){return state!=null && (state.getActions()&action)!=0;}
         boolean seekable(){return duration>0 && supports(PlaybackState.ACTION_SEEK_TO);}
         int priority() {
@@ -216,6 +231,20 @@ final class Playback {
             if(playing())return 3;
             if(mode()==PlaybackState.STATE_PAUSED)return 2;
             return title.isEmpty()?0:1;
+        }
+        boolean preferredTo(Session other){
+            if(other==null)return true;
+            int rank=priority(),otherRank=other.priority();
+            if(rank!=otherRank)return rank>otherRank;
+            // An empty browser placeholder can coexist with the real session.
+            // Only use Bluetooth data to break ties between Bluetooth players.
+            if(BluetoothLink.bluetooth(player)&&BluetoothLink.bluetooth(other.player)){
+                if(title.isEmpty()!=other.title.isEmpty())return !title.isEmpty();
+                long transport=PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS
+                        |PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE;
+                if(supports(transport)!=other.supports(transport))return supports(transport);
+            }
+            return this==selected&&other!=direct;
         }
 
         // Discard the metadata object after extracting text, especially album art.
@@ -280,7 +309,7 @@ final class Playback {
     }
 
     // No IPC or periodic timers here. The UI can sample while it is visible.
-    Snapshot snapshot(){return new Snapshot(listener!=null,target(),linked,linkTitle,linkArtist);}
+    Snapshot snapshot(){return new Snapshot(listener!=null,target(),linked,linkTitle,linkArtist,factory);}
 
     void seek(long millis) {
         Session s=target();
@@ -296,19 +325,41 @@ final class Playback {
 
     String press(int key) {
         Session s=target();
-        boolean playing=s!=null && s.playing();
         long action;
         switch(key) {
             case KeyEvent.KEYCODE_MEDIA_PREVIOUS:action=PlaybackState.ACTION_SKIP_TO_PREVIOUS;break;
             case KeyEvent.KEYCODE_MEDIA_NEXT:action=PlaybackState.ACTION_SKIP_TO_NEXT;break;
             case KeyEvent.KEYCODE_MEDIA_PLAY:action=PlaybackState.ACTION_PLAY;break;
             case KeyEvent.KEYCODE_MEDIA_PAUSE:action=PlaybackState.ACTION_PAUSE;break;
-            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
-                action=playing?PlaybackState.ACTION_PAUSE:PlaybackState.ACTION_PLAY;break;
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:action=0;break;
             default:return "";
         }
-        if(s!=null && !s.current())s=null;
-        if(s!=null && s.supports(action)) {
+        boolean bt=s!=null&&BluetoothLink.bluetooth(s.player);
+        if(s!=null&&!s.current()){
+            if(linked||bt)return "Bluetooth player unavailable. Use Stereo Bluetooth.";
+            s=null;
+        }
+        if(s!=null&&key==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE){
+            // Some stereo apps update the getter but omit the state callback.
+            // Refresh only on a manual toggle. Never guess Play on an unknown state.
+            if(bt){
+                int before=s.mode();
+                long actions=s.state==null?0:s.state.getActions();
+                try{s.state=s.controller.getPlaybackState();}
+                catch(RuntimeException unavailable){s.state=null;}
+                if(before!=s.mode()||actions!=(s.state==null?0:s.state.getActions())){
+                    select();
+                    onChange.run();
+                    if(s!=target())return "Player changed. Tap again.";
+                }
+            }
+            if(s.known())action=s.playing()?PlaybackState.ACTION_PAUSE:PlaybackState.ACTION_PLAY;
+        }
+        // Android's default media-button callback ignores unadvertised actions.
+        // For a known BT session use one targeted request even with missing flags.
+        // Keep the dedicated toggle path for a player advertising only that key.
+        boolean toggle=key==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE&&s!=null&&s.supports(PlaybackState.ACTION_PLAY_PAUSE);
+        if(s!=null&&action!=0&&(s.supports(action)||(bt&&!toggle))) {
             try {
                 MediaController.TransportControls t=s.controller.getTransportControls();
                 if(action==PlaybackState.ACTION_SKIP_TO_NEXT)t.skipToNext();
@@ -316,7 +367,9 @@ final class Playback {
                 else if(action==PlaybackState.ACTION_PAUSE)t.pause();
                 else t.play();
                 return linked?"Bluetooth player command sent":"";
-            } catch(RuntimeException ignored) { /* Try the same player's media keys. */ }
+            } catch(RuntimeException unavailable) {
+                if(linked||bt)return "Bluetooth request failed. Use Stereo Bluetooth.";
+            }
         }
         long now=SystemClock.uptimeMillis();
         KeyEvent down=new KeyEvent(now,now,KeyEvent.ACTION_DOWN,key,0);
@@ -328,7 +381,7 @@ final class Playback {
             boolean sentUp=sendKey(s.controller,up);
             if(sentDown || sentUp)return linked?"Bluetooth player key sent":"";
         }
-        if(linked)return s==null?"No Bluetooth player. Use Stereo Bluetooth.":"Key declined. Use Stereo Bluetooth.";
+        if(linked||bt)return s==null?"No Bluetooth player. Use Stereo Bluetooth.":"Key declined. Use Stereo Bluetooth.";
         try {
             AudioManager audio=context.getSystemService(AudioManager.class);
             if(audio==null)return "Android audio unavailable";

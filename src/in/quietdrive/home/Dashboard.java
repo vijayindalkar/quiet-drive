@@ -73,10 +73,10 @@ final class Dashboard {
         new Palette(THEMES[10],0xffedf7df,0xff395d16,0xff762689),
         new Palette(THEMES[11],0xffe3faf7,0xff035961,0xff9e224d)};
     final Palette palette;
-    static final int BLUETOOTH=0, SETTINGS=1, EQUALIZER=2, PREV=3, PLAY=4, NEXT=5, APPS=6, HOME_TAB=7, PLAYER=8, THEME=9, WIFI=10;
-    static final String[] NAMES={"Bluetooth","Settings","Equalizer","Previous track","Play or pause","Next track","All apps","Home","Audio player","Themes","Wi-Fi"};
+    static final int BLUETOOTH=0, SETTINGS=1, EQUALIZER=2, PREV=3, PLAY=4, NEXT=5, APPS=6, HOME_TAB=7, PLAYER=8, THEME=9, WIFI=10, KA_CHOW=11;
+    static final String[] NAMES={"Bluetooth","Settings","Equalizer","Previous track","Play or pause","Next track","All apps","Home","Audio player","Themes","Wi-Fi","Race Lightning McQueen and WagonR"};
     static final int DURATION=8600;
-    static final int INTERVAL=10000; // Start to start, including the animation.
+    static final int INTERVAL=5000, QUICK_INTERVAL=3000; // Start to start, including the animation.
     int section=HOME_TAB;
     boolean showSpeed;
     int speed=-1;
@@ -89,7 +89,7 @@ final class Dashboard {
     static boolean inHeader(int key){
         return key==HOME_TAB||key==PLAYER||key==BLUETOOTH||key==SETTINGS||key==THEME;
     }
-    float scale(int key){return inHeader(key)||key==WIFI?navUnit:u;}
+    float scale(int key){return inHeader(key)||key==WIFI||key==KA_CHOW?navUnit:u;}
     final float navUnit;
     final int headerHeight;
     static final class Box {
@@ -128,12 +128,14 @@ final class Dashboard {
         float center=w/2;
         navUnit=Math.min(w/1024f,h/480f);
         float n=navUnit,navY=portrait?64*n:top;
-        boxes[HOME_TAB]=new Box(120*n,navY,160*n,88*n);
-        boxes[BLUETOOTH]=new Box(312*n,navY,208*n,88*n);
-        boxes[PLAYER]=new Box(544*n,navY,232*n,88*n);
-        boxes[WIFI]=new Box(w-264*n,navY,88*n,88*n);
-        boxes[THEME]=new Box(w-168*n,navY,88*n,88*n);
-        boxes[SETTINGS]=new Box(w-72*n,navY,88*n,88*n);
+        // Reserve one slot for the Home race so the tab targets never shift.
+        boxes[HOME_TAB]=new Box(96*n,navY,144*n,88*n);
+        boxes[BLUETOOTH]=new Box(270*n,navY,188*n,88*n);
+        boxes[PLAYER]=new Box(476*n,navY,208*n,88*n);
+        boxes[KA_CHOW]=new Box(w-324*n,navY,84*n,88*n);
+        boxes[WIFI]=new Box(w-236*n,navY,84*n,88*n);
+        boxes[THEME]=new Box(w-148*n,navY,84*n,88*n);
+        boxes[SETTINGS]=new Box(w-60*n,navY,84*n,88*n);
         headerHeight=Math.round(navY+48*n);
         boxes[EQUALIZER]=new Box(152*u,row,224*u,96*u);
         boxes[APPS]=new Box(w-152*u,row,224*u,96*u);
@@ -146,8 +148,14 @@ final class Dashboard {
         centerY=(top+bottom)*.5f-8*u;
         amp=Math.min((bottom-top-112*u)*.49f,144*u);
         stageW=portrait?Math.min(w*.96f,amp*3.18f):Math.min(w*.60f,(bottom-top-96*u)*836/470);
-        stageX=portrait?w*.5f:w*.6640625f-(palette.key.equals("pearl")?12*u:0);
-        stageY=centerY+(portrait?64*u:-8*u)-(palette.key.equals("pearl")?.062f*stageW:0);
+        stageX=carX(palette);
+        stageY=carY(palette);
+    }
+    float carX(Palette car){
+        return portrait?w*.5f:w*.6640625f-(car.key.equals("pearl")?12*u:0);
+    }
+    float carY(Palette car){
+        return centerY+(portrait?64*u:-8*u)-(car.key.equals("pearl")?.062f*stageW:0);
     }
     static float spl(float a,float b,float s) {return a+(b-a)*s;}
     // Two smooth curves run through the same endpoints. Interpolated contours form a ribbon.
@@ -243,7 +251,16 @@ final class Dashboard {
         motion=showCar?1:progress;
         if(!showCar) {
             ribbon(p,progress);
-            if(!stageOnly)speed(p,48*u,headerHeight+56*u,u);
+            if(!stageOnly){
+                speed(p,48*u,headerHeight+56*u,u);
+                if(section==HOME_TAB&&!song.isEmpty()){
+                    float width=(portrait?w:w*.56f)-96*u;
+                    float baseline=Math.max(headerHeight+136*u,centerY);
+                    p.box(palette.alpha(223),palette.line,u,32*u,baseline-64*u,width+48*u,120*u,24*u);
+                    p.title(song,56*u,baseline,HEADLINE*u,width,palette.ink);
+                    p.fit(secondary,56*u,baseline+32*u,LABEL*u,width,palette.detail);
+                }
+            }
             return;
         }
         float y=portrait?centerY+64*u:centerY-8*u;
@@ -271,7 +288,7 @@ final class Dashboard {
                 float ht=(i==0?10:i==1?20:i==2?16:8)*k;
                 p.box(palette.accent2,0,0,left+i*6*k,mid-64*k-ht/2,4*k,ht,2*k);
             }
-            String state=hasSession?(playing?"NOW PLAYING":"PAUSED"):"AUDIO SOURCE";
+            String state=hasSession?(playing?"NOW PLAYING":"PAUSED"):song.isEmpty()?"AUDIO SOURCE":"BLUETOOTH";
             p.text(state,false,left+32*k,mid-58*k,CAPTION*k,palette.accent2);
         }
         String title=song.isEmpty()?(hasSession?"Title unavailable":"Bluetooth"):song;
@@ -307,6 +324,19 @@ final class Dashboard {
         }
         p.text(NAMES[key],false,64,y+7,LABEL,color);
     }
+    // The reference circle is 72 units across. Project the rounded bolt once
+    // into the button's 84 x 88 touch area, independent of the active palette.
+    private static final float[] BOLT={
+        -2,-19, 1,-20,5,-21,8,-22, 10,-23,11,-22,10,-19,
+        9,-15,7,-10,5,-6, 7,-6,9,-7,11,-6, 14,-4,11,-1,10,2,
+        7,8,2,16,-2,20, -5,23,-8,22,-7,18, -5,13,-3,8,-2,4,
+        -7,5,-10,3,-9,-1, -7,-7,-5,-14,-2,-19};
+    static {
+        for(int i=0;i<BOLT.length;i+=2){
+            BOLT[i]=42+BOLT[i]*58/72;
+            BOLT[i+1]=44+BOLT[i+1]*58/72;
+        }
+    }
     // Buttons are drawn in local design units. Native views supply focus and activation.
     void button(Ink p,int key,boolean pressed,boolean focus) {
         Box b=boxes[key];
@@ -316,6 +346,12 @@ final class Dashboard {
         switch(key) {
             case BLUETOOTH: case HOME_TAB: case PLAYER:
                 tab(p,key,x,y,pressed);
+                break;
+            case KA_CHOW:
+                p.box(0x16000000,0,0,x-31,y-27,62,62,31);
+                p.box(0x36000000,0,0,x-30,y-28,60,60,30);
+                p.box(pressed?0xffae2b29:0xffcd3935,0,0,x-29,y-29,58,58,29);
+                p.strand(0xffffc334,0,BOLT);
                 break;
             case WIFI:
                 p.box(fill,palette.line,1,x-28,y-28,56,56,28);

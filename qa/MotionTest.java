@@ -63,16 +63,100 @@ public class MotionTest {
         advance(949);assertIdle();
         advance(1);assertEquals(0f,phase(),0);
     }
-    @Test public void homeRepeatsEveryTenSecondsWithAnIdleInterval(){
-        assertEquals(10000,Dashboard.INTERVAL);
+    @Test public void homeRepeatsEveryFiveSecondsWithAnIdleInterval(){
+        assertEquals(5000,Dashboard.INTERVAL);
         firstWink();
-        int duration=20*Dashboard.PEARL.step;
+        int duration=DriveFrames.MOOD_MS;
         for(int i=0;i<2;i++){
             advance(duration-1);assertTrue(phase()>0f);
             advance(1);assertIdle();
             advance(Dashboard.INTERVAL-duration-1);assertIdle();
             advance(1);assertEquals(0f,phase(),0);
         }
+    }
+    private DriveFrames frames(){return ReflectionHelpers.getField(screen,"frames");}
+    private View tapTarget(){
+        controller.windowFocusChanged(true);
+        // As in KaChowTest, make the simulated window visible before a tap.
+        Object attach=ReflectionHelpers.getField(screen,"mAttachInfo");
+        ReflectionHelpers.setField(attach,"mWindowVisibility",View.VISIBLE);
+        View target=ReflectionHelpers.getField(screen,"carTarget");
+        assertNotNull(target);
+        assertTrue(target.hasWindowFocus());
+        assertTrue(target.isFocusable()&&target.isClickable());
+        return target;
+    }
+    @Test public void tappingTheCarStartsImmediatelyAndReplacesTheRepeatingTimer(){
+        View target=tapTarget();
+        assertTrue(target.performClick());
+        assertEquals(0f,phase(),0);
+        advance(2500);assertIdle();
+        int reads=DriveFramesTest.Codec.reads;
+        for(int i=1;i<=5;i++){
+            assertTrue(target.performClick());
+            assertEquals(i%5,frames().mood());
+            assertEquals(0f,phase(),0);
+            advance(100);
+        }
+        advance(4899);assertIdle();assertEquals(0,frames().mood());
+        advance(1);assertEquals(0f,phase(),0);assertEquals(1,frames().mood());
+        assertEquals(reads,DriveFramesTest.Codec.reads);
+    }
+    @Test public void threeSecondOptionSurvivesRecreationAndTap(){
+        HomeActivity app=controller.get();
+        app.getSharedPreferences("quiet",Context.MODE_PRIVATE).edit().putBoolean("quickExpressions",true).apply();
+        controller.recreate();home();
+        View target=tapTarget();
+        firstWink();
+        advance(2999);assertIdle();advance(1);assertEquals(0f,phase(),0);
+        advance(400);target.performClick();assertEquals(0f,phase(),0);
+        advance(2999);assertIdle();advance(1);assertEquals(0f,phase(),0);
+    }
+    @Test public void tappingIsBlockedDuringRaceMotionAndUnknownSpeed(){
+        View target=tapTarget();
+        screen.speed(true,-1,"Unknown");target.performClick();assertIdle();
+        screen.speed(true,30,"Moving");target.performClick();assertIdle();
+        screen.speed(true,0,"Parked");
+        assertTrue(screen.toggleRace());
+        assertTrue(screen.presenting());
+        target.performClick();assertIdle();assertTrue(screen.presenting());
+        assertTrue(screen.stopRace());
+        target.performClick();assertEquals(0f,phase(),0);
+        controller.pause();target.performClick();advance(5000);assertIdle();
+    }
+    @Test public void hitTargetBelongsToTheCarOnlyAndExcludesTransparentPixels(){
+        View target=tapTarget();
+        Dashboard lane=ReflectionHelpers.getField(screen,"layout");
+        assertTrue(target.getLeft()>=screen.getWidth()*.3515625f);
+        assertTrue(target.getTop()>=lane.headerHeight);
+        assertTrue(target.getBottom()<=lane.boxes[Dashboard.PLAY].y);
+        assertTrue(target.getWidth()>0&&target.getHeight()>0);
+        android.graphics.Bitmap poster=frames().still;
+        int color=poster.getPixel(2,2);
+        int x=Math.round(lane.stageX+.1f*lane.stageW);
+        int y=Math.round(lane.stageY+.1f*lane.stageW*470/836);
+        try{
+            poster.setPixel(2,2,0);
+            assertFalse(down(target,x-target.getLeft(),y-target.getTop()));
+            poster.setPixel(2,2,0xff123456);
+            assertTrue(down(target,x-target.getLeft(),y-target.getTop()));
+        }finally{poster.setPixel(2,2,color);}
+    }
+    private boolean down(View target,int x,int y){
+        android.view.MotionEvent e=android.view.MotionEvent.obtain(0,0,android.view.MotionEvent.ACTION_DOWN,x,y,0);
+        try{return target.onTouchEvent(e);}finally{e.recycle();}
+    }
+    @Test public void tappingIsAbsentForStillPortraitsAndHiddenCars(){
+        Context c=controller.get();
+        for(Dashboard.Palette theme:Dashboard.THEMES){
+            controller.get().palette=theme;
+            home();
+            View target=ReflectionHelpers.getField(screen,"carTarget");
+            assertEquals(theme.key,theme.hasGesture(),target!=null);
+        }
+        c.getSharedPreferences("quiet",Context.MODE_PRIVATE).edit().putString("theme","wagon").putBoolean("car",false).apply();
+        home();
+        assertNull(ReflectionHelpers.getField(screen,"carTarget"));
     }
     @Test public void pauseCancelsCurrentAndPendingWinksAndResumeRestarts(){
         firstWink();

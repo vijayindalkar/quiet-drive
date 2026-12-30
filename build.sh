@@ -53,7 +53,7 @@ asset_args=()
 # still per car. Native motion uses this same texture throughout its life.
 mkdir -p "$work/art/garage" "$work/art/scenery"
 cp assets/scenery/*.webp "$work/art/scenery/"
-cp assets/{Car-Home-LICENSE.txt,SVG-Loaders-LICENSE.txt,Manrope-OFL.txt,Manrope.ttf} "$work/art/"
+cp assets/{mcqueen.webp,Car-Home-LICENSE.txt,SVG-Loaders-LICENSE.txt,Manrope-OFL.txt,Manrope.ttf} "$work/art/"
 for car in assets/drive.webp assets/garage/*.webp; do
     cwebp -quiet -resize "$width" "$height" -alpha_q 63 -q "$quality" -m 6 "$car" -o "$work/art/${car#assets/}"
 done
@@ -70,7 +70,7 @@ fi
 
 sources=()
 while IFS= read -r -d '' file; do
-  if [[ -n "$suffix" && ( "$file" == */CarMotion.java || "$file" == */MovingParts.java ) ]]; then continue; fi
+  if [[ -n "$suffix" && ( "$file" == */CarMotion.java || "$file" == */CarEyes.java ) ]]; then continue; fi
   sources+=("$file")
 done < <(
   find src "$work/generated" -type f -name '*.java' -print0

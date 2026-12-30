@@ -1,14 +1,20 @@
-# Building Quiet Drive 2.6
+# Building Quiet Drive 2.6.10
 
 Run these commands in the launcher folder. Neither build connects to a stereo.
 
 ```sh
 ./build.sh
 ./build.sh --static
-(cd dist && shasum -a 256 -c QuietDrive-2.6.apk.sha256 QuietDrive-2.6-Static.apk.sha256)
+(cd dist && shasum -a 256 -c QuietDrive-2.6.10.apk.sha256 QuietDrive-2.6.10-Static.apk.sha256)
 ```
 
-The signed outputs are `dist/QuietDrive-2.6.apk` and `dist/QuietDrive-2.6-Static.apk`. Both use `in.quietdrive.home`, version code 11 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
+The signed outputs are `dist/QuietDrive-2.6.10.apk` and `dist/QuietDrive-2.6.10-Static.apk`. Both use `in.quietdrive.home`, version code 21 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
+
+## Home animations
+
+`Dashboard` draws the button. `DashboardView` owns the short timer, speed check and cancellation. `KaChow` draws the cars on the dashboard canvas using the existing WebP assets and small wheel crops. The race loads the supplied McQueen pose at half resolution and reuses the WagonR artwork. The mask, moving tongue and checkered stripe share the same track coordinates. The still frame uses the midpoint of the race. During a theme change, `ThemePass` briefly holds the outgoing poster alongside the new one. It derives the wheels once for each moving car, uses a bounded layer to soften the edge beside the song and releases both sets of wheels at the end. Each decoded 544 × 306 poster uses about 650 KiB at four bytes per pixel. `CarMotion` and `CarEyes` reuse the selected image and the same paints, paths and gradients for five expressions. The overlay uses no audio focus, video files or additional permissions.
+
+Use `./preview.sh --still` for layout checks and `python3 qa/run.py` for Android simulations, including `KaChowTest`. The [interactive 2.6.10 simulation](https://vijayindalkar.github.io/quiet-drive/#2.6.10) is built separately with the [Pages tools](https://github.com/vijayindalkar/quiet-drive/tree/gh-pages/tools).
 
 ## Tools
 
@@ -32,6 +38,8 @@ The 2.4 release build used Eclipse Temurin 21.0.13.1+2 for macOS ARM64, Android 
 04e7f3a72044de4926fa038fa0e251a37bba1e1c3fb8beab6f8401bfd9eb4bf3  build-tools_r36_macosx.zip
 ```
 
+For a channel change, keep the original signed packages, tag and version code. For 2.6.10 the test and stable APKs are identical. Verify the two download aliases and checksums before marking the release as latest.
+
 ## Preserving app updates
 
 Keep a private encrypted backup of the **entire** `../.tools/quietdrive-signing/` directory. The folder and files are owner-only on creation and are excluded from the project’s Git records. Do not include them in public archives. The signing key and password file are both needed for future updates. A source-only copy generates a different identity on its first build unless you restore this folder or point `QD_SIGNING_DIR` at the backup first.
@@ -40,21 +48,21 @@ For each release increase `android:versionCode`, change `android:versionName`, k
 
 ### Publish a compatible release
 
-Use a stable numeric version such as `2.6` with a matching tag such as `v2.6`. The [updater](src/in/quietdrive/home/GitHubRelease.java) reads the [latest public GitHub release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) of `vijayindalkar/quiet-drive` on demand. Upload the signed `QuietDrive-2.6.apk` and `QuietDrive-2.6-Static.apk` under their exact versioned names before publishing. Check that GitHub supplies each uploaded asset’s SHA-256 digest. Use the same key, bump the Android version code and preserve the manifest edition field. The updater rejects mismatched builds, including alternate signing identities on private forks. The single-release limit is 256 KiB. Latest including tests checks the seven most recent public releases with a 512 KiB total metadata limit. Both paths limit APKs to 8 MiB. A reinstall reads the tag for the installed version and requires the exact installed version name and code. Preserve published tags, original assets and checksums so a reinstall remains available.
+Use a stable numeric version such as `2.6.10` with a matching tag such as `v2.6.10`. The [updater](src/in/quietdrive/home/GitHubRelease.java) reads the [latest public GitHub release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) of `vijayindalkar/quiet-drive` on demand. Upload the signed `QuietDrive-2.6.10.apk` and `QuietDrive-2.6.10-Static.apk` under their exact versioned names before publishing. Check that GitHub supplies each uploaded asset’s SHA-256 digest. Use the same key, bump the Android version code and preserve the manifest edition field. The updater rejects mismatched builds, including alternate signing identities on private forks. The single-release limit is 256 KiB. Latest including tests checks the seven most recent public releases with a 512 KiB total metadata limit. Both paths limit APKs to 8 MiB. A reinstall reads the tag for the installed version and requires the exact installed version name and code. Preserve published tags, original assets and checksums so a reinstall remains available.
 
 Also upload identical copies named `QuietDrive.apk` and `QuietDrive-Static.apk` to keep [latest download links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) working in old HTML previews. Include both aliases in SHA256SUMS. Mark the complete release as latest and check both downloads anonymously.
 
 ## Artwork and motion
 
-Use the bundled assets. The build runs `cwebp` on `assets/drive.webp` and `assets/garage/*.webp`, staging one resized image per car. The APK also includes 13 small landscapes from `assets/scenery/`, Manrope and licence notices. Home opens just the selected landscape. The larger illustrations in [artwork](artwork/README.md) stay outside the APK. Desktop overlay frames, previews and videos stay out.
+Use the bundled assets. The build runs `cwebp` on `assets/drive.webp` and `assets/garage/*.webp`, staging one resized image per car. The race texture `assets/mcqueen.webp` keeps its 633 × 484 aspect ratio. The APK also includes 13 small landscapes from `assets/scenery/`, Manrope and licence notices. Home opens just the selected landscape. The larger illustrations in [artwork](artwork/README.md) stay outside the APK. Desktop overlay frames, previews and videos stay out.
 
 [Dashboard](src/in/quietdrive/home/Dashboard.java) defines colors and geometry. [DashboardView](src/in/quietdrive/home/DashboardView.java) handles Home drawing and long titles. [DriveFrames](src/in/quietdrive/home/DriveFrames.java) caches the active car image. Animated draws details on Android Canvas with [CarMotion](src/in/quietdrive/home/CarMotion.java) and [MovingParts](src/in/quietdrive/home/MovingParts.java). Static substitutes [a disabled implementation](static/CarMotion.java) at compile time and skips car and ribbon motion, title scrolling, shuffle and automatic slides.
 
-[ThemeRotation](src/in/quietdrive/home/ThemeRotation.java) chooses a different theme every 15 minutes of uptime when enabled in Animated. Home suspends the callback during interactions, while another screen is visible and while a configured speed reader lacks a fresh zero-speed reading. Resuming skips missed intervals. [ThemePicker](src/in/quietdrive/home/ThemePicker.java) uses four columns on a landscape stereo.
+[ThemeRotation](src/in/quietdrive/home/ThemeRotation.java) chooses a different theme after 30 seconds or 5, 10 or 15 minutes of uptime in Animated. Existing installations with shuffle enabled and no saved interval keep the 15-minute period. Changing the interval discards the suspended timer. Home suspends the callback during interactions, while another screen is visible and while a configured speed reader lacks a fresh zero-speed reading. Resuming skips missed intervals. [ThemePicker](src/in/quietdrive/home/ThemePicker.java) uses four columns on a landscape stereo.
 
 If you edit [the audio bar SVG](assets/audio.svg), run `python3 test/import_svg.py` before building to regenerate [AudioMotion.java](src/in/quietdrive/home/AudioMotion.java).
 
-The WagonR theme keeps the key `wagon`. The Android app uses `Dashboard.INTERVAL` and the browser uses `repeatMs`. Both start a gesture every 10,000 ms while eligible on the seven original themes. A zero-width, zero-height gesture rectangle marks the other five as stills. The initial 950 ms delay is included in the first cycle.
+The WagonR theme keeps the key `wagon`. The Android app uses `Dashboard.INTERVAL` and the browser uses `repeatMs`. Both start a gesture every 5,000 ms by default or every 3,000 ms with the shorter setting on the seven original themes. Tapping a visible car advances the expression immediately and replaces the next deadline. A zero-width, zero-height gesture rectangle marks the other five as stills. Only the initial entrance waits 950 ms. The offline preview packs the same seven gesture sets using local eyes.js and motion.js.
 
 ## Verification and desktop previews
 

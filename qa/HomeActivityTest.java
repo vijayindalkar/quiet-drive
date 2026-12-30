@@ -65,7 +65,7 @@ import static org.junit.Assert.*;
 @ConscryptMode(ConscryptMode.Mode.OFF)
 public class HomeActivityTest {
     private static final String[] CONTROLS = {"Bluetooth", "Settings", "Equalizer",
-        "Previous track", "Play or pause", "Next track", "All apps", "Home", "Audio player", "Themes", "Wi-Fi"};
+        "Previous track", "Play or pause", "Next track", "All apps", "Home", "Audio player", "Themes", "Wi-Fi", "Race Lightning McQueen and WagonR"};
     private HomeActivity app;
     private ActivityController<HomeActivity> controller;
     private SharedPreferences prefs;
@@ -101,6 +101,13 @@ public class HomeActivityTest {
     }
     private void tap(String name) { assertTrue(name, get(name).performClick()); }
 
+    @Test public void expressionTimerTogglesBetweenFiveAndThreeSeconds(){
+        tap("Settings");
+        if(!CarMotion.ENABLED){assertNull(find(content(),"Expression timer"));return;}
+        tap("Expression timer    5 sec");
+        tap("Back");tap("Settings");get("Expression timer    3 sec");
+        tap("Expression timer    3 sec");get("Expression timer    5 sec");
+    }
     @Test public void launchAndDrawOnStereoScreens() throws Exception {
         assertEquals(28, Build.VERSION.SDK_INT);
         assertEquals("in.quietdrive.home", app.getPackageName());
@@ -108,7 +115,7 @@ public class HomeActivityTest {
             assertTrue(in.read() >= 0);
         }
         ViewGroup dashboard = (ViewGroup) content().getChildAt(0);
-        assertEquals(CONTROLS.length, dashboard.getChildCount());
+        assertEquals(CONTROLS.length+(CarMotion.ENABLED?1:0), dashboard.getChildCount());
         for (int[] size : new int[][]{{800, 480}, {1024, 600}, {1280, 720}, {600, 1024}}) {
             int w = size[0], h = size[1];
             dashboard.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
@@ -320,7 +327,7 @@ public class HomeActivityTest {
         tap("Equalizer app");
         get("Choose Equalizer app");
         tap("Back");
-        get("Car animation");
+        get("Recommended apps");
         controller.newIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));
         get("All apps");
         app.onBackPressed();
@@ -397,6 +404,131 @@ public class HomeActivityTest {
         tap("Back");get("Audio player");
     }
 
+    private static final String GET_TERMUX="Download Termux APK from F-Droid";
+    @Test public void termuxOpensOnlyOnTapAndUsesInstalledPackageOnReturn() throws Exception {
+        ShadowActivity activity=Shadow.extract(app);
+        install("test.lookalike","Termux");
+        tap("Settings");tap("Recommended apps");
+        await(()->find(content(),GET_TERMUX)!=null);
+        assertNoLinkEffects();
+        tap(GET_TERMUX);
+        Intent link=activity.getNextStartedActivity();
+        assertEquals(Intent.ACTION_VIEW,link.getAction());
+        assertEquals("https://f-droid.org/repo/com.termux_1002.apk",link.getDataString());
+        assertNoLinkEffects();
+        controller.pause();
+        ComponentName installed=install("com.termux","Terminal");
+        controller.resume();
+        await(()->find(content(),"Open Termux")!=null);
+        assertNull(find(content(),GET_TERMUX));
+        tap("Open Termux");
+        assertEquals(installed,activity.getNextStartedActivity().getComponent());
+        assertNoLinkEffects();
+    }
+
+    private static final String GET_EINKBRO="Download EinkBro APK from F-Droid";
+    @Test public void einkBroDownloadsOnTapAndOnlyOpensItsExactLauncher() throws Exception {
+        ShadowActivity activity=Shadow.extract(app);
+        install("test.other.browser","EinkBro");
+        tap("Settings");tap("Recommended apps");
+        await(()->find(content(),GET_EINKBRO)!=null);
+        get("WebView browser · F-Droid · 4.6 MiB");
+        assertNoLinkEffects();
+        tap(GET_EINKBRO);
+        Intent download=activity.getNextStartedActivity();
+        assertEquals(Intent.ACTION_VIEW,download.getAction());
+        assertEquals("https://f-droid.org/repo/info.plateaukao.einkbro_160800.apk",download.getDataString());
+        assertNull(download.getPackage());
+        assertNoLinkEffects();
+
+        controller.pause();
+        ComponentName installed=install("info.plateaukao.einkbro","Localized browser");
+        controller.resume();
+        await(()->find(content(),"Open EinkBro")!=null);
+        assertNull(find(content(),GET_EINKBRO));
+        assertNoLinkEffects();
+        tap("Open EinkBro");
+        Intent open=activity.getNextStartedActivity();
+        assertEquals(Intent.ACTION_MAIN,open.getAction());
+        assertEquals(installed,open.getComponent());
+        assertNull(activity.getLastRequestedPermission());
+        assertNoLinkEffects();
+
+        controller.pause();
+        ShadowPackageManager pm=Shadow.extract(app.getPackageManager());
+        pm.removeResolveInfosForIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+                installed.getPackageName());
+        controller.resume();
+        await(()->find(content(),GET_EINKBRO)!=null);
+        assertNull(find(content(),"Open EinkBro"));
+        assertNoLinkEffects();
+    }
+
+    private static final String MAPS_GO_LISTING="https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite";
+    private static final String GET_MAPS_GO="Get Google Maps Go on Play Store";
+
+    @Test public void mapsGoUsesPlayStoreUntilExactPackageIsInstalled() throws Exception {
+        ShadowActivity activity=Shadow.extract(app);
+        install("com.google.android.apps.maps","Google Maps Go");
+        tap("Settings");tap("Recommended apps");
+        await(()->find(content(),GET_MAPS_GO)!=null);
+        get("Lightweight maps · Requires Chrome");
+        assertNoLinkEffects();
+        tap(GET_MAPS_GO);
+        Intent store=activity.getNextStartedActivity();
+        assertEquals(Intent.ACTION_VIEW,store.getAction());
+        assertEquals("com.android.vending",store.getPackage());
+        assertEquals(MAPS_GO_LISTING,store.getDataString());
+        assertNoLinkEffects();
+
+        controller.pause();
+        ComponentName maps=install("com.google.android.apps.mapslite","Cartes");
+        controller.resume();
+        await(()->find(content(),"Open Google Maps Go")!=null);
+        assertNull(find(content(),GET_MAPS_GO));
+        assertNoLinkEffects();
+        tap("Open Google Maps Go");
+        Intent open=activity.getNextStartedActivity();
+        assertEquals(Intent.ACTION_MAIN,open.getAction());
+        assertEquals(maps,open.getComponent());
+        assertNull(activity.getLastRequestedPermission());
+        assertNoLinkEffects();
+
+        controller.pause();
+        ShadowPackageManager pm=Shadow.extract(app.getPackageManager());
+        pm.removeResolveInfosForIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+                maps.getPackageName());
+        controller.resume();
+        await(()->find(content(),GET_MAPS_GO)!=null);
+        assertNull(find(content(),"Open Google Maps Go"));
+        assertNoLinkEffects();
+    }
+
+    @Test public void mapsGoUsesSameHttpsListingWithoutPlayStore() throws Exception {
+        ShadowApplication application=Shadow.extract(app.getApplication());
+        ShadowActivity activity=Shadow.extract(app);
+        ShadowPackageManager pm=Shadow.extract(app.getPackageManager());
+        ResolveInfo browser=new ResolveInfo();
+        ActivityInfo info=browser.activityInfo=new ActivityInfo();
+        info.applicationInfo=new ApplicationInfo();
+        info.applicationInfo.packageName=info.packageName="test.browser";
+        info.name="test.browser.Main";
+        info.enabled=info.exported=browser.isDefault=true;
+        pm.addResolveInfoForIntent(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(MAPS_GO_LISTING)),browser);
+        tap("Settings");tap("Recommended apps");
+        await(()->find(content(),GET_MAPS_GO)!=null);
+        application.checkActivities(true);
+        try{
+            tap(GET_MAPS_GO);
+            Intent link=activity.getNextStartedActivity();
+            assertNotNull(link);
+            assertEquals(Intent.ACTION_VIEW,link.getAction());
+            assertNull(link.getPackage());
+            assertEquals(MAPS_GO_LISTING,link.getDataString());
+            assertNoLinkEffects();
+        }finally{application.checkActivities(false);}
+    }
+
     @Test public void recommendedAppsRefreshOnReturnAndOpenExactPackages() throws Exception {
         ShadowActivity activity=Shadow.extract(app);
         tap("Settings");tap("Recommended apps");
@@ -426,6 +558,15 @@ public class HomeActivityTest {
         await(()->find(content(),"Get NewPipe on GitHub")!=null);
         application.checkActivities(true);
         try{
+            tap(GET_MAPS_GO);
+            get("No Play Store or browser.");
+            assertNoLinkEffects();
+            tap(GET_TERMUX);
+            get("No browser. Get Termux from f-droid.org");
+            assertNoLinkEffects();
+            tap(GET_EINKBRO);
+            get("No browser. Get EinkBro from f-droid.org");
+            assertNoLinkEffects();
             tap("Get NewPipe on GitHub");
             get("No browser. Visit github.com/TeamNewPipe/NewPipe");
             assertNoLinkEffects();
@@ -443,6 +584,30 @@ public class HomeActivityTest {
         info.applicationInfo.flags |= ApplicationInfo.FLAG_SYSTEM;
         result.isDefault = true;
         pm.addResolveInfoForIntent(new Intent(action), result);
+    }
+
+    @Test public void defaultBrowserLeavesTheChoiceToAndroidAndFallsBackToAvailableSettings(){
+        ShadowApplication application=Shadow.extract(app.getApplication());
+        ShadowActivity activity=Shadow.extract(app);
+        tap("Settings");
+        assertNoLinkEffects();
+        application.checkActivities(true);
+        try{
+            tap("Default browser");
+            assertNoLinkEffects();
+            // Leave lower-priority screens available to check the preference order.
+            for(String action:new String[]{Settings.ACTION_SETTINGS,Settings.ACTION_APPLICATION_SETTINGS,
+                    Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS}){
+                registerSettings(action);
+                tap("Default browser");
+                Intent page=activity.getNextStartedActivity();
+                assertEquals(action,page.getAction());
+                assertNull(page.getPackage());
+                assertNull(page.getData());
+                assertNull(activity.getLastRequestedPermission());
+                assertNoLinkEffects();
+            }
+        }finally{application.checkActivities(false);}
     }
 
     @Test public void wifiShortcutFallsBackOnStereosWithoutDedicatedSettings() {
@@ -583,6 +748,9 @@ public class HomeActivityTest {
         nm.setNotificationListenerAccessGranted(new ComponentName(ctx,MediaAccess.class),allow);
     }
     private ComponentName installFactory(int flags){
+        return installFactory(flags,null);
+    }
+    private ComponentName installFactory(int flags,ActivityInfo music){
         String pkg="com.tw.bt";
         ComponentName component=new ComponentName(pkg,pkg+".ATBluetoothActivity");
         PackageInfo info=new PackageInfo();
@@ -597,6 +765,12 @@ public class HomeActivityTest {
         factory.applicationInfo=info.applicationInfo;
         factory.enabled=factory.exported=true;
         info.activities=new ActivityInfo[]{factory};
+        if(music!=null){
+            music.name=BluetoothLink.MUSIC.getClassName();
+            music.applicationInfo=info.applicationInfo;
+            music.packageName=pkg;
+            info.activities=new ActivityInfo[]{factory,music};
+        }
         ShadowPackageManager pm=Shadow.extract(app.getPackageManager());
         pm.installPackage(info);
         return component;
@@ -821,6 +995,10 @@ public class HomeActivityTest {
         assertNull(activity.getNextStartedActivity());
         for(String label:new String[]{"Bluetooth","Audio player"}){
             tap(label);
+            assertNull(activity.getNextStartedActivity());
+            ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+            ShadowLooper.idleMainLooper();
+            assertTrue(prefs.getBoolean("stereoOnly",false));
             assertEquals(stock,activity.getNextStartedActivity().getComponent());
             controller.pause().newIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)).resume();
             assertNull(find(content(),"Play or pause"));
@@ -836,6 +1014,40 @@ public class HomeActivityTest {
         tap("Bluetooth");get("Devices");
         assertTrue(prefs.getBoolean("slide",false));
         assertTrue(prefs.getBoolean("transport",false));
+    }
+    @Test public void cancelKeepsStereoOnlyAndUseQuietDriveRestoresEitherTab(){
+        ShadowActivity activity=Shadow.extract(app);
+        ShadowAudioManager audio=Shadow.extract(app.getSystemService(AudioManager.class));
+        for(String label:new String[]{"Bluetooth","Audio player"}){
+            prefs.edit().putBoolean("stereoOnly",true).apply();
+            app.showHome();
+            tap(label);
+            ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+            ShadowLooper.idleMainLooper();
+            assertTrue(prefs.getBoolean("stereoOnly",false));
+            assertNull(activity.getNextStartedActivity());
+            tap(label);
+            ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            ShadowLooper.idleMainLooper();
+            assertFalse(prefs.getBoolean("stereoOnly",true));
+            get("Bluetooth".equals(label)?"Devices":"Stereo Bluetooth");
+            assertNull(activity.getNextStartedActivity());
+        }
+        assertNull(audio.getLastAudioFocusRequest());
+        assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+    }
+    @Test public void themeCheckCanRefreshAndReturnWithoutLaunchingAnApp() throws Exception {
+        tap("Settings");tap("Theme check");
+        await(()->find(content(),"Theme unavailable")!=null);
+        tap("Refresh");
+        await(()->find(content(),"Theme unavailable")!=null);
+        tap("Refresh");
+        app.onBackPressed();
+        ShadowLooper.idleMainLooper();
+        get("Setup & checks");
+        assertNull(find(content(),"Theme unavailable"));
+        ShadowActivity activity=Shadow.extract(app);
+        assertNull(activity.getNextStartedActivity());
     }
     @Test public void audioCheckCanceledByOwnerDoesNotLaunchAnApp() throws Exception {
         install("test.suite","Bluetooth");
@@ -895,7 +1107,266 @@ public class HomeActivityTest {
         await(() -> prefs.contains("bt"));
         assertEquals(music.flattenToString(), prefs.getString("bt", null));
         ShadowNotificationManager notifications=Shadow.extract(app.getSystemService(NotificationManager.class));
-        assertNull(notifications.getNotification(ReturnShortcut.ID));
+        Notification shortcut=notifications.getNotification(ReturnShortcut.ID);
+        assertNotNull(shortcut);
+        assertTrue(shortcut.actions==null||shortcut.actions.length==0);
+    }
+
+    private void confirm(int which){
+        ShadowAlertDialog.getLatestAlertDialog().getButton(which).performClick();
+        ShadowLooper.idleMainLooper();
+    }
+    private ComponentName selectSystemPlayer(){
+        ComponentName factory=installFactory(ApplicationInfo.FLAG_SYSTEM);
+        prefs.edit().putString("bt",factory.flattenToString()).apply();
+        return factory;
+    }
+    @Test public void notificationKeepsCurrentTabAndOriginalHomeRoleWithoutControllingAudio() throws Exception {
+        ComponentName factory=selectSystemPlayer();
+        ShadowActivity activity=Shadow.extract(app);
+        ShadowAudioManager audio=Shadow.extract(app.getSystemService(AudioManager.class));
+        for(String label:new String[]{"Bluetooth","Audio player"}){
+            tap(label);
+            tap("Stereo Bluetooth");
+            Intent launch=activity.getNextStartedActivity();
+            assertEquals(factory,launch.getComponent());
+            assertTrue((launch.getFlags()&Intent.FLAG_ACTIVITY_NEW_TASK)!=0);
+            controller.pause();
+            Notification n=returnNote();
+            assertNotNull(n);
+            assertTrue(n.actions==null||n.actions.length==0);
+            n.contentIntent.send();
+            Intent back=activity.getNextStartedActivity();
+            assertEquals(ReturnShortcut.RETURN,back.getAction());
+            controller.newIntent(back).resume();
+            assertNull(returnNote());
+            assertTrue(app.getIntent().hasCategory(Intent.CATEGORY_HOME));
+            get(label.equals("Bluetooth")?"Devices":"Play / pause");
+            assertNull(activity.getNextStartedActivity());
+            assertNull(audio.getLastAudioFocusRequest());
+            assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+            app.onBackPressed();
+            app.onBackPressed();
+            assertFalse(app.isFinishing());
+        }
+    }
+    @Test public void drawerReturnIsScopedToSelectedBluetoothApp() throws Exception {
+        ComponentName factory=install("test.suite","Bluetooth");
+        prefs.edit().putString("bt",factory.flattenToString()).apply();
+        tap("All apps");
+        GridView grid=appGrid(1);
+        assertTrue(grid.performItemClick(grid.getAdapter().getView(0,null,grid),0,0));
+        assertNotNull(returnNote());
+        assertTrue(returnNote().actions==null||returnNote().actions.length==0);
+        controller.pause().resume();
+        assertNull(returnNote());
+    }
+    @Test public void disabledShadeStillLetsOrdinaryMusicShortcutOpen(){
+        ComponentName factory=selectSystemPlayer();
+        ShadowNotificationManager nm=Shadow.extract(app.getSystemService(NotificationManager.class));
+        nm.setNotificationsEnabled(false);
+        try{
+            tap("Audio player");
+            tap("Stereo Bluetooth");
+            ShadowActivity activity=Shadow.extract(app);
+            assertEquals(factory,activity.getNextStartedActivity().getComponent());
+            assertNull(returnNote());
+        }finally{nm.setNotificationsEnabled(true);}
+    }
+    @Test public void liveModeIsExplicitDisplaysChangingTitlesAndKeepsReportsSeparate() throws Exception {
+        selectSystemPlayer();
+        tap("Audio player");
+        tap("Link Bluetooth");confirm(AlertDialog.BUTTON_NEGATIVE);
+        assertFalse(app.livePlayer());
+        assertFalse(prefs.contains("btPlayer"));
+        tap("Link Bluetooth");confirm(AlertDialog.BUTTON_POSITIVE);
+        assertTrue(app.livePlayer());
+        get("Request title");
+        get("Bluetooth details");
+        assertNoLinkEffects();
+        app.sendBroadcast(new Intent(BluetoothLink.REPLY).putExtra("musicTitle","First song").putExtra("musicArtist","First artist"));
+        ShadowLooper.idleMainLooper();
+        get("First song");get("First artist");get("Stereo report  ·  No controls");
+        app.sendBroadcast(new Intent(BluetoothLink.REPLY).putExtra("musicTitle","Second song"));
+        ShadowLooper.idleMainLooper();
+        get("Second song");
+        assertNull(find(content(),"First artist"));
+        tap("Next");
+        assertNoLinkEffects();
+        tap("Bluetooth");
+        app.sendBroadcast(new Intent(BluetoothLink.CONNECTED).putExtra("name","Example phone"));
+        ShadowLooper.idleMainLooper();
+        get("Stereo report (unverified)  ·  Example phone");
+        get("Connected now");
+        assertFalse(prefs.getAll().toString().contains("Example phone"));
+        assertFalse(prefs.getAll().toString().contains("Second song"));
+        controller.pause();
+        assertNull(find(content(),"Stereo report (unverified)  ·  Example phone"));
+        controller.resume();
+        tap("Audio player");
+        controller.pause();
+        assertFalse(app.livePlayer());
+        controller.resume();
+        assertTrue(app.livePlayer());
+        assertEquals("",app.stereoReport());
+        assertNull(find(content(),"Second song"));
+        assertNoLinkEffects();
+        tap("Bluetooth details");
+        tap("BT player    On");
+        get("BT player    Off");
+        assertFalse(app.livePlayer());
+        assertFalse(prefs.contains("btPlayer"));
+        controller.pause().resume();
+        assertFalse(app.livePlayer());
+    }
+    @Test public void requestTitleRequiresIndependentConsentAndNeverRepeatsOnResume(){
+        selectSystemPlayer();
+        tap("Audio player");tap("Link Bluetooth");confirm(AlertDialog.BUTTON_POSITIVE);
+        tap("Request title");confirm(AlertDialog.BUTTON_NEGATIVE);
+        assertNoLinkEffects();
+        tap("Request title");confirm(AlertDialog.BUTTON_POSITIVE);
+        controller.pause().resume();
+        ShadowLooper.getShadowMainLooper().idleFor(35,TimeUnit.SECONDS);
+        int requests=0;
+        for(Intent signal:org.robolectric.Shadows.shadowOf(app.getApplication()).getBroadcastIntents()){
+            if(!BluetoothLink.ASK.equals(signal.getAction()))continue;
+            assertEquals(BluetoothLink.FACTORY,signal.getPackage());
+            requests++;
+        }
+        assertEquals(1,requests);
+        assertTrue(app.livePlayer());
+        tap("Bluetooth details");tap("Stereo only    Off");
+        assertFalse(app.livePlayer());
+        assertFalse(prefs.contains("btPlayer"));
+        tap("Stereo only    On");
+        assertFalse(app.livePlayer());
+    }
+    @Test public void temporaryTestsSuspendLiveModeAndRestoreItWithoutSongRequests() throws Exception {
+        selectSystemPlayer();
+        tap("Settings");tap("Bluetooth details");
+        tap("BT player    Off");confirm(AlertDialog.BUTTON_POSITIVE);
+        get("BT player    On");
+        for(String test:new String[]{"Test audio","Test BT link"}){
+            await(()->get(test).isEnabled());
+            tap(test);confirm(AlertDialog.BUTTON_POSITIVE);
+            assertFalse(app.livePlayer());
+            ShadowActivity activity=Shadow.extract(app);
+            assertNotNull(activity.getNextStartedActivity());
+            controller.pause();
+            ShadowLooper.getShadowMainLooper().idleFor(15,TimeUnit.SECONDS);
+            controller.resume();
+            assertFalse(app.livePlayer());
+            ShadowLooper.getShadowMainLooper().idleFor(2,TimeUnit.SECONDS);
+            assertTrue(((TextView)get("Away    Music")).getText().toString().contains("Android readings only."));
+            if(test.equals("Test BT link")){
+                assertTrue(app.testingPlayer());
+                assertFalse(app.livePlayer());
+                tap("End BT test");
+            }
+            assertTrue(app.livePlayer());
+            get("BT player    On");
+            assertNoLinkEffects();
+        }
+    }
+    @Test public void savedPlayerReturnsWhenTestExpiresDuringBackSample() throws Exception {
+        selectSystemPlayer();
+        tap("Settings");tap("Bluetooth details");
+        tap("BT player    Off");confirm(AlertDialog.BUTTON_POSITIVE);
+        await(()->get("Test BT link").isEnabled());
+        tap("Test BT link");confirm(AlertDialog.BUTTON_POSITIVE);
+        ShadowActivity activity=Shadow.extract(app);
+        assertNotNull(activity.getNextStartedActivity());
+        controller.pause();
+        ShadowLooper.getShadowMainLooper().idleFor(119,TimeUnit.SECONDS);
+        controller.resume();
+        assertTrue(app.testingPlayer());
+        ShadowLooper.getShadowMainLooper().idleFor(2,TimeUnit.SECONDS);
+        get("Away    Music");
+        get("BT player    On");
+        assertTrue(app.livePlayer());
+        assertNoLinkEffects();
+    }
+    @Test public void dedicatedMusicIsOnlyUsedOnExplicitTapFromLinkedAudio(){
+        ActivityInfo music=new ActivityInfo();
+        music.enabled=music.exported=true;
+        ComponentName factory=installFactory(ApplicationInfo.FLAG_SYSTEM,music);
+        prefs.edit().putString("bt",factory.flattenToString()).apply();
+        assertTrue(BluetoothLink.musicAvailable(app));
+        ShadowActivity activity=Shadow.extract(app);
+        tap("Audio player");
+        tap("Stereo Bluetooth");
+        assertEquals(factory,activity.getNextStartedActivity().getComponent());
+        controller.pause().resume();
+        tap("Link Bluetooth");confirm(AlertDialog.BUTTON_POSITIVE);
+        assertNoLinkEffects();
+        tap("Stereo Bluetooth");
+        assertEquals(BluetoothLink.MUSIC,activity.getNextStartedActivity().getComponent());
+        assertNotNull(returnNote());
+        assertEquals(factory.flattenToString(),prefs.getString("bt",null));
+        controller.pause().resume();
+        tap("Bluetooth");tap("Stereo Bluetooth");
+        assertEquals(factory,activity.getNextStartedActivity().getComponent());
+        controller.pause().resume();
+        assertNoLinkEffects();
+    }
+    @Test public void inaccessibleMusicScreenAlwaysLeavesPairingAvailable(){
+        ShadowActivity activity=Shadow.extract(app);
+        for(int mode=0;mode<4;mode++){
+            ActivityInfo music=new ActivityInfo();
+            music.exported=mode!=1;
+            music.enabled=mode!=2;
+            if(mode==3)music.permission="test.permission.FACTORY";
+            ComponentName factory=installFactory(ApplicationInfo.FLAG_SYSTEM,mode==0?null:music);
+            prefs.edit().putString("bt",factory.flattenToString()).apply();
+            tap("Audio player");
+            if(!app.livePlayer()){tap("Link Bluetooth");confirm(AlertDialog.BUTTON_POSITIVE);}
+            assertFalse(BluetoothLink.musicAvailable(app));
+            tap("Stereo Bluetooth");
+            assertEquals(factory,activity.getNextStartedActivity().getComponent());
+            assertEquals(factory.flattenToString(),prefs.getString("bt",null));
+            controller.pause().resume();
+            assertNoLinkEffects();
+        }
+    }
+    @Test public void linkedAudioButtonsFitStereoWindows(){
+        selectSystemPlayer();
+        tap("Audio player");tap("Link Bluetooth");confirm(AlertDialog.BUTTON_POSITIVE);
+        ViewGroup panel=(ViewGroup)content().getChildAt(0);
+        for(int[] size:new int[][]{{800,480},{1024,552},{1024,600}}){
+            int w=size[0],h=size[1];
+            panel.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+            panel.layout(0,0,w,h);
+            Bitmap image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+            panel.draw(new Canvas(image));image.recycle();
+            List<Rect> targets=new ArrayList<>();
+            for(String name:new String[]{"Previous","Play / pause","Next","Stereo Bluetooth","Request title","Equalizer","Bluetooth details"}){
+                View button=get(name);
+                assertTrue(name,button.isShown()&&button.isClickable()&&button.isEnabled());
+                // Hit bounds live in the parent. The label can scroll inside the button.
+                Rect rect=new Rect();
+                button.getHitRect(rect);
+                panel.offsetDescendantRectToMyCoords((View)button.getParent(),rect);
+                assertTrue(name+" "+rect,new Rect(0,0,w,h).contains(rect));
+                assertTrue(name+" "+rect,rect.width()>=48&&rect.height()>=48);
+                for(Rect other:targets)assertFalse(name,Rect.intersects(other,rect));
+                targets.add(rect);
+            }
+        }
+    }
+    @Test public void liveModeIgnoresThirdPartyReplacementAndChangedSelection(){
+        selectSystemPlayer();
+        tap("Audio player");tap("Link Bluetooth");confirm(AlertDialog.BUTTON_POSITIVE);
+        assertTrue(app.livePlayer());
+        controller.pause();
+        installFactory(0);
+        controller.resume();
+        assertFalse(app.livePlayer());
+        controller.pause();
+        prefs.edit().putString("bt","example.other/.Home").apply();
+        controller.resume();
+        assertFalse(app.livePlayer());
+        assertNoLinkEffects();
     }
     private GridView appGrid(int count) throws InterruptedException {
         ViewGroup screen = (ViewGroup) content().getChildAt(0);
@@ -914,6 +1385,7 @@ public class HomeActivityTest {
         assertTrue(grid.performItemClick(row, 0, 0));
         ShadowActivity shadow = Shadow.extract(app);
         assertEquals(radio, shadow.getNextStartedActivity().getComponent());
+        assertNull(returnNote());
         assertFalse(prefs.contains("eq") || prefs.contains("bt"));
     }
 

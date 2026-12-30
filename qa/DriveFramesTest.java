@@ -94,7 +94,7 @@ public class DriveFramesTest {
     private void phase(int elapsed){
         float position=frames.phase();
         assertTrue(position>=0&&position<1);
-        assertEquals((float)elapsed/(20*frames.theme.step),position,.00001f);
+        assertEquals((float)elapsed/(DriveFrames.MOOD_MS),position,.00001f);
     }
 
     @Test public void onlyTheLatestPosterIsCachedAndExistingViewsKeepTheirBitmap(){
@@ -120,7 +120,7 @@ public class DriveFramesTest {
             frames=load(theme);
             assertSame(theme,frames.theme);
             assertEquals(i+1,frames.still.getPixel(0,0)&255);
-            int reads=Codec.reads,duration=20*theme.step;
+            int reads=Codec.reads,duration=DriveFrames.MOOD_MS;
             frames.start();idle();
             if(!theme.hasGesture()){
                 int before=invalidations;
@@ -158,7 +158,7 @@ public class DriveFramesTest {
             frames.start();
             drawing.car(420,240,720,1);
             assertEquals(1,calls[0]);
-            advance(950+theme.step*7);
+            advance(950+DriveFrames.MOOD_MS*7/20);
             calls[0]=0;
             drawing.car(420,240,720,1);
             if(theme.hasGesture())assertTrue(theme.name,calls[0]>1);
@@ -214,14 +214,15 @@ public class DriveFramesTest {
     @Test public void twentyFiveFpsAndNoInvalidationsWhileIdle(){
         frames.start();
         advance(949);idle();assertEquals(0,invalidations);
-        for(int i=0;i<20;i++){
+        int ticks=DriveFrames.MOOD_MS/40;
+        for(int i=0;i<ticks;i++){
             advance(1);phase(40*i);assertEquals(i+1,invalidations);
             advance(39);phase(40*i+39);assertEquals(i+1,invalidations);
         }
         advance(1);idle();
-        assertEquals(21,invalidations);
+        assertEquals(ticks+1,invalidations);
         advance(60000);idle();
-        assertEquals(21,invalidations);
+        assertEquals(ticks+1,invalidations);
     }
     @Test public void cancellingBeforeFirstFrameLeavesNoPendingWork(){
         frames.start();advance(949);frames.stop();
@@ -248,5 +249,25 @@ public class DriveFramesTest {
         assertEquals(0,invalidations);
         Codec.fail=false;
         assertNotNull(load(Dashboard.NIGHT).still);
+    }
+
+    @Test public void eachSuppliedPosterCyclesFiveExpressionsWithoutDecodingNewImages(){
+        for(Dashboard.Palette theme:Dashboard.THEMES){
+            if(!theme.hasGesture())continue;
+            frames=load(theme);
+            DashboardView.Drawing drawing=new DashboardView.Drawing(app,frames);
+            drawing.c=new Canvas();
+            int depth=drawing.c.getSaveCount(),reads=Codec.reads;
+            for(int n=0;n<=DriveFrames.MOODS;n++){
+                frames.start();advance(DriveFrames.DELAY_MS);
+                assertEquals(n%5,frames.mood());
+                for(int step=0;step<20;step++){
+                    drawing.car(412,230,720,1);
+                    assertEquals(depth,drawing.c.getSaveCount());
+                    advance(100);
+                }
+                idle();assertEquals(reads,Codec.reads);
+            }
+        }
     }
 }

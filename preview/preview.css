@@ -64,8 +64,10 @@ select{padding:6px 9px;color:#eee;min-height:36px}
 .home-transport{position:absolute;left:470px;top:570px;width:340px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;font-size:32px}
 .home-control{display:flex;align-items:center;justify-content:center;gap:10px;width:100px;height:100px;border-radius:100%;background:var(--accent);color:var(--on-accent);box-shadow:0 0 0 7px color-mix(in srgb,var(--accent) 14%,transparent);outline:1px solid color-mix(in srgb,var(--accent) 35%,transparent);outline-offset:7px}
 .home-control i{display:block;background:currentColor;width:11px;height:38px;border-radius:3px}
-.stage,.poster,.patch{position:absolute;pointer-events:none}
-.poster{inset:0;width:100%;height:100%}
+.stage,.poster,.expression{position:absolute;pointer-events:none}
+.poster,.expression{inset:0;width:100%;height:100%}
+.stage.expressing .poster{visibility:hidden}
+.stage .car-tap{position:absolute;inset:0;pointer-events:auto}
 .track-label{position:absolute;left:60px;top:370px;width:390px;color:var(--muted);font-size:25px}
 .track-label.timed{top:340px}
 .track-label .label{display:flex;align-items:center;position:absolute;top:-95px;height:30px;color:var(--accent2);font-size:20px}
@@ -140,7 +142,34 @@ input[type=range]{appearance:auto;accent-color:var(--accent);cursor:pointer;widt
 .dialog a.btn{text-decoration:none;justify-content:center}
 .dialog .row a.btn{flex:1}
 .dialog a.btn:focus-visible{outline:4px solid currentColor;outline-offset:-7px}
-#screen .recommendations .btn{flex-direction:column;justify-content:center;gap:5px;min-height:112px;color:var(--accent)}
+#screen .recommendations .btn{flex-direction:column;justify-content:center;gap:2px;min-height:84px;font-size:29px;color:var(--accent)}
+#screen .shuffle-options .btn{font-size:32px;min-height:110px;padding:0 32px}
+#screen .shuffle-options .btn[aria-pressed=true] span{font-size:36px}
+#screen .shuffle-options .btn:last-child{grid-column:1/-1}
+#screen .shuffle-options .btn:focus-visible{outline-offset:-7px}
+@media(max-width:700px),(max-height:450px){
+  .dialog.shuffle-picker{width:1140px;padding:28px;gap:16px}
+  .shuffle-picker h2{font-size:56px}
+  #screen .shuffle-options .btn{min-height:116px;font-size:48px}
+  #screen .shuffle-options .btn[aria-pressed=true] span{font-size:50px}
+  #screen .shuffle-picker .row .btn{min-height:104px;padding:0 46px;font-size:42px}
+}
+.dialog.app-links{display:grid;grid-template-columns:1fr auto;gap:8px 20px;width:924px;padding:24px 32px}
+.app-links .row{grid-column:2;grid-row:1/3}
+.app-links .recommendations{grid-column:1/-1;margin-top:4px;gap:8px}
+#screen .recommendations .btn span{font-size:25px}
+#screen .recommendations .featured-app{grid-column:1/-1;flex-direction:row;justify-content:space-between;background:var(--active);border-color:var(--border)}
+#screen .recommendations .featured-app span{display:block}
+#screen .recommendations .featured-app:hover{background:var(--hover)}
+@media(max-width:700px),(max-height:450px){
+  .dialog.app-links{width:1220px;padding:20px 28px;max-height:688px}
+  .app-links h2{font-size:56px}
+  .app-links .message{font-size:32px}
+  #screen .app-links .row .btn{min-height:122px;padding:0 44px;font-size:42px}
+  .app-links .recommendations{margin-top:0}
+  #screen .recommendations .btn{min-height:90px;font-size:36px}
+  #screen .recommendations .btn span{font-size:30px}
+}
 #notice{position:absolute;z-index:3;bottom:36px;left:50%;transform:translateX(-50%);text-align:center;background:var(--ink);color:var(--base);padding:15px 28px;font-size:23px;border-radius:50px;box-shadow:0 4px 32px #0006;pointer-events:none}
 
 body.expanded{background:#090a0b}
