@@ -32,6 +32,7 @@ const recents = [[5,'Incoming','11 min ago'],[1,'Missed','35 min ago'],[3,'Outgo
 const actions = {home:'Home', bluetooth:'Bluetooth', player:'Audio player', settings:'Settings', theme:'Themes',
   eq:'Equalizer', apps:'All apps', prev:'Previous track', play:'Play or pause', next:'Next track'};
 const paths = {
+  updates:'M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4',
   sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
   moon:'M21 13a9 9 0 0 1-10-10A9 9 0 1 0 21 13Z',
   Devices:'M7 2h10v20H7zM11 18h2',Contacts:'M4 4h16v17H4zM2 8h3M2 12h3M2 16h3M9 17c0-4 6-4 6 0M14.5 9a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
@@ -150,17 +151,28 @@ function closeDialog() {
   canvas.inert = false;
   if (returnFocus?.isConnected) returnFocus.focus({preventScroll:true});
 }
-function dialog(title,content,action='') {
+function dialog(title,content,action='',dismiss=action?'Cancel':'Done') {
   closeDialog();
   returnFocus = document.activeElement;
   canvas.inert = true;
   overlay.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-    <h2 id="dialog-title">${title}</h2>${content}<div class="row">${btn('close',action?'Cancel':'Done')}${action}</div></div>`;
+    <h2 id="dialog-title">${title}</h2>${content}<div class="row">${btn('close',dismiss)}${action}</div></div>`;
   overlay.hidden = false;
   overlay.querySelector('button').focus({preventScroll:true});
 }
 function external(title,body) { dialog(title,`<p class="message">${body}</p>`); }
 
+// Keep the preview offline. Only following the explicit download link contacts GitHub.
+function updates() {
+  const edition=state.animated?'Animated':'Static';
+  const apk=state.animated?'QuietDrive.apk':'QuietDrive-Static.apk';
+  const href='https://github.com/vijayindalkar/quiet-drive/releases/latest/download/'+apk;
+  dialog('Quiet Drive updates',`
+    <p class="source">Offline preview · v${$('#version').textContent} · ${edition}</p>
+    <p class="message">On the stereo, Quiet Drive checks GitHub and automatically downloads a newer version of your edition. Once verified, tap <strong>Install update</strong> and confirm in Android.</p>
+    <p class="message">This preview skips the check. The link below downloads the APK directly from GitHub.</p>`,
+    `<a class="btn primary" href="${href}" target="_blank" rel="noopener noreferrer">Download latest ${edition} APK</a>`,'Back');
+}
 
 function gauge() {
   if (state.speed==='off') return '';
@@ -250,7 +262,8 @@ function settings(apps) {
     Object.entries(preferences).filter(([key])=>state.animated || !['Car animation','Automatic slide'].includes(key))
       .map(([key,value])=>btn('pref-'+key,key+'<span>'+(value?'On':'Off')+'</span>','',`aria-pressed="${value}"`)).join('')+
     link('system','System settings')+link('default','Default home app')+link('details','Bluetooth details')+link('replay','Preview home');
-  return `<div class="settings"><div class="row">${btn('back',icon('back')+'Back')}<h2>${apps?'All apps':'Settings'}</h2></div><div class="grid">${items}</div></div>`;
+  return `<div class="settings"><div class="row">${btn('back',icon('back')+'Back')}<h2>${apps?'All apps':'Settings'}</h2>
+    ${apps?'':btn('updates',icon('updates')+'Check for updates')}</div><div class="grid">${items}</div></div>`;
 }
 let fromThemes='home';
 function render(page, intro=false, slide=false) {
@@ -307,6 +320,7 @@ function askDial(who) {
 function doAction(key) {
   switch(key) {
     case 'theme': render('themes');return;
+    case 'updates': updates();return;
     case 'mode': case 'brightness': selectTheme(variant(theme.key,!theme.light));return;
     case 'static': case 'animated':
       state.animated=key==='animated';

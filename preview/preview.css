@@ -126,6 +126,8 @@ input[type=range]{appearance:auto;accent-color:var(--accent);cursor:pointer;widt
 #screen .player aside button{min-height:100px}
 .settings{position:absolute;inset:32px 48px;gap:24px}
 .settings .row{justify-content:space-between}
+#screen .row [data-do=updates]{color:var(--accent);border-color:var(--edge);background:var(--tab)}
+#screen .row [data-do=updates]:hover{border-color:var(--accent)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-height:0;overflow:auto}
 #screen .grid .btn{min-height:67px;justify-content:space-between;font-size:25px}
 #screen .grid .btn span{color:var(--muted);font-size:21px}
@@ -133,6 +135,8 @@ input[type=range]{appearance:auto;accent-color:var(--accent);cursor:pointer;widt
 #overlay{position:absolute;inset:0;display:grid;place-items:center;background:#0b0908bf;z-index:2}
 .dialog{width:720px;padding:43px;background:var(--base);border:2px solid var(--line);border-radius:36px;gap:24px;max-height:670px;overflow:auto}
 .dialog .row{justify-content:flex-end}
+.dialog a.btn{flex:1;text-decoration:none}
+.dialog a.btn:focus-visible{outline:4px solid currentColor;outline-offset:-7px}
 #notice{position:absolute;z-index:3;bottom:36px;left:50%;transform:translateX(-50%);text-align:center;background:var(--ink);color:var(--base);padding:15px 28px;font-size:23px;border-radius:50px;box-shadow:0 4px 32px #0006;pointer-events:none}
 
 body.expanded{background:#090a0b}

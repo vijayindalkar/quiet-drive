@@ -1,0 +1,162 @@
+package in.quietdrive.home;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InterruptedIOException;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import javax.net.ssl.HttpsURLConnection;
+
+/** One user-requested release check, followed by an optional download. Worker thread only. */
+final class GitHubRelease {
+    private static final String REPO="vijayindalkar/quiet-drive";
+    private static final String LATEST="https://api.github.com/repos/"+REPO+"/releases/latest";
+    private static final String DOWNLOAD="https://github.com/"+REPO+"/releases/download/";
+    private static final int MAX_APK=8*1024*1024;
+    private static final String INVALID="GitHub returned an invalid release. Try again later.";
+    private static final String DAMAGED="The download failed verification. Try again.";
+    static final class Problem extends IOException {
+        Problem(String message){super(message);}
+    }
+    interface Connect { HttpURLConnection open(URL url) throws IOException; }
+    private static final Connect HTTPS=url->(HttpsURLConnection)url.openConnection();
+
+    final String version;
+    final int size;
+    private final String url;
+    private final byte[] digest=new byte[32];
+
+    private GitHubRelease(String version,String url,int size,String hash){
+        this.version=version;
+        this.url=url;
+        this.size=size;
+        for(int i=0;i<digest.length;i++)digest[i]=(byte)Integer.parseInt(hash.substring(7+i*2,9+i*2),16);
+    }
+
+    static GitHubRelease latest(String installedVersion,boolean animated) throws IOException {
+        ByteArrayOutputStream data=new ByteArrayOutputStream();
+        receive(LATEST,data,256*1024,HTTPS);
+        return select(new String(data.toByteArray(),StandardCharsets.UTF_8),installedVersion,animated);
+    }
+
+    // A missing patch is zero. Compare components numerically, so 2.10 follows 2.9.
+    private static int[] components(String version) throws Problem {
+        if(version==null||!version.matches("[0-9]{1,9}(\\.[0-9]{1,9}){1,2}"))throw new Problem(INVALID);
+        String[] parts=version.split("\\.");
+        return new int[]{Integer.parseInt(parts[0]),Integer.parseInt(parts[1]),
+            parts.length==3?Integer.parseInt(parts[2]):0};
+    }
+
+    static GitHubRelease select(String response,String installed,boolean animated) throws Problem {
+        try{
+            JSONObject release=new JSONObject(response);
+            String tag=release.getString("tag_name");
+            if(!tag.startsWith("v")||!Boolean.FALSE.equals(release.get("draft"))
+                    ||!Boolean.FALSE.equals(release.get("prerelease")))throw new Problem(INVALID);
+            String version=tag.substring(1);
+            int[] remote=components(version),local=components(installed);
+            for(int i=0;i<3;i++){
+                if(remote[i]>local[i])break;
+                if(remote[i]<local[i]||i==2)return null;
+            }
+            String name="QuietDrive-"+version+(animated?"":"-Static")+".apk";
+            String expected=DOWNLOAD+tag+"/"+name;
+            JSONArray assets=release.getJSONArray("assets");
+            GitHubRelease match=null;
+            for(int i=0;i<assets.length();i++){
+                JSONObject asset=assets.getJSONObject(i);
+                if(!name.equals(asset.get("name")))continue;
+                Object size=asset.get("size");
+                String hash=asset.getString("digest");
+                if(match!=null||!"uploaded".equals(asset.get("state"))
+                        ||!expected.equals(asset.get("browser_download_url"))
+                        ||!(size instanceof Integer)||(int)size<1||(int)size>MAX_APK
+                        ||!hash.matches("sha256:[0-9a-fA-F]{64}"))throw new Problem(INVALID);
+                match=new GitHubRelease(version,expected,(int)size,hash);
+            }
+            if(match==null)throw new Problem("This edition is missing from the release. Try again later.");
+            return match;
+        }catch(JSONException bad){throw new Problem(INVALID);}
+    }
+
+    /** Only pass a new, disposable private file. A failed transfer removes it. */
+    void download(File target) throws IOException { download(target,HTTPS); }
+
+    void download(File target,Connect connect) throws IOException {
+        boolean verified=false;
+        try{
+            MessageDigest sha=MessageDigest.getInstance("SHA-256");
+            int received;
+            try(OutputStream out=new DigestOutputStream(new FileOutputStream(target),sha)){
+                received=receive(url,out,size,connect);
+            }
+            checkCancelled();
+            if(received!=size||!MessageDigest.isEqual(sha.digest(),digest))throw new Problem(DAMAGED);
+            verified=true;
+        }catch(NoSuchAlgorithmException unavailable){
+            throw new Problem("This stereo cannot verify updates.");
+        }finally{
+            if(!verified)target.delete();
+        }
+    }
+
+    private static void checkCancelled() throws InterruptedIOException {
+        if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+    }
+
+    private static int receive(String source,OutputStream out,int limit,Connect connect) throws IOException {
+        boolean metadata=LATEST.equals(source);
+        String next=source;
+        for(int hop=0;;hop++){
+            checkCancelled();
+            HttpURLConnection connection=connect.open(new URL(next));
+            try{
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(12000);
+                connection.setUseCaches(false);
+                connection.setInstanceFollowRedirects(false);
+                connection.setRequestProperty("User-Agent","QuietDrive");
+                connection.setRequestProperty("Accept",metadata?"application/vnd.github+json":"application/octet-stream");
+                int code=connection.getResponseCode();
+                // Metadata never redirects. GitHub issues a temporary signed CDN URL for the asset.
+                if(!metadata&&hop==0&&(code==301||code==302||code==303||code==307||code==308)){
+                    next=connection.getHeaderField("Location");
+                    if(next==null||!(next.startsWith("https://release-assets.githubusercontent.com/github-production-release-asset/")
+                            ||next.startsWith("https://objects.githubusercontent.com/github-production-release-asset/")))
+                        throw new Problem(INVALID);
+                    continue;
+                }
+                if(code==403||code==429)throw new Problem("GitHub is limiting requests. Try again later.");
+                if(code!=200)throw new Problem("GitHub could not provide the update. Try again later.");
+                int total=0;
+                byte[] buffer=new byte[8192];
+                try(InputStream in=connection.getInputStream()){
+                    while(true){
+                        checkCancelled();
+                        int count=in.read(buffer);
+                        if(count<0)break;
+                        if(count>limit-total)throw new Problem(metadata?INVALID:DAMAGED);
+                        out.write(buffer,0,count);
+                        total+=count;
+                    }
+                }
+                checkCancelled();
+                return total;
+            }finally{
+                connection.disconnect();
+            }
+        }
+    }
+}

@@ -1,14 +1,14 @@
-# Building Quiet Drive 2.3
+# Building Quiet Drive 2.4
 
 Run these commands in the launcher folder. Neither build connects to a stereo.
 
 ```sh
 ./build.sh
 ./build.sh --static
-(cd dist && shasum -a 256 -c QuietDrive-2.3.apk.sha256 QuietDrive-2.3-Static.apk.sha256)
+(cd dist && shasum -a 256 -c QuietDrive-2.4.apk.sha256 QuietDrive-2.4-Static.apk.sha256)
 ```
 
-The signed outputs are `dist/QuietDrive-2.3.apk` and `dist/QuietDrive-2.3-Static.apk`. Both use `in.quietdrive.home`, version code 6 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo.
+The signed outputs are `dist/QuietDrive-2.4.apk` and `dist/QuietDrive-2.4-Static.apk`. Both use `in.quietdrive.home`, version code 7 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo.
 
 ## Tools
 
@@ -20,11 +20,11 @@ Install [Temurin JDK 21](https://adoptium.net/temurin/releases/?version=21) and 
 sdkmanager "platforms;android-35" "build-tools;36.0.0"
 ```
 
-[Android Asset Packaging Tool](https://developer.android.com/tools/aapt2) links resources and the manifest. The JDK compiles the Java sources. The script runs `com.android.tools.r8.R8` from `build-tools/36.0.0/lib/d8.jar` to shrink and optimize DEX, keeping the manifest entry points `HomeActivity` and `MediaAccess`. Save each edition’s `mapping.txt` with its build records to interpret crash traces. [zipalign](https://developer.android.com/tools/zipalign) aligns the archive. [apksigner](https://developer.android.com/tools/apksigner) signs and verifies the final package. File alignment, signature and package metadata are checked before replacing an earlier output. These checks do not exercise physical Bluetooth, audio or camera hardware.
+[Android Asset Packaging Tool](https://developer.android.com/tools/aapt2) links resources and the manifest. The JDK compiles the Java sources. The script runs `com.android.tools.r8.R8` from `build-tools/36.0.0/lib/d8.jar` to shrink and optimize DEX, keeping the manifest entry points `HomeActivity`, `MediaAccess` and `UpdateProvider`. Save each edition’s `mapping.txt` with its build records to interpret crash traces. [zipalign](https://developer.android.com/tools/zipalign) aligns the archive. [apksigner](https://developer.android.com/tools/apksigner) signs and verifies the final package. File alignment, signature and package metadata are checked before replacing an earlier output. These checks do not exercise physical Bluetooth, audio or camera hardware.
 
 ### Original Mac toolchain
 
-The 2.3 release build used Eclipse Temurin 21.0.13.1+2 for macOS ARM64, Android Platform 35 revision 2 and Build Tools 36.0.0. The downloads were checked against the [Adoptium release](https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13.1%2B2) and [Google SDK repository](https://dl.google.com/android/repository/repository2-3.xml). For reference, the SHA-256 digests of the downloaded archives are below.
+The 2.4 release build used Eclipse Temurin 21.0.13.1+2 for macOS ARM64, Android Platform 35 revision 2 and Build Tools 36.0.0. The downloads were checked against the [Adoptium release](https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13.1%2B2) and [Google SDK repository](https://dl.google.com/android/repository/repository2-3.xml). For reference, the SHA-256 digests of the downloaded archives are below.
 
 ```text
 48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14  OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz
@@ -37,6 +37,12 @@ The 2.3 release build used Eclipse Temurin 21.0.13.1+2 for macOS ARM64, Android 
 Keep a private encrypted backup of the **entire** `../.tools/quietdrive-signing/` directory. The folder and files are owner-only on creation and are excluded from the project’s Git records. Do not include them in public archives. The signing key and password file are both needed for future updates. A source-only copy generates a different identity on its first build unless you restore this folder or point `QD_SIGNING_DIR` at the backup first.
 
 For each release increase `android:versionCode`, change `android:versionName`, keep `in.quietdrive.home` as the package and sign with the same key. Android uses the package and signing identity to decide whether it can update an installed copy. Signing is local and independent of the Car Home publisher.
+
+### Publish a compatible release
+
+Use a stable numeric version such as `2.5` or `2.5.1`, with a matching tag such as `v2.5`. The [updater](src/in/quietdrive/home/GitHubRelease.java) reads the [latest public GitHub release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) of `vijayindalkar/quiet-drive` on demand. Upload the signed `QuietDrive-2.5.apk` and `QuietDrive-2.5-Static.apk` under their exact versioned names before publishing. Check that GitHub supplies each uploaded asset’s SHA-256 digest. Use the same key, bump the Android version code and preserve the manifest edition field. The updater rejects mismatched builds, including alternate signing identities on private forks. It limits metadata to 256 KiB and APKs to 8 MiB.
+
+Also upload identical copies named `QuietDrive.apk` and `QuietDrive-Static.apk` to keep [latest download links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) working in old HTML previews. Include both aliases in SHA256SUMS. Mark the complete release as latest and check both downloads anonymously.
 
 ## Artwork and motion
 

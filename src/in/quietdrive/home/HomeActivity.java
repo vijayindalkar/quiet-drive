@@ -35,7 +35,7 @@ import java.util.concurrent.Executors;
 import static in.quietdrive.home.Dashboard.*;
 
 public final class HomeActivity extends Activity {
-    private static final int CHECKS=-10, GARAGE=-9, SPEED=-8, SPEED_PERMISSION=5403;
+    private static final int UPDATES=-11, CHECKS=-10, GARAGE=-9, SPEED=-8, SPEED_PERMISSION=5403;
     private static final String OBD_ADDRESS="obdAddress";
     private static final int PHONE=-7, PLAYER_PAGE=-6, BT_PAGE=-5, DETAILS=-4, HOME=-3, PREFS=-2, DRAWER=-1;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -51,6 +51,7 @@ public final class HomeActivity extends Activity {
     private Stereo stereo;
     private PhoneBook phone;
     private ObdSpeed speed;
+    private UpdatePanel updates;
     private interface Received { void ready(List<Apps.Item> apps); }
 
     @Override protected void onCreate(Bundle saved) {
@@ -81,13 +82,14 @@ public final class HomeActivity extends Activity {
         else if(page==DETAILS)bluetoothDetails();
         else if(page==GARAGE)themes();
         else if(page==SPEED)speedSettings();
-        else if(page!=HOME)showHome();
+        else if(page!=HOME&&page!=UPDATES)showHome();
     }
     @Override protected void onResume(){
         super.onResume();active=true;
         playback.start();
         if(stereo!=null)stereo.resume();
         if(phone!=null)phone.resume();
+        if(updates!=null)updates.resume();
         if(page==SPEED)speedSettings();
         else if(page==CHECKS)checks();
         else startSpeed();
@@ -96,6 +98,7 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onPause(){
         active=false;
+        if(updates!=null)updates.pause();
         if(dashboard!=null)dashboard.settle();
         stopPanels();
         playback.stop();
@@ -125,6 +128,7 @@ public final class HomeActivity extends Activity {
         if(stereo!=null)stereo.stop();
     }
     private void leave(){
+        if(updates!=null){updates.pause();updates=null;}
         if(dashboard!=null)dashboard.settle();
         stopPanels();
         phone=null;stereo=null;dashboard=null;
@@ -133,7 +137,7 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onDestroy(){leave();worker.shutdownNow();super.onDestroy();}
     @Override public void onBackPressed(){
-        if(page==DETAILS||page==SPEED||page==CHECKS)settings();
+        if(page==DETAILS||page==SPEED||page==CHECKS||page==UPDATES)settings();
         else if((page==BLUETOOTH||page==EQUALIZER)&&previous==CHECKS)checks();
         else if(page==GARAGE&&previous==PLAYER_PAGE)tab(PLAYER,false);
         else if(page==GARAGE&&previous==BT_PAGE)tab(BLUETOOTH,false);
@@ -397,7 +401,7 @@ public final class HomeActivity extends Activity {
             return v;
         }
     }
-    private void addRow(LinearLayout parent,View... entries) {
+    void addRow(LinearLayout parent,View... entries) {
         LinearLayout row=layout(false);
         for(View v:entries){
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(span>1?0:-1,px(65),span>1?1:0);
@@ -501,7 +505,7 @@ public final class HomeActivity extends Activity {
         });
         speed.start(address);
     }
-    private TextView speedNote(String text){
+    TextView note(String text){
         TextView t=new TextView(this);
         t.setTypeface(body);t.setTextColor(palette.detail);t.setText(text);
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(17));
@@ -529,7 +533,7 @@ public final class HomeActivity extends Activity {
         scroll.addView(content,-1,-2);
         frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         String saved=prefs.getString(OBD_ADDRESS,null);
-        content.addView(speedNote("For speed in km/h on Home, pair a Bluetooth Classic ELM327 adapter in Android settings while parked. Use the car’s speedometer when driving."));
+        content.addView(note("For speed in km/h on Home, pair a Bluetooth Classic ELM327 adapter in Android settings while parked. Use the car’s speedometer when driving."));
         Button manage=button("Bluetooth settings",()->{
             try{startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));}
             catch(RuntimeException e){openSystem(false);}
@@ -544,13 +548,13 @@ public final class HomeActivity extends Activity {
         }else addRow(content,manage);
         Devices radio=new Devices(this,()->{});
         if(!radio.supported()){
-            content.addView(speedNote("Android Bluetooth is unavailable. A separate stereo Bluetooth app may still play music."));
+            content.addView(note("Android Bluetooth is unavailable. A separate stereo Bluetooth app may still play music."));
         }else if(!radio.allowed()&&android.os.Build.VERSION.SDK_INT>=31){
             addRow(content,button("Allow nearby devices",()->requestPermissions(new String[]{Devices.permission()},SPEED_PERMISSION)));
         }else if(!radio.enabled()){
-            content.addView(speedNote("Android Bluetooth is off or unavailable."));
+            content.addView(note("Android Bluetooth is off or unavailable."));
         }else{
-            TextView label=speedNote("Checking paired devices…");
+            TextView label=note("Checking paired devices…");
             content.addView(label);
             int request=++generation;
             worker.execute(()->{
@@ -599,7 +603,7 @@ public final class HomeActivity extends Activity {
         LinearLayout body=layout(true);
         scroll.addView(body,-1,-2);
         frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        TextView reading=speedNote(CarMotion.ENABLED?"Animated":"Static");
+        TextView reading=note(CarMotion.ENABLED?"Animated":"Static");
         reading.setTextColor(palette.accent);
         body.addView(reading);
         Playback.Snapshot now=playback.snapshot();
@@ -609,7 +613,7 @@ public final class HomeActivity extends Activity {
             check("Song title",!now.title.isEmpty(),"Check player",this::bluetoothDetails));
         addRow(body,button("Vehicle speed    "+(prefs.contains(OBD_ADDRESS)?"Configured":"Optional"),this::speedSettings),
             check("Default home",isHome(),"Optional",()->openSystem(true)));
-        body.addView(speedNote(now.title.isEmpty()?
+        body.addView(note(now.title.isEmpty()?
             "Play a song on your phone, then tap Refresh. If the title stays unavailable, use the stereo’s Bluetooth app.":
             "Android shared a title. Skip a track on your phone and check the new title on Home."));
         final int request=++generation;
@@ -625,6 +629,16 @@ public final class HomeActivity extends Activity {
             runOnUiThread(()->{if(request==generation&&page==CHECKS&&active)reading.setText(summary);});
         });
     }
+    void checkUpdates(UpdatePanel.Fetch fetch){
+        page=UPDATES;
+        LinearLayout frame=frame("App updates");
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout content=layout(true);
+        scroll.addView(content,-1,-2);
+        frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        updates=new UpdatePanel(this,content,fetch);
+        updates.start();
+    }
     void settings() {
         page=PREFS;
         LinearLayout frame=frame("Settings",button("Setup & checks",this::checks));
@@ -635,6 +649,7 @@ public final class HomeActivity extends Activity {
         Button theme=button("Themes    "+palette.name+(palette.light?" · Light":" · Dark"),this::themes);
         theme.setTextColor(palette.accent);
         addRow(body,theme,button("Preview home",()->home(true)));
+        addRow(body,button("Check for updates    ·    GitHub",()->checkUpdates(UpdatePanel::fetch)));
         addRow(body,button("Vehicle speed    "+(prefs.contains(OBD_ADDRESS)?"On":"Off"),this::speedSettings),
             button("Bluetooth details",this::bluetoothDetails));
         addRow(body,button("Bluetooth app",()->list(BLUETOOTH)),button("Equalizer app",()->list(EQUALIZER)));

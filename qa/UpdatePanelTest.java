@@ -1,0 +1,225 @@
+package in.quietdrive.home;
+
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ResolveInfo;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
+import android.provider.Settings;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.ConscryptMode;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.annotation.SQLiteMode;
+import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowActivity;
+import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowPackageManager;
+import org.robolectric.shadows.ShadowSigningInfo;
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=28,qualifiers="w1024dp-h600dp-land-mdpi")
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+@SQLiteMode(SQLiteMode.Mode.LEGACY)
+@ConscryptMode(ConscryptMode.Mode.OFF)
+public class UpdatePanelTest {
+    private ActivityController<HomeActivity> controller;
+    private HomeActivity app;
+    private ShadowActivity activity;
+    private ShadowPackageManager packages;
+
+    @Before public void init(){
+        controller=Robolectric.buildActivity(HomeActivity.class).setup();
+        app=controller.get();
+        activity=Shadow.extract(app);
+        packages=Shadow.extract(app.getPackageManager());
+        app.settings();
+        assertNotNull(find("Check for updates"));
+    }
+    @After public void close(){controller.close();}
+    private View find(String text){return find(app.findViewById(android.R.id.content),text);}
+    private View find(View view,String prefix){
+        if(view instanceof TextView&&((TextView)view).getText().toString().startsWith(prefix))return view;
+        if(view instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++){
+                View match=find(group.getChildAt(i),prefix);
+                if(match!=null)return match;
+            }
+        }
+        return null;
+    }
+    private View await(String text) throws Exception {
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(4);
+        while(System.nanoTime()<deadline){
+            ShadowLooper.idleMainLooper();
+            View view=find(text);
+            if(view!=null&&view.getVisibility()==View.VISIBLE)return view;
+            Thread.sleep(10);
+        }
+        fail("Missing "+text);
+        return null;
+    }
+    private PackageInfo info(int code,String edition,byte key){
+        PackageInfo result=new PackageInfo();
+        result.packageName=app.getPackageName();
+        result.setLongVersionCode(code);
+        result.versionName="3.1";
+        result.applicationInfo=new ApplicationInfo();
+        result.applicationInfo.metaData=new Bundle();
+        result.applicationInfo.metaData.putString("in.quietdrive.home.edition",edition);
+        result.signingInfo=new SigningInfo();
+        ShadowSigningInfo signer=Shadow.extract(result.signingInfo);
+        signer.setSignatures(new Signature[]{new Signature(new byte[]{key})});
+        return result;
+    }
+    @Test public void requiresPackageEditionTagNewerCodeAndSigningCertificate(){
+        PackageInfo local=info(6,"Animated",(byte)1);
+        PackageInfo next=info(7,"Animated",(byte)1);
+        assertTrue(UpdatePanel.compatible(local,next,"3.1"));
+        assertFalse(UpdatePanel.compatible(local,null,"3.1"));
+        assertFalse(UpdatePanel.compatible(local,next,"3.0"));
+        assertFalse(UpdatePanel.compatible(local,info(7,"Static",(byte)1),"3.1"));
+        assertFalse(UpdatePanel.compatible(local,info(7,"Animated",(byte)2),"3.1"));
+        for(int code:new int[]{5,6})assertFalse(UpdatePanel.compatible(local,info(code,"Animated",(byte)1),"3.1"));
+        next.packageName="unrelated.package";
+        assertFalse(UpdatePanel.compatible(local,next,"3.1"));
+        next.packageName=local.packageName;
+        next.signingInfo=null;
+        assertFalse(UpdatePanel.compatible(local,next,"3.1"));
+    }
+
+    @Test public void errorsAreLocalAndRetryDoesNotInstallTheSameVersion() throws Exception {
+        AtomicInteger requests=new AtomicInteger();
+        AtomicReference<File> part=new AtomicReference<>();
+        app.checkUpdates((context,version,file,progress)->{
+            part.set(file);
+            if(requests.incrementAndGet()==1)throw new IOException("private details");
+            return null;
+        });
+        await("Update unavailable");
+        assertFalse(part.get().exists());
+        assertNull(find("private details"));
+        await("Try again").performClick();
+        await("You’re up to date");
+        assertEquals(2,requests.get());
+        assertFalse(part.get().exists());
+        assertNull(activity.getNextStartedActivity());
+        app.onBackPressed();
+        await("Check for updates");
+    }
+
+    @Test public void leavingCancelsAndLateResultsNeverOfferAnInstall() throws Exception {
+        CountDownLatch started=new CountDownLatch(1),cancelled=new CountDownLatch(1);
+        AtomicReference<File> part=new AtomicReference<>();
+        app.checkUpdates((context,version,file,progress)->{
+            part.set(file);started.countDown();
+            try{Thread.sleep(30000);}catch(InterruptedException interrupted){cancelled.countDown();}
+            return "4.1";
+        });
+        assertTrue(started.await(3,TimeUnit.SECONDS));
+        app.onBackPressed();
+        assertTrue(cancelled.await(3,TimeUnit.SECONDS));
+        await("Check for updates");
+        for(int i=0;i<100&&part.get().exists();i++){Thread.sleep(10);ShadowLooper.idleMainLooper();}
+        assertFalse(part.get().exists());
+        assertFalse(UpdateProvider.apk(app).exists());
+        assertNull(activity.getNextStartedActivity());
+    }
+
+    private void registerInstaller(boolean system){
+        ResolveInfo result=new ResolveInfo();
+        ActivityInfo handler=result.activityInfo=new ActivityInfo();
+        handler.packageName=system?"test.system":"test.other";
+        handler.name=handler.packageName+".Installer";
+        handler.exported=true;
+        handler.applicationInfo=new ApplicationInfo();
+        handler.applicationInfo.packageName=handler.packageName;
+        if(system)handler.applicationInfo.flags|=ApplicationInfo.FLAG_SYSTEM;
+        packages.addResolveInfoForIntent(new Intent(Intent.ACTION_INSTALL_PACKAGE)
+                .setDataAndType(UpdateProvider.URI,UpdateProvider.MIME),result);
+    }
+
+    @Test public void refusesThirdPartyInstallHandlers() throws Exception {
+        registerInstaller(false);
+        packages.setCanRequestPackageInstalls(true);
+        app.checkUpdates((context,version,file,progress)->"4.1");
+        await("Install update").performClick();
+        assertNull(activity.getNextStartedActivity());
+        await("Open GitHub release").performClick();
+        assertEquals("https://github.com/vijayindalkar/quiet-drive/releases/latest",
+            activity.getNextStartedActivity().getDataString());
+    }
+
+    @Test public void onlyAnExplicitTapOpensPermissionSettingsOrTheInstaller() throws Exception {
+        registerInstaller(false);
+        registerInstaller(true);
+        packages.setCanRequestPackageInstalls(false);
+        app.checkUpdates((context,version,file,progress)->{
+            Files.write(file.toPath(),new byte[]{1,2,3});return "4.1";
+        });
+        View permission=await("Review permission");
+        assertNull(activity.getNextStartedActivity());
+        permission.performClick();
+        Intent settings=activity.getNextStartedActivity();
+        assertEquals(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,settings.getAction());
+        assertEquals("package:"+app.getPackageName(),settings.getDataString());
+        controller.pause();
+        packages.setCanRequestPackageInstalls(true);
+        controller.resume();
+        View install=await("Install update");
+        assertNull(activity.getNextStartedActivity());
+        install.performClick();
+        Intent launch=activity.getNextStartedActivity();
+        assertEquals(Intent.ACTION_INSTALL_PACKAGE,launch.getAction());
+        assertEquals("test.system",launch.getComponent().getPackageName());
+        assertEquals(UpdateProvider.URI,launch.getData());
+        assertEquals(UpdateProvider.MIME,launch.getType());
+        assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION,launch.getFlags()
+            &(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
+        assertTrue(UpdateProvider.apk(app).delete());
+        install.performClick();
+        await("Try again");
+        assertNull(activity.getNextStartedActivity());
+    }
+
+    @Test public void providerGrantsOnlyTheOneReadOnlyApk() throws Exception {
+        UpdateProvider provider=Robolectric.setupContentProvider(UpdateProvider.class);
+        Files.write(UpdateProvider.apk(app).toPath(),new byte[]{1,2,3});
+        try(ParcelFileDescriptor fd=provider.openFile(UpdateProvider.URI,"r");
+             Cursor c=provider.query(UpdateProvider.URI,null,null,null,null)){
+            assertNotNull(fd);
+            assertTrue(c.moveToFirst());
+            assertEquals("QuietDrive.apk",c.getString(0));
+            assertEquals(3,c.getLong(1));
+        }
+        assertThrows(FileNotFoundException.class,()->provider.openFile(UpdateProvider.URI,"rw"));
+        Uri other=Uri.withAppendedPath(UpdateProvider.URI,"secret");
+        assertThrows(FileNotFoundException.class,()->provider.openFile(other,"r"));
+        assertNull(provider.query(other,null,null,null,null));
+    }
+}

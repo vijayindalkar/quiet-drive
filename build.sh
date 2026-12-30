@@ -58,7 +58,13 @@ for car in assets/drive.webp assets/garage/*.webp; do
     cwebp -quiet -resize "$width" "$height" -alpha_q 63 -q "$quality" -m 6 "$car" -o "$work/art/${car#assets/}"
 done
 asset_args+=(-A "$work/art")
-"$bt/aapt2" link -I "$android" --manifest AndroidManifest.xml \
+manifest=AndroidManifest.xml
+if [[ -n "$suffix" ]]; then
+    manifest="$work/AndroidManifest.xml"
+    sed 's/android:value="Animated"/android:value="Static"/' AndroidManifest.xml > "$manifest"
+    grep -q 'android:value="Static"' "$manifest"
+fi
+"$bt/aapt2" link -I "$android" --manifest "$manifest" \
     --java "$work/generated" -o "$work/resources.apk" \
     ${asset_args[@]+"${asset_args[@]}"} "$work/resources.zip"
 
@@ -74,10 +80,11 @@ if [[ -n "$suffix" ]]; then sources+=(static/CarMotion.java); fi
 "$JAVA_HOME/bin/javac" -encoding UTF-8 -Xlint:-options --release 8 \
     -classpath "$android" -g:none -d "$work/classes" "${sources[@]}"
 "$JAVA_HOME/bin/jar" cf "$work/classes.jar" -C "$work/classes" .
-# Retain the two classes Android instantiates by name. No reflection or JNI.
+# Retain the classes Android instantiates by name. No reflection or JNI.
 cat > "$work/rules.pro" <<'RULES'
 -keep public class in.quietdrive.home.HomeActivity { public <init>(); }
 -keep public class in.quietdrive.home.MediaAccess { public <init>(); }
+-keep public class in.quietdrive.home.UpdateProvider { public <init>(); }
 RULES
 "$JAVA_HOME/bin/java" -cp "$bt/lib/d8.jar" com.android.tools.r8.R8 \
     --release --min-api "$min_api" --lib "$android" --pg-conf "$work/rules.pro" \

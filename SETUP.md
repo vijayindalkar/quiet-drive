@@ -2,11 +2,19 @@
 
 Quiet Drive uses its own Android package. You can leave Tanmay’s Car Home and the original stereo apps installed. Keep Play Protect enabled. Open **one** Quiet Drive APK from the stereo’s file manager and launch it from the app drawer. If Android flags the file, stop and verify the warning. Keep your existing default Home during testing.
 
+## Update Quiet Drive
+
+1. Park and connect the stereo to Wi-Fi or a phone hotspot. For 2.3 and earlier, install a signed 2.4 or newer APK from the [latest GitHub release](https://github.com/vijayindalkar/quiet-drive/releases/latest) once. Choose the same edition to keep its behavior. Leave the existing installation in place so Android can retain your settings.
+2. From 2.4 onwards tap **Settings → Check for updates**. This checks the latest stable GitHub version and downloads only a newer build of your current edition to private cache. Stay on the screen until verification finishes. Back cancels a pending check. If the stereo is offline, reconnect and tap **Try again**.
+3. Quiet Drive checks the byte count, GitHub SHA-256 digest, Android package ID, edition, version name, higher version code and signing certificate. If verification fails, the rejected file is discarded. Do not install an unverified replacement.
+4. If shown, **Review permission** opens [Android’s install-source settings](https://developer.android.com/reference/android/content/pm/PackageManager#canRequestPackageInstalls()). Return to Quiet Drive and tap **Install update**. Confirm only the expected Quiet Drive update in the Android installer. Revoke any temporary install permission after installation. Keep Play Protect enabled.
+5. On Android 6 or a stereo without a compatible system installer, use **Open GitHub release** and install the matching APK manually through the browser or a USB drive. The HTML preview provides direct links only. Normal music and phone controls still work offline.
+
 ## Check Home while parked
 
 Tap the striped icon to open **Themes**. Choose a car, then reopen **Themes** and switch between **Light mode** and **Dark mode**. The same car should stay selected. Check the title, time labels and controls outdoors and in a dim cabin. Switch cars while in light mode to check that the mode persists.
 
-Select **WagonR** in **Themes** to see the pearl white sport design. In Quiet Drive 2.3 Animated, turn **Car animation** on and leave **Automatic slide** off. Stay on Home for 12 seconds to catch two winks, 10 seconds apart. If a speed reader is selected, motion requires a fresh reading of 0 km/h. Static keeps the car and text still.
+Select **WagonR** in **Themes** to see the pearl white sport design. In Quiet Drive 2.4 Animated, turn **Car animation** on and leave **Automatic slide** off. Stay on Home for 12 seconds to catch two winks, 10 seconds apart. If a speed reader is selected, motion requires a fresh reading of 0 km/h. Static keeps the car and text still.
 
 ## Start with your iPhone
 
@@ -23,4 +31,4 @@ If the optional checks work, **Settings → Default home app** opens Android's c
 
 [Car Home 1.5.0](https://github.com/mrtanmaypandey/car-home/releases/tag/v1.5.0) introduced guided setup and diagnostics. Quiet Drive combines those ideas into one optional screen, with a local RAM and APK readout. The [release guide](https://github.com/mrtanmaypandey/car-home/blob/v1.5.0/README.md) covers shortcuts, Home selection, engine readers and troubleshooting. This version focuses on Bluetooth and uses no background startup service, voice prompts, GPS or fault-code library. The [upstream licence](https://github.com/mrtanmaypandey/car-home/blob/v1.5.0/LICENSE) keeps 1.3.0 under MIT. The shared app lookup and media logic comes from that earlier version. We implemented the new checklist and diagnostics independently.
 
-The [animated dashboard](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.3/QuietDrive-2.3.html) can simulate both visible and private Bluetooth and missing speed. It cannot determine what the actual stereo shares. [Measurements and test limits](PERFORMANCE.md) · [Controls and downloads](README.md).
+The [animated dashboard](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.4/QuietDrive-2.4.html) can simulate both visible and private Bluetooth and missing speed. It cannot determine what the actual stereo shares. [Measurements and test limits](PERFORMANCE.md) · [Controls and downloads](README.md).

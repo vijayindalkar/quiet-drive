@@ -1,19 +1,21 @@
-# Quiet Drive 2.3 performance and verification
+# Quiet Drive 2.4 performance and verification
 
 For the T3 p1, choose **Animated** for the WagonR wink or **Static** for the smallest install. Static keeps the car, ribbon and text still and never switches tabs automatically. Switching editions uses an ordinary app update and retains the selected theme.
 
-| Version 2.3 | Signed APK bytes | Home motion |
+| Version 2.4 | Signed APK bytes | Home motion |
 | --- | ---: | --- |
-| [Animated](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.3/QuietDrive-2.3.apk) | 198,406 | 10 seconds between gesture starts |
-| [Static](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.3/QuietDrive-2.3-Static.apk) | 190,214 | None |
+| [Animated](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.4/QuietDrive-2.4.apk) | 206,598 | 10 seconds between gesture starts |
+| [Static](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.4/QuietDrive-2.4-Static.apk) | 198,406 | None |
 
-APK size measures the installer. Android allocates additional storage for compiled code and settings. The memory figures and Android screenshots below come from **2.1**. We still need to measure 2.3 on the 1 GB stereo.
+APK size measures the installer. Android allocates additional storage for compiled code and settings. The memory figures and Android screenshots below come from **2.1**. We still need to measure 2.4 on the 1 GB stereo.
 
-## Version 2.3 checks
+## Version 2.4 checks
 
-Both APKs passed signature, alignment and asset checks. The Android 9 simulation passed 66 tests, including theme selection in both modes, scenery fallback, gesture timing and speed rules. Desktop rendering passed 50,578 layout and shortcut checks. The offline browser test checked both editions, 14 appearances, layout, mode persistence, replay timing, hidden-tab pause, reduced motion and Bluetooth simulation. The public source reproduced the demo and the unsigned package contents of both editions.
+Both APKs passed signature, alignment and asset checks. The Android 9 simulation passed 79 tests, including release selection, rejected downloads, signing identity, permission and installer flows, theme selection in both modes, scenery fallback, gesture timing and speed rules. Desktop rendering passed 50,578 layout and shortcut checks. The offline browser test checked edition-specific update links, both editions, 14 appearances, layout, mode persistence, replay timing, hidden-tab pause, reduced motion and Bluetooth simulation. The public source reproduced the demo and the unsigned package contents of both editions.
 
-## How 2.3 keeps the size low
+Both APKs grew by 8,192 bytes compared with 2.3. The app uses a temporary worker for user-requested checks and streams the APK through an 8 KiB buffer. There is no recurring job. Tests exercise Android metadata parsing and simulated certificate matching. The Android build tools verify the actual signatures separately. Test the full Android installation flow on a parked stereo.
+
+## How 2.4 keeps the size low
 
 - [Google’s app size guide](https://developer.android.com/topic/performance/reduce-apk-size) recommends WebP and compact vector graphics. The app bundles seven car pictures and eight 160 × 90 landscapes. Android draws the icons, playback and speed widgets with native paths.
 - [Android bitmap sizing](https://developer.android.com/topic/performance/graphics/load-bitmap) guided the car size. Home holds the selected car and one landscape. The eight landscapes total 13,868 bytes on disk. A decoded landscape needs about 28 KiB in RGB565 or 56 KiB in 32-bit color for pixels alone. The glass tray uses translucent fills and strokes. The ambient lights reuse radial gradients. The gallery decodes half-size thumbnails on a worker and releases the references on exit. Android controls when the memory is reclaimed.

@@ -1,6 +1,10 @@
-# Quiet Drive 2.3 design review
+# Quiet Drive 2.4 design review
 
-[Compare all 14 Home screens](docs/QuietDrive-Scenes.png) · [Open the offline preview](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.3/QuietDrive-2.3.html) · [Illustrations and sources](artwork/README.md)
+[Compare all 14 Home screens](docs/QuietDrive-Scenes.png) · [Open the offline preview](https://github.com/vijayindalkar/quiet-drive/releases/download/v2.4/QuietDrive-2.4.html) · [Illustrations and sources](artwork/README.md)
+
+## Updates in Settings
+
+The GitHub action lives near the top of Settings. Version, edition and progress are visible during a check. Installation requires another tap after verification. Home stays unchanged. The HTML demo offers an explicit link for the selected edition and labels the update check as an Android feature.
 
 ## What needed work
 
