@@ -4,9 +4,11 @@ A lightweight Android launcher with offline controls for aftermarket car stereos
 
 [Try the interactive dashboard](https://vijayindalkar.github.io/quiet-drive/) · [Open stable 2.6](https://vijayindalkar.github.io/quiet-drive/#2.6)
 
-In the [2.6.8 preview](https://vijayindalkar.github.io/quiet-drive/#2.6.8), open **Settings → Recommended apps** for [Google Maps Go](https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite). It requires Chrome. On the stereo, tap **Play Store** to install it and **Open** to launch it.
+Try the [2.6.9 dashboard](https://vijayindalkar.github.io/quiet-drive/#2.6.9) with sample data or install the [optional 2.6.9 Android test build](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6.9) while parked. In Animated, **Settings → Shuffle themes** offers 30 seconds, 5, 10 or 15 minutes and Off. **Recommended apps** includes Google Maps Go and a direct Termux download from F-Droid.
 
-Tap the red lightning button on Home to start the race. WagonR leads until Lightning McQueen sticks out his tongue to cross the finish line first. Flash Red is still available as a dashboard theme. Switch cars to see the rolling transitions and expressions. The browser uses simulated data. Try the [optional 2.6.8 Android test build](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6.8) while parked.
+On a linked stereo showing **Factory controls**, enable **Settings → Bluetooth details → Auto titles** to refresh the song on Home and Audio player. Other apps may receive the title and artist. After opening **Audio player → Stereo Bluetooth**, expand the return notification and tap **Quiet Drive Home**. This avoids the factory Back arrows, which can pause phone playback. [Test the audio return while parked](https://github.com/vijayindalkar/quiet-drive/blob/v2.6.9/BLUETOOTH.md).
+
+Tap the red lightning button on Home to start the race. WagonR leads until Lightning McQueen sticks out his tongue to cross the finish line first. Flash Red is still available as a dashboard theme. Switch cars to see the rolling transitions and expressions.
 
 ![Quiet Drive playing a sample track with the pearl WagonR](docs/wagon.webp)
 
