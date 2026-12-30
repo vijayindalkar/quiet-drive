@@ -101,6 +101,13 @@ public class HomeActivityTest {
     }
     private void tap(String name) { assertTrue(name, get(name).performClick()); }
 
+    @Test public void expressionTimerTogglesBetweenFiveAndThreeSeconds(){
+        tap("Settings");
+        if(!CarMotion.ENABLED){assertNull(find(content(),"Expression timer"));return;}
+        tap("Expression timer    5 sec");
+        tap("Back");tap("Settings");get("Expression timer    3 sec");
+        tap("Expression timer    3 sec");get("Expression timer    5 sec");
+    }
     @Test public void launchAndDrawOnStereoScreens() throws Exception {
         assertEquals(28, Build.VERSION.SDK_INT);
         assertEquals("in.quietdrive.home", app.getPackageName());
@@ -108,7 +115,7 @@ public class HomeActivityTest {
             assertTrue(in.read() >= 0);
         }
         ViewGroup dashboard = (ViewGroup) content().getChildAt(0);
-        assertEquals(CONTROLS.length, dashboard.getChildCount());
+        assertEquals(CONTROLS.length+(CarMotion.ENABLED?1:0), dashboard.getChildCount());
         for (int[] size : new int[][]{{800, 480}, {1024, 600}, {1280, 720}, {600, 1024}}) {
             int w = size[0], h = size[1];
             dashboard.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
@@ -419,6 +426,44 @@ public class HomeActivityTest {
         assertNoLinkEffects();
     }
 
+    private static final String GET_EINKBRO="Download EinkBro APK from F-Droid";
+    @Test public void einkBroDownloadsOnTapAndOnlyOpensItsExactLauncher() throws Exception {
+        ShadowActivity activity=Shadow.extract(app);
+        install("test.other.browser","EinkBro");
+        tap("Settings");tap("Recommended apps");
+        await(()->find(content(),GET_EINKBRO)!=null);
+        get("WebView browser · F-Droid · 4.6 MiB");
+        assertNoLinkEffects();
+        tap(GET_EINKBRO);
+        Intent download=activity.getNextStartedActivity();
+        assertEquals(Intent.ACTION_VIEW,download.getAction());
+        assertEquals("https://f-droid.org/repo/info.plateaukao.einkbro_160800.apk",download.getDataString());
+        assertNull(download.getPackage());
+        assertNoLinkEffects();
+
+        controller.pause();
+        ComponentName installed=install("info.plateaukao.einkbro","Localized browser");
+        controller.resume();
+        await(()->find(content(),"Open EinkBro")!=null);
+        assertNull(find(content(),GET_EINKBRO));
+        assertNoLinkEffects();
+        tap("Open EinkBro");
+        Intent open=activity.getNextStartedActivity();
+        assertEquals(Intent.ACTION_MAIN,open.getAction());
+        assertEquals(installed,open.getComponent());
+        assertNull(activity.getLastRequestedPermission());
+        assertNoLinkEffects();
+
+        controller.pause();
+        ShadowPackageManager pm=Shadow.extract(app.getPackageManager());
+        pm.removeResolveInfosForIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+                installed.getPackageName());
+        controller.resume();
+        await(()->find(content(),GET_EINKBRO)!=null);
+        assertNull(find(content(),"Open EinkBro"));
+        assertNoLinkEffects();
+    }
+
     private static final String MAPS_GO_LISTING="https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite";
     private static final String GET_MAPS_GO="Get Google Maps Go on Play Store";
 
@@ -519,6 +564,9 @@ public class HomeActivityTest {
             tap(GET_TERMUX);
             get("No browser. Get Termux from f-droid.org");
             assertNoLinkEffects();
+            tap(GET_EINKBRO);
+            get("No browser. Get EinkBro from f-droid.org");
+            assertNoLinkEffects();
             tap("Get NewPipe on GitHub");
             get("No browser. Visit github.com/TeamNewPipe/NewPipe");
             assertNoLinkEffects();
@@ -536,6 +584,30 @@ public class HomeActivityTest {
         info.applicationInfo.flags |= ApplicationInfo.FLAG_SYSTEM;
         result.isDefault = true;
         pm.addResolveInfoForIntent(new Intent(action), result);
+    }
+
+    @Test public void defaultBrowserLeavesTheChoiceToAndroidAndFallsBackToAvailableSettings(){
+        ShadowApplication application=Shadow.extract(app.getApplication());
+        ShadowActivity activity=Shadow.extract(app);
+        tap("Settings");
+        assertNoLinkEffects();
+        application.checkActivities(true);
+        try{
+            tap("Default browser");
+            assertNoLinkEffects();
+            // Leave lower-priority screens available to check the preference order.
+            for(String action:new String[]{Settings.ACTION_SETTINGS,Settings.ACTION_APPLICATION_SETTINGS,
+                    Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS}){
+                registerSettings(action);
+                tap("Default browser");
+                Intent page=activity.getNextStartedActivity();
+                assertEquals(action,page.getAction());
+                assertNull(page.getPackage());
+                assertNull(page.getData());
+                assertNull(activity.getLastRequestedPermission());
+                assertNoLinkEffects();
+            }
+        }finally{application.checkActivities(false);}
     }
 
     @Test public void wifiShortcutFallsBackOnStereosWithoutDedicatedSettings() {

@@ -37,9 +37,18 @@ process.chdir(path.resolve(__dirname,'..'));
       await page.screenshot({path:'build/preview/browser-'+name+'.png'});
     };
     const moving=async()=>page.locator('.ticker').evaluate(t=>t.getAnimations().length>0);
+    const expression=page.locator('canvas.expression');
+    const carTap=page.getByRole('button',{name:/^Next expression for /});
+    const expressionTimer=page.locator('[data-do=expression-timer]');
     const phase=async(ms,visible)=>{
       await page.clock.runFor(ms);
-      assert.equal(await page.locator('.patch').isVisible(),visible,`${await theme()} animation after advancing ${ms} ms`);
+      assert.equal(await expression.isVisible(),visible,`${await theme()} animation after advancing ${ms} ms`);
+    };
+    const mood=async index=>{
+      assert.equal(await expression.count(),1);
+      assert.equal(await expression.getAttribute('data-mood'),String(index));
+      assert.ok(await expression.isVisible());
+      assert.ok(await page.locator('.poster').isHidden());
     };
     const updates=async edition=>{
       const trigger=page.getByRole('button',{name:'Check for updates'});
@@ -71,7 +80,7 @@ process.chdir(path.resolve(__dirname,'..'));
       const dialog=page.getByRole('dialog',{name:'Recommended apps'});
       await trigger.click({timeout:3000});
       const links=dialog.getByRole('link');
-      assert.equal(await links.count(),6);
+      assert.equal(await links.count(),7);
       const maps=links.first();
       assert.match(await maps.innerText(),/Google Maps Go.*Requires Chrome.*Play Store/s);
       assert.equal(await maps.getAttribute('href'),'https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite');
@@ -84,6 +93,12 @@ process.chdir(path.resolve(__dirname,'..'));
       assert.equal(await termux.getAttribute('target'),'_blank');
       assert.match(await termux.getAttribute('rel'),/noopener noreferrer/);
       assert.ok(await termux.isVisible());
+      const eink=links.nth(2);
+      assert.match(await eink.innerText(),/EinkBro.*WebView browser · F-Droid · 4\.6 MiB.*Download APK/s);
+      assert.equal(await eink.getAttribute('href'),'https://f-droid.org/repo/info.plateaukao.einkbro_160800.apk');
+      assert.equal(await eink.getAttribute('target'),'_blank');
+      assert.match(await eink.getAttribute('rel'),/noopener noreferrer/);
+      assert.ok(await eink.isVisible());
       for(const [app,repo] of Object.entries({LocalSend:'localsend/localsend',Auxio:'OxygenCobalt/Auxio',
           Metrolist:'MetrolistGroup/Metrolist',NewPipe:'TeamNewPipe/NewPipe'})){
         const link=dialog.getByRole('link',{name:new RegExp('^'+app)});
@@ -102,6 +117,13 @@ process.chdir(path.resolve(__dirname,'..'));
       await page.setViewportSize(original);
       await click('close');
       assert.ok(await trigger.evaluate(b=>document.activeElement===b));
+      const browserPref=page.getByRole('button',{name:'Default browser'});
+      await browserPref.click({timeout:3000});
+      const instructions=page.getByRole('dialog',{name:'Default browser'});
+      assert.match(await instructions.innerText(),/Browser app → EinkBro/);
+      assert.equal(await instructions.getByRole('link').count(),0);
+      await click('close');
+      assert.ok(await browserPref.evaluate(b=>document.activeElement===b));
     };
     const wifi=page.getByRole('button',{name:'Wi-Fi',exact:true});
     const wifiPref=page.locator('[data-do="pref-Wi-Fi shortcut"]');
@@ -163,6 +185,7 @@ process.chdir(path.resolve(__dirname,'..'));
       for(const mode of ['animated','static']){
         if(mode==='static'){
           await click(mode);
+          assert.equal(await carTap.count(),0);
           await phase(1100,false);
           assert.ok(await page.locator('[data-do=replay]').isDisabled());
         }
@@ -196,7 +219,7 @@ process.chdir(path.resolve(__dirname,'..'));
     await page.goto(pathToFileURL(path.resolve('dist/QuietDrive.html')).href);
     assert.equal(await theme(),'wagon');
     await check('wagon');assert.equal(await moving(),false);
-    await phase(1390,true);await check('wink');await phase(1000,false);
+    await phase(1870,true);await check('wink');await phase(1100,false);
     await verifyWifi();
     const portraits=['doc','luigi','ramone','fillmore','flo'];
     const cars=['flash','storm','king','tow','coast','pearl',...portraits,'wagon'];
@@ -222,13 +245,32 @@ process.chdir(path.resolve(__dirname,'..'));
         const gesture=!portraits.includes(key);
         assert.equal(await page.locator('[data-do=replay]').isEnabled(),gesture);
         await phase(949,false);await phase(1,gesture);
-        if(gesture)await page.locator('.patch').evaluate(i=>i.decode());
-        else assert.equal(await page.locator('.patch').count(),0);
-        await phase(2000,false);await phase(7999,false);await phase(1,gesture);
+        assert.equal(await carTap.count(),Number(gesture));
+        if(gesture)await mood(0);
+        await phase(2000,false);await phase(2999,false);await phase(1,gesture);
+        if(gesture){
+          await mood(1);
+          // A tap advances immediately, including during an active expression.
+          // Verify that each of the five poses draws a different frame.
+          const frames=new Set();
+          for(const next of [2,3,4,0,1]){
+            await carTap.click({timeout:3000});
+            await mood(next);
+            await phase(940,true);
+            frames.add(await expression.evaluate(layer=>{
+              const thumb=document.createElement('canvas');
+              thumb.width=167;thumb.height=94;
+              thumb.getContext('2d').drawImage(layer,0,0,167,94);
+              return thumb.toDataURL();
+            }));
+          }
+          assert.equal(frames.size,5,id+' should render five distinct expressions');
+        }
         await scenery(id);
         await page.selectOption('#speed','48');
         await homeLayout();
         assert.match(await page.locator('.speed').innerText(),/48/);
+        assert.equal(await carTap.count(),0);
         assert.ok(await page.locator('[data-do=replay]').isDisabled());
         await phase(1100,false);
         if(light && key==='wagon')await check('speed-light');
@@ -247,7 +289,7 @@ process.chdir(path.resolve(__dirname,'..'));
     }
     await click('brightness');await selected('wagon',false);
     await click('settings');await click('pref-Playback controls');await click('pref-Show car');await click('back');
-    await check('ribbon');
+    await check('ribbon');assert.equal(await carTap.count(),0);await phase(1100,false);
     await click('settings');await click('pref-Show car');await click('pref-Playback controls');await click('back');
     assert.equal(await page.locator('.home-transport').count(),1);
     await click('next');await page.waitForSelector('.ticker.moving');assert.equal(await moving(),true);
@@ -258,10 +300,12 @@ process.chdir(path.resolve(__dirname,'..'));
     await phase(1160,false);
     await page.selectOption('#speed','-1');assert.equal(await moving(),false);
     assert.match(await page.locator('.speed').innerText(),/No signal/);
+    assert.equal(await carTap.count(),0);
     await page.selectOption('#speed','0');await page.waitForSelector('.ticker.moving');
     await click('static');assert.equal(await moving(),false);
     await click('settings');assert.equal(await page.locator('[data-do="pref-Car animation"]').count(),0);
     assert.equal(await shuffleButton.count(),0);
+    assert.equal(await expressionTimer.count(),0);
     await updates('Static');
     await recommended('Static');
     await click('checks');await click('close');
@@ -309,16 +353,32 @@ process.chdir(path.resolve(__dirname,'..'));
     await click('settings');await click('pref-Automatic slide');await click('replay');
     await page.clock.runFor(9100);
     assert.ok(await page.locator('[data-do=tab-Contacts]').isVisible());
-    // The first wink starts 950 ms after showing Home. Subsequent starts are
-    // ten seconds apart regardless of the duration of the preceding wink.
+    // Count the 2-second expression inside each 5-second interval.
     await page.reload();
     await phase(949,false);
     await phase(1,true);
     for(let cycle=0;cycle<2;cycle++){
       await phase(2000,false);
-      await phase(7999,false);
+      await phase(2999,false);
       await phase(1,true);
     }
+    await click('settings');
+    assert.equal(await expressionTimer.locator('span').innerText(),'5 sec');
+    await click('expression-timer');
+    assert.equal(await expressionTimer.locator('span').innerText(),'3 sec');
+    await page.reload();
+    await phase(949,false);await phase(1,true);await mood(0);
+    await phase(2000,false);await phase(999,false);await phase(1,true);await mood(1);
+    await phase(2000,false);
+    await carTap.click({position:{x:2,y:2},timeout:3000}); // transparent cutout margin
+    assert.equal(await expression.count(),0);
+    await carTap.press('Enter');await mood(2);
+    await phase(2000,false);await phase(999,false);await phase(1,true);await mood(3);
+    await click('settings');await click('expression-timer');
+    assert.equal(await expressionTimer.locator('span').innerText(),'5 sec');
+    await click('pref-Car animation');await click('back');
+    assert.equal(await carTap.count(),0);await phase(6000,false);
+    await page.reload();
     await page.evaluate(()=>{
       Object.defineProperty(document,'hidden',{configurable:true,value:true});
       document.dispatchEvent(new Event('visibilitychange'));
@@ -333,6 +393,7 @@ process.chdir(path.resolve(__dirname,'..'));
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.reload();
     await phase(950,false);
+    assert.equal(await carTap.count(),0);
     await phase(10000,false);
     // Shuffle survives reload, resets on a manual choice and changes only idle Home.
     await page.emulateMedia({reducedMotion:'no-preference'});
@@ -421,6 +482,6 @@ process.chdir(path.resolve(__dirname,'..'));
       }
     }
     assert.deepEqual(issues,[]);
-    console.log('Offline browser checks passed · Wi-Fi visibility, recommended apps, stable, test and reinstall links, connected and saved devices, 12 themes in dark and light, faint scenery, 30 sec / 5 / 10 / 15 min shuffle, Off, legacy preferences and deferral, playback layout, 10-second motion interval, hidden pause, still, marquee, speed, automatic slide, contacts, dial pad, player, private mode, preference memory and reduced motion');
+    console.log('Offline browser checks passed · Wi-Fi visibility, recommended apps, stable, test and reinstall links, connected and saved devices, 12 themes in dark and light, faint scenery, 30 sec / 5 / 10 / 15 min shuffle, Off, legacy preferences and deferral, playback layout, five expressions, direct car taps and 5/3-second intervals, hidden pause, still, marquee, speed, automatic slide, contacts, dial pad, player, private mode, preference memory and reduced motion');
   }catch(e){console.error(issues);throw e}finally{await browser.close()}
 })().catch(e=>{console.error(e.stack.slice(0,990));process.exitCode=1});

@@ -1,4 +1,4 @@
-# Bluetooth player and tests · 2.6.9
+# Bluetooth player and tests · 2.6.10
 
 [Stable downloads](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6) · [Setup](SETUP.md)
 
@@ -12,9 +12,15 @@
 6. On a matching system, tap **Settings → Bluetooth details → Auto titles Off → Turn on**. Open Home or Audio player and wait for a title. Stay on Home for 35 seconds. Skip once on your phone and wait up to 15 seconds for the new title. Then tap Next once on Home. Compare the phone timer, dashboard title and speaker output separately. No names or track details are needed when reporting the results.
 7. To restore other Android players, tap **Settings → Bluetooth details → BT player On**. If the system player changed, turn BT player off and back on to recheck. **Test audio** and **Test BT link** are separate diagnostics that suspend this player temporarily.
 
+### Refresh after skip
+
+For verified **Factory controls**, the default **Refresh after skip** setting sends one title request after a successful Next or Previous dispatch. This works on Home and Audio player even when **Auto titles** is off. Other apps may receive the stereo’s reply. To disable, open **Settings → Bluetooth details → Refresh after skip**.
+
+While parked, leave Auto titles off. Tap Next once on Home and Previous once in Audio player. Check the title and artist each time. Each tap sends one transport command. Rapid skips clear the previous title and request the final track once, about 1.5 seconds after the last tap. A cancelled request can extend this wait to the end of its four-second reply window. Play / pause alone does not ask for a title. No title request can confirm that the phone changed tracks or that the speakers are audible.
+
 ### Automatic titles
 
-Auto titles starts off. **Request title → Request once** remains available separately. With permission, an eligible foreground screen asks the verified factory app about every 10 seconds. Each request waits up to four seconds. After a missed response the app waits 15 seconds to retry. A skip clears the previous title immediately and allows the track to settle before refreshing. A cached reply can still identify the wrong song. A reported title alone cannot confirm playback.
+Auto titles starts off. **Request title → Request once** remains available separately. With permission, an eligible foreground screen asks the verified factory app about every 10 seconds. Each request waits up to four seconds. After a missed response the app waits 15 seconds to retry. A skip clears the previous title immediately. With Refresh after skip disabled, Auto titles keeps the regular schedule. A cached reply can still identify the wrong song. A reported title alone cannot confirm playback.
 
 Other installed apps may receive the stereo’s title and artist broadcasts. Quiet Drive keeps the text in memory for up to 30 seconds since the last valid response and clears it on disconnect or leaving the app. Only the opt-in for the selected player is saved. To stop, tap **Auto titles On**. Unlinking BT player, changing Bluetooth apps or enabling Stereo only also resets permission. This option never enables recurring requests through the legacy interface.
 

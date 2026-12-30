@@ -41,9 +41,11 @@ final class BluetoothLink {
     private FactoryMusic factory;
     private boolean checking,requesting,unmatched;
     private boolean autoTitles,automaticRequest,automaticResult,disconnected;
+    private boolean afterSkip,skipPending;
+    private static final long SETTLE_MS=1500;
     private long nextTitleAt,replyUntil;
     private final Runnable refreshTitle=()->{
-        if(autoTitles&&factoryPlayer()&&!disconnected&&!requesting)requestSong(true);
+        if(canReadTitle())requestSong(true);
     };
     private int cycle;
     private String reportedPhone="";
@@ -194,29 +196,34 @@ final class BluetoothLink {
         if(checking)return "Checking factory Bluetooth…";
         if(factory==null)return playback.press(key);
         if(!factory.press(key))return "Control unavailable. Turn BT player off and on in Bluetooth details.";
-        if(key!=KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)clearText();
+        if(key==KeyEvent.KEYCODE_MEDIA_NEXT||key==KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            clearText(true);
         return "Sent to Stereo Bluetooth";
     }
     // Never poll a general Android player or the legacy broadcast interface.
     // Navigation between eligible tabs keeps the same schedule.
-    void autoTitles(boolean enabled){
-        enabled=enabled&&factoryPlayer();
-        if(autoTitles==enabled)return;
-        autoTitles=enabled;
-        if(enabled)nextTitleAt=Math.max(nextTitleAt,SystemClock.uptimeMillis()+1500);
-        if(!enabled&&automaticRequest){
+    void titleModes(boolean periodic,boolean onSkip){
+        if(autoTitles==periodic&&afterSkip==onSkip)return;
+        if(periodic&&!autoTitles)nextTitleAt=Math.max(nextTitleAt,SystemClock.uptimeMillis()+SETTLE_MS);
+        autoTitles=periodic;
+        afterSkip=onSkip;
+        if(!periodic&&!onSkip&&(automaticRequest||skipPending)){
             cancelTitle();
             song=title.isEmpty()?"Request title for track info":"Title received";
         }
+        if(!afterSkip)skipPending=false;
         scheduleTitle();
     }
     void optOutTitles(){
-        autoTitles(false);
+        titleModes(false,false);
         if(automaticResult&&!requesting)clearText();
+    }
+    private boolean canReadTitle(){
+        return (autoTitles||skipPending)&&factoryPlayer()&&!disconnected&&!requesting;
     }
     private void scheduleTitle(){
         main.removeCallbacks(refreshTitle);
-        if(autoTitles&&factoryPlayer()&&!disconnected&&!requesting)
+        if(canReadTitle())
             main.postAtTime(refreshTitle,Math.max(replyUntil,nextTitleAt));
     }
     private void cancelTitle(){
@@ -231,6 +238,9 @@ final class BluetoothLink {
         if(factory!=null){
             long now=SystemClock.uptimeMillis();
             if(now<replyUntil){song="Wait a moment before requesting again";update();return;}
+            // A manual request also satisfies a queued skip. A timeout or a
+            // failed send must not turn a single read into recurring polling.
+            skipPending=false;
             main.removeCallbacks(refreshTitle);
             requesting=true;
             automaticRequest=automatic;
@@ -303,7 +313,7 @@ final class BluetoothLink {
                         if(!value.isEmpty())main.postDelayed(forgetPhone,30000);
                         if(disconnected){
                             disconnected=false;
-                            nextTitleAt=Math.max(nextTitleAt,SystemClock.uptimeMillis()+1500);
+                            nextTitleAt=Math.max(nextTitleAt,SystemClock.uptimeMillis()+SETTLE_MS);
                             scheduleTitle();
                         }
                         if(!value.equals(reportedPhone)){
@@ -335,14 +345,18 @@ final class BluetoothLink {
             else context.registerReceiver(receiver,filter);
         }catch(RuntimeException blocked){receiver=null;song="Blocked";}
     }
-    private void clearText(){
+    private void clearText(){clearText(false);}
+    private void clearText(boolean skipped){
         main.removeCallbacks(stale);
         cancelTitle();
         automaticResult=false;
-        nextTitleAt=SystemClock.uptimeMillis()+1500;
+        // Transport is sent for every tap. Coalesce only the metadata reads
+        // so rapid skips display the final song, using the same timer as polling.
+        skipPending=skipped&&afterSkip&&!disconnected;
+        if(!skipped||skipPending)nextTitleAt=SystemClock.uptimeMillis()+SETTLE_MS;
         scheduleTitle();
         title=artist="";
-        song=factory==null?"Listening":"Request title for track info";
+        song=factory==null?"Listening":skipPending?"Refreshing title…":"Request title for track info";
         update();
     }
     private static String clean(String input){
@@ -367,6 +381,7 @@ final class BluetoothLink {
     void stop(){
         cycle++;
         checking=unmatched=autoTitles=automaticResult=disconnected=false;
+        afterSkip=skipPending=false;
         cancelTitle();
         factory=null;
         main.removeCallbacksAndMessages(null);

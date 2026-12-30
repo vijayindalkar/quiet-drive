@@ -76,7 +76,7 @@ final class Dashboard {
     static final int BLUETOOTH=0, SETTINGS=1, EQUALIZER=2, PREV=3, PLAY=4, NEXT=5, APPS=6, HOME_TAB=7, PLAYER=8, THEME=9, WIFI=10, KA_CHOW=11;
     static final String[] NAMES={"Bluetooth","Settings","Equalizer","Previous track","Play or pause","Next track","All apps","Home","Audio player","Themes","Wi-Fi","Race Lightning McQueen and WagonR"};
     static final int DURATION=8600;
-    static final int INTERVAL=10000; // Start to start, including the animation.
+    static final int INTERVAL=5000, QUICK_INTERVAL=3000; // Start to start, including the animation.
     int section=HOME_TAB;
     boolean showSpeed;
     int speed=-1;

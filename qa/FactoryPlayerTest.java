@@ -233,8 +233,8 @@ public class FactoryPlayerTest {
         commands(8);
         assertNull(activity.getNextStartedActivity());
     }
-    @Test public void skippingDropsDisplayedAndPendingTitlesWithoutRetry() throws Exception {
-        linkPlayer();
+    @Test public void manualReadReplacesQueuedRefreshAndLateResponseCannotRestoreOldTitle() throws Exception {
+        linkPlayer();controller.windowFocusChanged(true);
         tap("Request title");confirm(true);
         report("Previous item");
         shown("Previous item");
@@ -245,10 +245,12 @@ public class FactoryPlayerTest {
         tap("Request title");confirm(true);
         tap("Previous");
         report("Late item");
-        ShadowLooper.getShadowMainLooper().idleFor(5,TimeUnit.SECONDS);
+        advance(3999);commands(8,7,8,6);
         assertNull(find(content,"Late item"));
+        advance(1);commands(8,7,8,6,8);
+        report("Correct title");shown("Correct title");
+        advance(30000);commands(8,7,8,6,8);
         assertFalse(link.requesting());
-        commands(8,7,8,6);
         assertNull(activity.getNextStartedActivity());
     }
     private void advance(long millis){
@@ -259,6 +261,75 @@ public class FactoryPlayerTest {
         Playback.Snapshot current=ReflectionHelpers.getField(dashboard,"music");
         assertFalse(current.known);
         return current.title;
+    }
+    @Test public void previousAndNextEachFetchOnceOnBothScreensWithoutPolling() throws Exception {
+        linkPlayer();controller.windowFocusChanged(true);
+        long tapAt=android.os.SystemClock.uptimeMillis();
+        tap("Next");
+        advance(tapAt+1499-android.os.SystemClock.uptimeMillis());commands(7);
+        advance(1);commands(7,8);report("First");shown("First");
+        tap("Previous");advance(1500);commands(7,8,6,8);report("Second");
+        tap("Home");assertEquals("Second",homeTitle());
+        tap("Previous track");assertEquals("",homeTitle());
+        advance(1500);commands(7,8,6,8,6,8);report("Third");
+        assertEquals("Third",homeTitle());
+        tap("Next track");advance(1500);commands(7,8,6,8,6,8,7,8);
+        report("Fourth");assertEquals("Fourth",homeTitle());
+        tap("Play or pause");advance(60000);
+        commands(7,8,6,8,6,8,7,8,4);
+        assertEquals("",homeTitle());
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void repeatedSkipsAcrossTabsReadOnlyTheFinalSong() throws Exception {
+        linkPlayer();controller.windowFocusChanged(true);
+        tap("Next");advance(900);
+        tap("Home");tap("Previous track");advance(1000);
+        long tapAt=android.os.SystemClock.uptimeMillis();
+        tap("Next track");advance(800);tap("Audio player");
+        advance(tapAt+1499-android.os.SystemClock.uptimeMillis());commands(7,6,7);
+        advance(1);commands(7,6,7,8);report("Final");shown("Final");
+        advance(30000);commands(7,6,7,8);
+    }
+    @Test public void skipRefreshTimesOutOnceAndDoesNotReplayAfterFocusLoss() throws Exception {
+        linkPlayer();controller.windowFocusChanged(true);
+        tap("Next");advance(60000);commands(7,8);
+        assertFalse(link.requesting());
+        tap("Previous");advance(500);controller.windowFocusChanged(false);
+        advance(5000);controller.windowFocusChanged(true);advance(10000);
+        commands(7,8,6);
+        tap("Next");tap("Bluetooth details");settle();
+        advance(3000);app.showHome();advance(10000);
+        commands(7,8,6,7);
+    }
+    @Test public void skipRefreshStopsOnDisconnectOrReplacedPackage() throws Exception {
+        linkPlayer();controller.windowFocusChanged(true);
+        tap("Next");
+        app.sendBroadcast(new Intent(BluetoothLink.DISCONNECTED));
+        advance(2000);app.sendBroadcast(new Intent(BluetoothLink.CONNECTED));
+        advance(10000);commands(7);
+        tap("Previous");install(2);advance(10000);commands(7,6);
+        app.mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT);advance(10000);commands(7,6);
+    }
+    @Test public void skipOptOutPersistsAndDoesNotMoveThePollingDeadline() throws Exception {
+        linkPlayer();controller.windowFocusChanged(true);
+        tap("Bluetooth details");settle();tap("Refresh after skip    On");
+        shown("Refresh after skip    Off");
+        controller.pause().resume();match();controller.windowFocusChanged(true);
+        shown("Refresh after skip    Off");app.showHome();
+        tap("Next track");advance(30000);commands(7);
+        tap("Audio player");tap("Bluetooth details");settle();
+        tap("Auto titles    Off");confirm(true);
+        app.showHome();controller.windowFocusChanged(true);
+        advance(1500);commands(7,8);report("Before");
+        advance(3000);tap("Previous track");advance(6999);commands(7,8,6);
+        advance(1);commands(7,8,6,8);
+    }
+    @Test public void skipAndPeriodicRefreshShareASingleTimer() throws Exception {
+        enableTitles();advance(1500);report("First");advance(9500);
+        tap("Next track");advance(1499);commands(8,7);
+        advance(1);commands(8,7,8);report("Next");
+        advance(9999);commands(8,7,8);
+        advance(1);commands(8,7,8,8);
     }
     private void enableTitles() throws Exception {
         linkPlayer();

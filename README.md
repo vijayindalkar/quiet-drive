@@ -4,7 +4,13 @@ A lightweight Android launcher with offline controls for aftermarket car stereos
 
 ![Quiet Drive playing a sample track with the pearl WagonR](docs/wagon.webp)
 
-## Shuffle timer and automatic song titles · 2.6.9 test build
+## Song titles after skips and tappable cars · 2.6.10 test build
+
+On a linked stereo showing **Factory controls**, **Next** and **Previous** on Home and Audio player now request a new title about 1.5 seconds after the last tap. This works with Auto titles off. To disable it, switch off **Settings → Bluetooth details → Refresh after skip**. Other installed apps may receive the title and artist.
+
+While parked, tap a rolling car to see its next expression. **Settings → Expression timer** switches between 5 seconds (default) and 3 seconds in Animated. The interval restarts with each tap.
+
+On Android 7 or later, choose **Settings → Recommended apps → EinkBro → Download APK** for a small [WebView browser](https://f-droid.org/en/packages/info.plateaukao.einkbro/). Then open **Settings → Default browser → Browser app** in Android and select EinkBro. [Wi-Fi checks](SETUP.md#check-a-slow-hotspot) can help diagnose slow browsing.
 
 In Animated, open **Settings → Shuffle themes** and choose **30 sec**, **5 min**, **10 min**, **15 min** or **Off**. The timer starts when you return to Home. Your selection survives a restart. Previously enabled timers stay at 15 minutes. Shuffle stays off if you haven’t enabled it.
 
@@ -14,11 +20,11 @@ For a linked player showing **Factory controls**, enable **Settings → Bluetoot
 
 While parked, open **Settings → Recommended apps → Google Maps Go**. Tap **Play Store** to view the [official listing](https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite). After installation the button changes to **Open**. Maps Go requires Chrome.
 
-[Try the interactive dashboard](https://vijayindalkar.github.io/quiet-drive/#2.6.9). Choose a different car or set a shuffle timer. WagonR, Flash Red, Storm Blue, Dinoco, Copper, Pacific and Pearl roll out and in with turning tires. A checkered flag reveals the five stationary portraits. Use **Replay** in the browser or select the same rolling car on Android for its entrance.
+[Try the interactive dashboard](https://vijayindalkar.github.io/quiet-drive/#2.6.10). Choose a different car or set a shuffle timer. WagonR, Flash Red, Storm Blue, Dinoco, Copper, Pacific and Pearl roll out and in with turning tires. A checkered flag reveals the five stationary portraits. Use **Replay** in the browser or select the same rolling car on Android for its entrance.
 
 While parked, tap the red **lightning bolt** between **Audio player** and **Wi-Fi**. Lightning McQueen stretches his tongue over the checkered stripe just ahead of WagonR. The race runs once on any theme. The regular Flash Red portrait stays the same. Tap again or press Back to stop early. Static and reduced motion skip the entrance and show a brief still for the race. Playback controls remain available.
 
-[Get 2.6.9](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6.9) or choose **Settings → Check for updates → Latest including tests** from 2.6 through 2.6.8. Stable downloads remain below.
+[Get 2.6.10](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6.10) or choose **Settings → Check for updates → Latest including tests** from 2.6 through 2.6.9. Stable downloads remain below.
 
 This build retains the optional 2.6.3 factory controls for two recognized T3 p1 Bluetooth 1.0 builds. Test speaker output on your own stereo. While parked, select the factory app under **Settings → Bluetooth app** and choose **Audio player → Link Bluetooth → Use Bluetooth**. Look for **Factory controls**. Start music in **Stereo Bluetooth** and switch back through the silent **Return to Quiet Drive** notification or Recent apps. The factory Back button can close the audio source. Quiet Drive sends no playback commands on return. [Setup and testing](BLUETOOTH.md) covers supported players, the optional title request and how to check speaker output.
 
@@ -45,7 +51,7 @@ For manual installation, type **[v.gd/qdrive](https://v.gd/qdrive)** and check t
 
 ## Quick access
 
-Tap the **Wi-Fi** icon on Home to choose a network in Android. Hide it in **Settings → Wi-Fi shortcut**. **Settings → Recommended apps** opens Google Maps Go, Termux, NewPipe, Metrolist, Auxio or LocalSend if installed. Otherwise, choose Play Store for Maps Go, Download APK for Termux or GitHub for the other apps. These optional apps are separate downloads.
+Tap the **Wi-Fi** icon on Home to choose a network in Android. Hide it in **Settings → Wi-Fi shortcut**. **Settings → Recommended apps** opens Google Maps Go, Termux, EinkBro, NewPipe, Metrolist, Auxio or LocalSend if installed. Otherwise, choose Play Store for Maps Go, Download APK for Termux or EinkBro, or GitHub for the other apps. These optional apps are separate downloads.
 
 ## Bluetooth in 2.6
 
@@ -66,7 +72,7 @@ Use the [parked audio test](SETUP.md#bluetooth-audio-test) to compare playback w
 
 ## Themes and controls
 
-The **12 themes** include ten distinct characters from the Cars films, the custom WagonR and Pearl, an alternate finish for Lightning McQueen. Doc Hudson, Luigi, Ramone, Fillmore and Flo have still portraits. In 2.6.9 Animated, each of the seven rolling cars takes turns winking, looking mischievous, bouncing happily, teasing and performing a signature gesture. A new expression starts every ten seconds on an idle Home screen.
+The **12 themes** include ten distinct characters from the Cars films, the custom WagonR and Pearl, an alternate finish for Lightning McQueen. Doc Hudson, Luigi, Ramone, Fillmore and Flo have still portraits. In 2.6.10 Animated, each of the seven rolling cars takes turns winking, looking mischievous, bouncing happily, teasing and performing a signature gesture. The default interval is five seconds. Tap a car to advance right away.
 
 Tap the striped **Themes** button to choose a car and switch between **Light mode** and **Dark mode**. Both choices survive a restart. In Animated, use **Settings → Shuffle themes** to set the interval. Shuffle keeps the brightness mode and waits until Home is visible and idle. Picking a theme manually restarts the timer.
 

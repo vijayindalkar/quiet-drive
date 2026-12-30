@@ -46,11 +46,16 @@ final class DriveFrames {
         return shared;
     }
 
-    void start(){
+    void start(){start(DELAY_MS);}
+    void startNow(){start(0);}
+    private void start(int delay){
+        long now=SystemClock.uptimeMillis();
+        // A tap during the entrance brings forward the first queued expression.
+        boolean waiting=begins>now;
         stop();
         if(still==null||!theme.hasGesture())return;
-        mood=(mood+1)%MOODS;
-        begins=SystemClock.uptimeMillis()+DELAY_MS;
+        if(!waiting)mood=(mood+1)%MOODS;
+        begins=now+delay;
         main.postAtTime(tick,begins);
     }
     void stop(){

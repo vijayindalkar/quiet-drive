@@ -1,6 +1,6 @@
 'use strict';
 
-// Browser-only simulation. Only the appearance, shuffle and Wi-Fi shortcut preferences persist.
+// Browser-only simulation. Only appearance, timers and the Wi-Fi shortcut persist.
 const $ = selector => document.querySelector(selector);
 const canvas = $('#canvas'), overlay = $('#overlay'), notice = $('#notice');
 const viewport = $('#viewport'), screenArea = $('#screen');
@@ -141,6 +141,7 @@ function scheduleShuffle(){
   },Math.max(1000,Math.ceil(shuffleDue-now)));
 }
 function selectTheme(t) {
+  if(theme.key!==t.key)nextMood=0;
   theme=t;
   shuffleDue=0;
   appearance();
@@ -151,20 +152,104 @@ function garage() {
   return `<section class="settings garage"><div class="row">${btn('back',icon('back')+'Back')}<h2>Themes</h2>${btn('mode',theme.light?'Dark mode':'Light mode')}</div>
     <div class="garage-grid">${themes.map(swatch).join('')}</div></section>`;
 }
-const repeatMs = 10000; // Start to start, including the animation.
-const mayMove = () => state.animated && !reduced.matches && !document.hidden && ['off','0'].includes(state.speed);
-let motionTimer, scrollTitle;
-function stopMotion() {
+const expressionKey='quietdrive.preview.expressionMs';
+let repeatMs=5000;
+try{
+  if(localStorage.getItem(expressionKey)==='3000')repeatMs=3000;
+}catch{ /* Storage is optional. */ }
+function toggleExpressionTimer(){
+  if(!state.animated)return;
+  repeatMs=repeatMs===5000?3000:5000;
+  $('[data-do=expression-timer] span').textContent=repeatMs/1000+' sec';
+  try {localStorage.setItem(expressionKey,String(repeatMs));}
+  catch{toast('Setting changed for this visit only');}
+}
+function enableCarTap(stage,poster){
+  if(stage.querySelector('.car-tap'))return;
+  const button=document.createElement('button');
+  button.className='car-tap';
+  button.type='button';
+  button.setAttribute('aria-label','Next expression for '+poster.alt);
+  button.addEventListener('click',event=>{
+    event.stopPropagation();
+    if(!canPerform(stage) || !poster.naturalWidth)return;
+    if(event.detail){
+      // Ignore the cutout's empty margins. Read only the tapped poster pixel.
+      const rect=stage.getBoundingClientRect();
+      const x=Math.floor((event.clientX-rect.left)*poster.naturalWidth/rect.width);
+      const y=Math.floor((event.clientY-rect.top)*poster.naturalHeight/rect.height);
+      const sample=document.createElement('canvas');
+      sample.width=sample.height=1;
+      const ctx=sample.getContext('2d');
+      ctx.drawImage(poster,x,y,1,1,0,0,1,1);
+      if(ctx.getImageData(0,0,1,1).data[3]<48)return;
+    }
+    cancel();
+    armGesture(true);
+  });
+  stage.append(button);
+}
+const mayMove = () => state.animated && !reduced.matches && document.hasFocus() && !document.hidden && ['off','0'].includes(state.speed);
+let scrollTitle, motionTimer, nextMood=0;
+function canPerform(stage){
+  return stage?.isConnected && state.page==='home' && overlay.hidden && mayMove() &&
+    preferences['Car animation'] && preferences['Show car'] && byId(theme.key).expressions;
+}
+function stopExpression(){
   clearTimeout(motionTimer);
+  $('.stage.expressing')?.classList.remove('expressing');
+  $('.expression')?.remove();
+}
+// A tap replaces the current expression. Schedule the next one relative to
+// its start, even when a delayed frame arrives after the 2-second gesture.
+function armGesture(immediate=false){
+  stopExpression();
+  const stage=$('.stage');
+  if(!canPerform(stage))return;
+  const poster=stage.querySelector('.poster');
+  enableCarTap(stage,poster);
+  function play(){
+    if(!canPerform(stage))return;
+    if(!poster.complete){motionTimer=setTimeout(play,40);return;}
+    if(!poster.naturalWidth)return;
+    const layer=document.createElement('canvas');
+    layer.className='expression';
+    layer.width=836;
+    layer.height=470;
+    layer.setAttribute('aria-hidden','true');
+    const ctx=layer.getContext('2d');
+    if(!ctx)return;
+    const start=performance.now(), mood=nextMood;
+    nextMood=(mood+1)%5;
+    layer.dataset.mood=mood;
+    function tick(){
+      if(!canPerform(stage))return stopExpression();
+      const elapsed=performance.now()-start;
+      if(elapsed>=2000){
+        stopExpression();
+        motionTimer=setTimeout(play,elapsed>=repeatMs?repeatMs:Math.ceil(repeatMs-elapsed));
+        return;
+      }
+      ctx.clearRect(0,0,836,470);
+      window.drawCar(ctx,poster,theme.key,mood,elapsed/2000);
+      motionTimer=setTimeout(tick,Math.ceil(40-elapsed%40));
+    }
+    tick();
+    stage.append(layer);
+    stage.classList.add('expressing');
+  }
+  if(immediate)play();else motionTimer=setTimeout(play,950);
+}
+function stopMotion() {
+  stopExpression();
+  $('.car-tap')?.remove();
   if (scrollTitle) scrollTitle.cancel();
   scrollTitle=null;
-  const patch=$('.patch');
-  if (patch) patch.hidden=true;
   $('.ticker')?.classList.remove('moving');
 }
 function startMotion() {
   stopMotion();
-  $('header [data-do=replay]').disabled = !mayMove() || !preferences['Car animation'] || !preferences['Show car'] || !byId(theme.key).frames;
+  $('header [data-do=replay]').disabled = !mayMove() || !preferences['Car animation'] || !preferences['Show car'] || !byId(theme.key).expressions;
   if (!mayMove()) return;
   const text=$('.ticker');
   if (text) document.fonts.ready.then(()=>{
@@ -179,25 +264,7 @@ function startMotion() {
       {offset:(1800+travel)/duration,transform:end},{offset:(3300+travel)/duration,transform:end},
       {transform:'none'}],{duration,iterations:state.page==='home'?Infinity:1});
   });
-  const patch=$('.patch');
-  if (!patch || !preferences['Car animation']) return;
-  const asset=byId(theme.key);
-  let start=performance.now();
-  function tick() {
-    if (!mayMove() || !patch.isConnected) return;
-    const elapsed=performance.now()-start;
-    const index=Math.floor((elapsed-950)/asset.step);
-    if (index>=20) {
-      patch.hidden=true;
-      start+=repeatMs;
-    } else if (index>=0) {
-      patch.src=asset.frames[asset.mirror && index>=10?19-index:index];
-      patch.hidden=false;
-    }
-    const next=start+950+(index>=20?0:(Math.max(-1,index)+1)*asset.step);
-    motionTimer=setTimeout(tick,Math.max(1,Math.ceil(next-performance.now())));
-  }
-  motionTimer=setTimeout(tick,950);
+  armGesture();
 }
 let timer, tip, returnFocus;
 function cancel() { clearTimeout(timer); }
@@ -213,6 +280,7 @@ function closeDialog() {
   overlay.replaceChildren();
   canvas.inert = false;
   if (returnFocus?.isConnected) returnFocus.focus({preventScroll:true});
+  armGesture();
   scheduleShuffle();
 }
 function dialog(title,content,action='',dismiss=action?'Cancel':'Done') {
@@ -222,6 +290,7 @@ function dialog(title,content,action='',dismiss=action?'Cancel':'Done') {
   overlay.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
     <h2 id="dialog-title">${title}</h2>${content}<div class="row">${btn('close',dismiss)}${action}</div></div>`;
   overlay.hidden = false;
+  stopExpression();
   scheduleShuffle();
   overlay.querySelector('button').focus({preventScroll:true});
 }
@@ -239,13 +308,16 @@ function recommended() {
     ['LocalSend','Share files over Wi-Fi','localsend/localsend']
   ];
   dialog('Recommended apps',`
-    <p class="message">Termux downloads an APK from F-Droid.</p>
+    <p class="message">APK downloads come from F-Droid.</p>
     <div class="grid recommendations">
       <a class="btn featured-app" href="https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite" target="_blank" rel="noopener noreferrer">
         <div>Google Maps Go<span>Lightweight maps · Requires Chrome</span></div><span>Play Store ↗</span>
       </a>
       <a class="btn featured-app" href="https://f-droid.org/repo/com.termux_1002.apk" target="_blank" rel="noopener noreferrer">
         <div>Termux<span>Terminal · F-Droid · 108 MiB</span></div><span>Download APK ↗</span>
+      </a>
+      <a class="btn featured-app" href="https://f-droid.org/repo/info.plateaukao.einkbro_160800.apk" target="_blank" rel="noopener noreferrer">
+        <div>EinkBro<span>WebView browser · F-Droid · 4.6 MiB</span></div><span>Download APK ↗</span>
       </a>${apps.map(([name,use,repo])=>github(repo+'/releases/latest',
       `${name}<span>${use}</span>`)).join('')}</div>`,'','Back');
   overlay.querySelector('.dialog').classList.add('app-links');
@@ -272,11 +344,9 @@ function gauge() {
 }
 function stage(known) {
   const asset=byId(theme.key);
-  const [x,y,w,h]=asset.rect;
   const [song,artist,,length]=tracks[state.track];
   return `<div class="stage ${theme.key}" style="${rect(theme.pose)}" aria-label="${theme.name}">
     <img class="poster" src="${asset.poster}" alt="${asset.name}" draggable="false">
-    ${asset.frames?`<img class="patch" hidden alt="" style="left:${100*x/836}%;top:${100*y/470}%;width:${100*w/836}%;height:${100*h/470}%">`:''}
     </div><div class="track-label ${known?'timed':''} ${state.speed!=='off'?'with-speed':''}">
       <div class="label"><span><i></i><i></i><i></i><i></i></span>${known?(state.playing?'NOW PLAYING':'PAUSED'):'AUDIO SOURCE'}</div>
       <h2 class="clip"><span class="ticker">${known?song:'Bluetooth'}</span></h2>
@@ -364,10 +434,12 @@ function settings(apps) {
     toggle(wifiLabel)+link('recommended','Recommended apps')+
     link('pick-bt','Bluetooth app',state.bt)+link('pick-eq','Equalizer app',state.eq)+
     link('speed','Vehicle speed',speeds[state.speed])+link('songs','Song access')+
-    (state.animated?link('shuffle',shuffleLabel,shuffleOptions.get(shuffleSeconds)):'')+
+    (state.animated?link('shuffle',shuffleLabel,shuffleOptions.get(shuffleSeconds))+
+      link('expression-timer','Expression timer',repeatMs/1000+' sec'):'')+
     Object.keys(preferences).filter(key=>key!==wifiLabel && (state.animated || !['Car animation','Automatic slide'].includes(key)))
       .map(toggle).join('')+
-    link('system','System settings')+link('default','Default home app')+link('details','Bluetooth details')+link('replay','Preview home');
+    link('default','Default home app')+link('default-browser','Default browser')+
+    link('system','System settings')+link('details','Bluetooth details')+link('replay','Preview home');
   return `<div class="settings"><div class="row">${btn('back',icon('back')+'Back')}<h2>${apps?'All apps':'Settings'}</h2>
     ${apps?'':btn('updates',icon('updates')+'Check for updates')}</div><div class="grid">${items}</div></div>`;
 }
@@ -428,6 +500,7 @@ function doAction(key) {
   switch(key) {
     case 'theme': render('themes');return;
     case 'updates': updates();return;
+    case 'expression-timer': toggleExpressionTimer();return;
     case 'shuffle': shufflePicker();return;
     case 'recommended': recommended();return;
     case 'wifi': external('Wi-Fi','On the stereo, this opens Android’s Wi-Fi controls. The preview can’t change your network.');return;
@@ -475,6 +548,8 @@ function doAction(key) {
     case 'manage': external('Manage devices','Pair or disconnect a phone in the stereo’s Bluetooth settings. This preview cannot change your devices.'); return;
     case 'eq': external(state.eq,'This shortcut opens the stereo’s own sound controls. Equalizer adjustments stay on the stereo.'); return;
     case 'radio': case 'files': external(key==='radio'?'Radio':'Files','This shortcut opens an installed stereo app.'); return;
+    case 'default-browser':
+      external('Default browser','On the stereo, install EinkBro, then open Android’s default app settings and choose Browser app → EinkBro. This preview leaves your settings unchanged.');return;
     case 'system': case 'default': external(key==='system'?'System settings':'Default home app','On the stereo this opens Android settings. Your browser settings are unchanged.'); return;
     case 'dial': askDial(state.digits);return;
     case 'clear': case 'erase': state.digits=key==='clear'?'':state.digits.slice(0,-1);break;
@@ -508,8 +583,8 @@ document.addEventListener('pointerdown',e=>{cancel();down.add(e.pointerId);sched
 for(const name of ['pointerup','pointercancel'])document.addEventListener(name,e=>{
   down.delete(e.pointerId);scheduleShuffle();
 },true);
-window.addEventListener('blur',()=>{down.clear();scheduleShuffle();});
-window.addEventListener('focus',()=>scheduleShuffle());
+window.addEventListener('blur',()=>{down.clear();updateMotion();});
+window.addEventListener('focus',updateMotion);
 document.addEventListener('keydown',e=>{
   cancel();
   if (e.key==='Escape') doAction('back');

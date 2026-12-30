@@ -1,20 +1,20 @@
-# Building Quiet Drive 2.6.9
+# Building Quiet Drive 2.6.10
 
 Run these commands in the launcher folder. Neither build connects to a stereo.
 
 ```sh
 ./build.sh
 ./build.sh --static
-(cd dist && shasum -a 256 -c QuietDrive-2.6.9.apk.sha256 QuietDrive-2.6.9-Static.apk.sha256)
+(cd dist && shasum -a 256 -c QuietDrive-2.6.10.apk.sha256 QuietDrive-2.6.10-Static.apk.sha256)
 ```
 
-The signed outputs are `dist/QuietDrive-2.6.9.apk` and `dist/QuietDrive-2.6.9-Static.apk`. Both use `in.quietdrive.home`, version code 20 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
+The signed outputs are `dist/QuietDrive-2.6.10.apk` and `dist/QuietDrive-2.6.10-Static.apk`. Both use `in.quietdrive.home`, version code 21 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
 
 ## Home animations
 
 `Dashboard` draws the button. `DashboardView` owns the short timer, speed check and cancellation. `KaChow` draws the cars on the dashboard canvas using the existing WebP assets and small wheel crops. The race loads the supplied McQueen pose at half resolution and reuses the WagonR artwork. The mask, moving tongue and checkered stripe share the same track coordinates. The still frame uses the midpoint of the race. During a theme change, `ThemePass` briefly holds the outgoing poster alongside the new one. It derives the wheels once for each moving car, uses a bounded layer to soften the edge beside the song and releases both sets of wheels at the end. Each decoded 544 × 306 poster uses about 650 KiB at four bytes per pixel. `CarMotion` and `CarEyes` reuse the selected image and the same paints, paths and gradients for five expressions. The overlay uses no audio focus, video files or additional permissions.
 
-Use `./preview.sh --still` for layout checks and `python3 qa/run.py` for Android simulations, including `KaChowTest`. The [interactive 2.6.9 simulation](https://vijayindalkar.github.io/quiet-drive/#2.6.9) is built separately with the [Pages tools](https://github.com/vijayindalkar/quiet-drive/tree/gh-pages/tools).
+Use `./preview.sh --still` for layout checks and `python3 qa/run.py` for Android simulations, including `KaChowTest`. The [interactive 2.6.10 simulation](https://vijayindalkar.github.io/quiet-drive/#2.6.10) is built separately with the [Pages tools](https://github.com/vijayindalkar/quiet-drive/tree/gh-pages/tools).
 
 ## Tools
 
@@ -38,7 +38,7 @@ The 2.4 release build used Eclipse Temurin 21.0.13.1+2 for macOS ARM64, Android 
 04e7f3a72044de4926fa038fa0e251a37bba1e1c3fb8beab6f8401bfd9eb4bf3  build-tools_r36_macosx.zip
 ```
 
-For this prerelease, upload the two versioned APKs and SHA256SUMS under tag `v2.6.9`. Mark it as a prerelease. Keep the stable download aliases on 2.6.
+For this prerelease, upload the two versioned APKs and SHA256SUMS under tag `v2.6.10`. Mark it as a prerelease. Keep the stable download aliases on 2.6.
 
 ## Preserving app updates
 
@@ -62,7 +62,7 @@ Use the bundled assets. The build runs `cwebp` on `assets/drive.webp` and `asset
 
 If you edit [the audio bar SVG](assets/audio.svg), run `python3 test/import_svg.py` before building to regenerate [AudioMotion.java](src/in/quietdrive/home/AudioMotion.java).
 
-The WagonR theme keeps the key `wagon`. The Android app uses `Dashboard.INTERVAL` and the browser uses `repeatMs`. Both start a gesture every 10,000 ms while eligible on the seven original themes. A zero-width, zero-height gesture rectangle marks the other five as stills. The initial 950 ms delay is included in the first cycle.
+The WagonR theme keeps the key `wagon`. The Android app uses `Dashboard.INTERVAL` and the browser uses `repeatMs`. Both start a gesture every 5,000 ms by default or every 3,000 ms with the shorter setting on the seven original themes. Tapping a visible car advances the expression immediately and replaces the next deadline. A zero-width, zero-height gesture rectangle marks the other five as stills. Only the initial entrance waits 950 ms. The offline preview packs the same seven gesture sets using local eyes.js and motion.js.
 
 ## Verification and desktop previews
 

@@ -55,7 +55,8 @@ public final class HomeActivity extends Activity {
     private Devices devices;
     private static final String BT_PLAYER="btPlayer";
     private static final String AUTO_TITLES="autoTitlePlayer";
-    private Button sourceButton,requestButton,autoButton;
+    private static final String REFRESH_SKIP="refreshAfterSkip";
+    private Button sourceButton,requestButton,autoButton,skipButton;
     private Button linkButton;
     private TextView linkStatus;
     private TextView playerDetails;
@@ -179,7 +180,7 @@ public final class HomeActivity extends Activity {
     private void leave(){
         if(audioCheck!=null){audioCheck.cancel();audioCheck=null;}
         if(link.running()&&!link.ready())link.stop();
-        linkButton=sourceButton=requestButton=autoButton=null;linkStatus=null;playerDetails=null;
+        linkButton=sourceButton=requestButton=autoButton=skipButton=null;linkStatus=null;playerDetails=null;
         if(active)restorePlayer();
         if(updates!=null){updates.pause();updates=null;}
         if(dashboard!=null)dashboard.settle();
@@ -289,7 +290,7 @@ public final class HomeActivity extends Activity {
         new android.app.AlertDialog.Builder(this,palette.light?android.R.style.Theme_Material_Light_Dialog_Alert:
                 android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Use the Bluetooth player?")
-            .setMessage("Buttons will control Bluetooth only. Quiet Drive checks for a compatible factory player on this stereo. Song and phone labels are temporary. Turn off BT player in Bluetooth details to use other players.")
+            .setMessage("Buttons will control Bluetooth only. On a compatible stereo, Next and Previous also ask for the new song title. Other apps may receive the reply. You can turn off Refresh after skip in Bluetooth details.")
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Use Bluetooth",(dialog,which)->{
                 if(!active||comparing()||link.testing()||!supportsPlayer()||!component.equals(prefs.getString("bt",null)))return;
@@ -303,8 +304,10 @@ public final class HomeActivity extends Activity {
         return component!=null&&component.equals(prefs.getString("bt",null));
     }
     private void syncTitles(){
-        if(link!=null)link.autoTitles(active&&hasWindowFocus()&&(page==HOME||page==PLAYER_PAGE)
-                &&link.factoryPlayer()&&titlesEnabled()&&configured());
+        if(link==null)return;
+        boolean eligible=active&&hasWindowFocus()&&(page==HOME||page==PLAYER_PAGE)
+                &&link.factoryPlayer()&&configured();
+        link.titleModes(eligible&&titlesEnabled(),eligible&&prefs.getBoolean(REFRESH_SKIP,true));
     }
     private void chooseTitles(){
         if(titlesEnabled()){
@@ -553,6 +556,16 @@ public final class HomeActivity extends Activity {
         if(openSettingsPage(Settings.ACTION_WIFI_SETTINGS)||openSettingsPage(Settings.ACTION_WIRELESS_SETTINGS))return;
         openSystem(false);
     }
+    // Only Android can present the installed browsers and apply the user's choice.
+    private void openDefaultBrowser(){
+        if(android.os.Build.VERSION.SDK_INT>=24&&openSettingsPage(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)){
+            toast("Choose Browser app, then your preferred browser.");
+            return;
+        }
+        if(openSettingsPage(Settings.ACTION_APPLICATION_SETTINGS)||openSettingsPage(Settings.ACTION_SETTINGS))
+            toast("Find Default apps → Browser app.");
+        else toast("Use the stereo’s Settings button to choose a browser.");
+    }
     private boolean openSettingsPage(String action){
         try{startActivity(new Intent(action));return true;}
         catch(RuntimeException unavailable){return false;}
@@ -597,7 +610,7 @@ public final class HomeActivity extends Activity {
     private LinearLayout frame(String title) {return frame(title,null);}
     private LinearLayout frame(String title,Button action) {
         leave();
-        link.autoTitles(false);
+        link.titleModes(false,false);
         systemBar(false);
         LinearLayout main=layout(true);main.setBackgroundColor(palette.base);
         main.setPadding(px(24),px(8),px(24),px(16));
@@ -723,6 +736,8 @@ public final class HomeActivity extends Activity {
             requestButton=button("Request title",this::requestTitle);
             autoButton=button("Auto titles",this::chooseTitles);
             addRow(body,sourceButton,requestButton,autoButton);
+            skipButton=toggle("Refresh after skip",REFRESH_SKIP,true);
+            addRow(body,skipButton);
         }else addRow(body,test,mode);
         TextView reading=note(stereoOnly()?"Choose Open stereo from either audio tab. Turn Stereo only off to restore both Quiet Drive tabs. "+returnHint():
                 "If music pauses on Home, try Stereo only. It turns off player monitoring, controls and automatic slide. Both audio tabs will offer a choice of player.");
@@ -847,10 +862,11 @@ public final class HomeActivity extends Activity {
             autoButton.setText("Auto titles    "+(automatic?"On":"Off"));
             autoButton.setTextColor(automatic?palette.accent:palette.ink);
             autoButton.setEnabled(automatic||(factoryPlayer()&&configured()));
+            skipButton.setVisibility(factoryPlayer()&&configured()?View.VISIBLE:View.GONE);
             requestButton.setEnabled(link.live()&&!link.checking()&&!link.requesting());
             linkStatus.setVisibility(link.running()?View.VISIBLE:View.GONE);
             if(link.running())linkStatus.setText(link.status()+(link.ready()&&!link.checking()?
-                    (factoryPlayer()?"\nUse Audio player controls. The stereo does not confirm playback.":
+                    (factoryPlayer()?"\nRefresh after skip asks for the title after Next or Previous. Other apps may receive the reply.":
                     playback.snapshot().active?"\nTry controls in Audio player.":"\nNo player control. Use Stereo Bluetooth."):""));
         }
         PackageManager pm=getPackageManager();
@@ -1058,8 +1074,11 @@ public final class HomeActivity extends Activity {
             guide.setText("Install while parked. On GitHub, choose the APK under Assets.");
             recommendation(body,items,"Google Maps Go","Lightweight maps · Requires Chrome",
                     "com.google.android.apps.mapslite",null,"");
-            if(android.os.Build.VERSION.SDK_INT>=24)
-                recommendation(body,items,"Termux","Terminal","com.termux",null,"F-Droid · 108 MiB");
+            if(android.os.Build.VERSION.SDK_INT>=24){
+                recommendation(body,items,"Termux","Terminal","com.termux",TERMUX_APK,"F-Droid · 108 MiB");
+                recommendation(body,items,"EinkBro","WebView browser","info.plateaukao.einkbro",EINKBRO_APK,
+                        "F-Droid · 4.6 MiB");
+            }
             recommendation(body,items,"NewPipe","Online video while parked","org.schabi.newpipe",
                     "TeamNewPipe/NewPipe","Standard APK");
             recommendation(body,items,"Metrolist","Stream music","com.metrolist.music",
@@ -1078,10 +1097,11 @@ public final class HomeActivity extends Activity {
         }
         return "Check CPU support";
     }
-    // F-Droid's suggested universal build, compatible with Android 7 and later.
+    // F-Droid's suggested builds for Android 7 and later. Android handles the URL on tap.
     private static final String TERMUX_APK="https://f-droid.org/repo/com.termux_1002.apk";
+    private static final String EINKBRO_APK="https://f-droid.org/repo/info.plateaukao.einkbro_160800.apk";
     private void recommendation(LinearLayout body,List<Apps.Item> items,String name,String purpose,
-                                String pkg,String repository,String hint){
+                                String pkg,String source,String hint){
         String shortcut=null;
         for(Apps.Item item:items){
             if(pkg.equals(item.info.activityInfo.packageName)){shortcut=item.id;break;}
@@ -1096,17 +1116,17 @@ public final class HomeActivity extends Activity {
         detail.setPadding(0,0,px(8),0);
         label.addView(title);label.addView(detail);
         row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-        boolean termux="com.termux".equals(pkg);
-        String store=termux?"Download APK":repository==null?"Play Store":"GitHub";
+        boolean fdroid=source!=null&&source.startsWith("https://f-droid.org/repo/");
+        String store=fdroid?"Download APK":source==null?"Play Store":"GitHub";
         Button action=button(id==null?store:"Open",()->{
             if(id!=null){
                 if(!launch(id)){toast("App unavailable. Checking again…");recommended();}
                 return;
             }
-            if(termux){
-                try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(TERMUX_APK)));}
-                catch(RuntimeException missing){detail.setText("No browser. Get Termux from f-droid.org on your phone.");}
-            }else if(repository==null){
+            if(fdroid){
+                try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(source)));}
+                catch(RuntimeException missing){detail.setText("No browser. Get "+name+" from f-droid.org on your phone.");}
+            }else if(source==null){
                 Intent listing=new Intent(Intent.ACTION_VIEW,
                         android.net.Uri.parse("https://play.google.com/store/apps/details?id="+pkg));
                 try{startActivity(listing.setPackage("com.android.vending"));return;}
@@ -1120,14 +1140,14 @@ public final class HomeActivity extends Activity {
                 }
             }else{
                 try{startActivity(new Intent(Intent.ACTION_VIEW,
-                        android.net.Uri.parse("https://github.com/"+repository+"/releases/latest")));}
-                catch(RuntimeException missing){detail.setText("No browser. Visit github.com/"+repository+" on your phone.");}
+                        android.net.Uri.parse("https://github.com/"+source+"/releases/latest")));}
+                catch(RuntimeException missing){detail.setText("No browser. Visit github.com/"+source+" on your phone.");}
             }
         });
-        action.setContentDescription(id!=null?"Open "+name:termux?"Download Termux APK from F-Droid":"Get "+name+" on "+store);
+        action.setContentDescription(id!=null?"Open "+name:fdroid?"Download "+name+" APK from F-Droid":"Get "+name+" on "+store);
         action.setGravity(Gravity.CENTER);
         action.setTextColor(palette.accent);
-        row.addView(action,px(termux&&id==null?184:128),px(60));
+        row.addView(action,px(fdroid&&id==null?184:128),px(60));
         body.addView(row,-1,-2);
     }
     private void themeCheck(){
@@ -1210,10 +1230,21 @@ public final class HomeActivity extends Activity {
             playbackControls.setEnabled(false);
             playbackControls.setText("Stereo controls only");
         }
-        if(CarMotion.ENABLED)addRow(body,toggle("Car animation","motion",true),playbackControls);
-        else addRow(body,playbackControls,songAccess);
+        if(CarMotion.ENABLED){
+            Button timing=button("",()->{});
+            Runnable label=()->timing.setText("Expression timer    "+
+                    (prefs.getBoolean("quickExpressions",false)?"3 sec":"5 sec"));
+            label.run();
+            timing.setOnClickListener(v->{
+                prefs.edit().putBoolean("quickExpressions",!prefs.getBoolean("quickExpressions",false)).apply();
+                label.run();
+            });
+            addRow(body,toggle("Car animation","motion",true),timing);
+        }
+        addRow(body,playbackControls,songAccess);
         addRow(body,toggle("Show system bar","bar",false),toggle("Show car","car",true));
-        addRow(body,button("Default home app",()->openSystem(true)),button("System settings",()->openSystem(false)));
-        if(CarMotion.ENABLED)addRow(body,stereoOnly()?button("Stereo only    On",this::bluetoothDetails):toggle("Automatic slide","slide",false),songAccess);
+        addRow(body,button("Default home app",()->openSystem(true)),button("Default browser",this::openDefaultBrowser),
+            button("System settings",()->openSystem(false)));
+        if(CarMotion.ENABLED)addRow(body,stereoOnly()?button("Stereo only    On",this::bluetoothDetails):toggle("Automatic slide","slide",false));
     }
 }

@@ -23,25 +23,35 @@ In **Settings → Recommended apps**, choose **Play Store** beside **Google Maps
 
 On Android 7 and later **Termux → Download APK** opens [F-Droid’s universal Termux 0.118.3 APK](https://f-droid.org/repo/com.termux_1002.apk) in your browser (108 MiB). Install while parked. For future updates use [the same F-Droid source](https://f-droid.org/packages/com.termux/) for Termux and its plugins. A terminal alone does not enable wireless debugging. On Android 8.1 the [standard ADB over Wi-Fi procedure](https://developer.android.com/tools/adb#wireless) requires an authorized initial USB connection. No debugging is required for Bluetooth playback.
 
+On Android 7 and later, **EinkBro → Download APK** opens [F-Droid’s 4.6 MiB build](https://f-droid.org/en/packages/info.plateaukao.einkbro/). The [browser](https://github.com/plateaukao/einkbro/releases/tag/v16.8.0) uses the stereo’s Android WebView. After installation, tap **Settings → Default browser** in Quiet Drive, then **Browser app → EinkBro** in Android. If the system only opens Settings, look under Apps → Default apps. Some firmware hides this menu. Quiet Drive never changes the default itself. [Google Maps Go](https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite) still requires Chrome. For browser navigation, try [Google Maps on the web](https://www.google.com/maps).
+
 The list also includes [Tanmay’s four recommendations](https://github.com/mrtanmaypandey/car-home/blob/v1.5.0/README.md#recommended-apps). Tap **Open** for an installed app, or **GitHub** to review its publisher and release assets. Choose [NewPipe](https://github.com/TeamNewPipe/NewPipe/releases/latest) for video while parked, [Metrolist](https://github.com/MetrolistGroup/Metrolist/releases/latest) for streaming, [Auxio](https://github.com/OxygenCobalt/Auxio/releases/latest) for local music, or [LocalSend](https://github.com/localsend/localsend/releases/latest) to transfer files on the same network. These apps are optional and update independently.
 
-## Try the photo finish and rolling themes in 2.6.9
+## Check a slow hotspot
+
+While parked, compare the same site on the stereo and a second device connected to the same hotspot, one at a time. If both are slow, check cellular reception and the phone’s hotspot allowance. If only the stereo is slow, bring the phone closer, reconnect with the Home Wi-Fi button and compare again. If the iPhone offers **Maximize Compatibility**, try it off first and switch it back on if the stereo loses the network. [Apple notes that compatibility mode may reduce performance](https://support.apple.com/en-us/119837).
+
+For optional diagnostics, [WiFiAnalyzer 3.3.1](https://github.com/VREMSoftwareDevelopment/WiFiAnalyzer/releases/tag/V3.3.1-F-DROID) is about 2 MiB and shows signal and channel congestion. A scan can require location access. [personalDNSfilter 1.50.61.5](https://github.com/IngoZenz/personaldnsfilter/releases/tag/1.50.61.5) is about 0.6 MiB and can block unwanted requests through a local VPN. Filtering may interfere with sites. Neither changes the mobile data rate. Quiet Drive runs no speed test, VPN or background Wi-Fi scan.
+
+## Try the photo finish and rolling themes in 2.6.10
 
 While parked, turn on **Show car** and **Car animation** in Animated. Choose **Themes → Flash Red**, then **Themes → Storm Blue**. Flash Red rolls away first. Storm Blue drives in and settles. Choosing the same rolling car again replays its entrance. Automatic shuffle uses the same transition at the interval you choose. Changing the light or dark setting alone skips the motion. Back finishes a change immediately and leaves the selected car in place.
 
-WagonR, Flash Red, Storm Blue, Dinoco, Copper, Pacific and Pearl have five expressions. Leave the dashboard open for 45 seconds to see all five, including each car’s signature gesture. The other five themes use a moving checkered flag over a fixed portrait. With motion disabled, themes switch immediately.
+WagonR, Flash Red, Storm Blue, Dinoco, Copper, Pacific and Pearl have five expressions. Tap the car itself to play the next expression immediately. With Animated selected, **Settings → Expression timer** switches between 5 seconds and 3 seconds. Tapping restarts this timer. During a race or rolling transition, wait for the car to settle. When an OBD reader is configured, wait for a fresh zero-speed reading. The other five themes use a moving checkered flag over a fixed portrait. With motion disabled, themes switch immediately.
 
 While parked, tap the red **lightning bolt** next to **Audio player**. Animated runs one silent 2.85-second race. WagonR leads until Lightning McQueen stretches his tongue across the line. Static and reduced motion show a still. Tap the button again or press Back to dismiss it. Your theme and playback controls stay in place. No Bluetooth setup is needed to try it.
 
 With OBD speed enabled, animations require a fresh zero reading and stop if it changes. The entrance is skipped if the adapter is reconnecting when you choose a car. With OBD off, the app cannot detect movement. Use the button only while parked.
 
-## Bluetooth player in 2.6.9
+## Bluetooth player in 2.6.10
 
 Choose the factory player under **Settings → Bluetooth app** first. Keep **Stereo only** off. On a supported system, tap **Audio player → Link Bluetooth → Use Bluetooth**. To switch back to local Android players, tap **Settings → Bluetooth details → BT player On**. This mode starts off and resets when you choose a different Bluetooth app or enable Stereo only.
 
 On a recognized T3 p1 system, **Factory controls** appears in Audio player. Start playback through **Stereo Bluetooth** once and leave that app open. Return using the notification or Recent apps. Try **Next** once, then use Quiet Drive’s **Home** tab. Check the phone timer and the speakers separately. If **No factory match** appears in Bluetooth details, Quiet Drive keeps the Android player path. No permissions or firmware changes can force a match.
 
-To keep Home updated, turn on **Settings → Bluetooth details → Auto titles**. This optional feature checks for a title about every ten seconds on Home and Audio player. Other apps can receive the stereo’s reply. For a single request, use **Request title** instead.
+**Refresh after skip** is on by default for verified factory players. Press Next or Previous in Quiet Drive. The title clears and a new request follows the last tap by about 1.5 seconds. If a previous request was still waiting, allow its four-second response window to finish. Other apps may receive the stereo’s reply. Turn off **Settings → Bluetooth details → Refresh after skip** to disable these extra requests.
+
+For changes made on the phone, turn on **Settings → Bluetooth details → Auto titles**. This optional feature checks for a title about every ten seconds on Home and Audio player. Other apps can receive the stereo’s reply. For a single request, use **Request title** instead.
 
 From **Audio player → Stereo Bluetooth**, expand the return notification and choose **Quiet Drive Home** to bypass both factory Back arrows. The [parked walkthrough](BLUETOOTH.md) covers the music screen and the tests. Ordinary Bluetooth launches also offer a silent return shortcut on Android 8 through 12L where available. It disappears after two minutes or on return. Leave the stereo app open in Recent apps.
 
