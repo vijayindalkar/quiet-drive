@@ -29,7 +29,7 @@ async function main(){
     page.on('console',e=>{if(e.type()==='error')errors.push(e.text().slice(0,140));});
     await page.clock.install({time:new Date('2026-03-01T00:00:00Z')});
     await page.clock.pauseAt(new Date('2026-03-01T00:00:01Z'));
-    await page.goto(pathToFileURL(path.resolve(__dirname,'../previews/2.6.6.html')).href);
+    await page.goto(pathToFileURL(path.resolve(__dirname,'../previews/2.6.7.html')).href);
     const tick=ms=>page.clock.fastForward(ms);
     const action=id=>page.evaluate(id=>document.querySelector('[data-do="'+id+'"]').click(),id);
     const ready=()=>page.evaluate(async()=>{
@@ -162,10 +162,19 @@ async function main(){
       await choose('wagon');await parked();
       await page.locator('#speed').selectOption('0');
     }
-    await choose('storm');await page.emulateMedia({reducedMotion:'reduce'});
+    // Chromium can dispatch the preference change after emulateMedia resolves.
+    // Consume it before starting another transition that it would rightly stop.
+    const motion=async reducedMotion=>{
+      await page.evaluate(()=>{
+        window.motionChanged=new Promise(resolve=>reduced.addEventListener('change',()=>resolve(),{once:true}));
+      });
+      await page.emulateMedia({reducedMotion});
+      await page.evaluate(()=>window.motionChanged);
+    };
+    await choose('storm');await motion('reduce');
     await tick(35);await parked();
     await choose('flash');await parked();
-    await page.emulateMedia({reducedMotion:'no-preference'});
+    await motion('no-preference');
     await action('static');await choose('storm');await parked();await action('animated');
     // A race overlapping the deadline must defer the change, then rearm
     // exactly one second after the race ends. Exercise a hidden tab too.
@@ -175,7 +184,16 @@ async function main(){
     await tick(899000);
     await page.evaluate(()=>document.querySelector('#race').click());
     await page.waitForSelector('#sprint',{state:'attached',timeout:3000});
-    await tick(1500);
+    // A point just beyond the far edge of the slanted checker at y=295
+    // must change from asphalt to the pink tongue as McQueen leans in.
+    const reached=()=>page.locator('#sprint').evaluate(canvas=>{
+      const u=Math.min(canvas.height/320,canvas.width/858);
+      const [r,g,b]=canvas.getContext('2d').getImageData(canvas.width/2-73*u,295*u,1,1).data;
+      return r>150 && r-g>64 && b>70;
+    });
+    await tick(940);assert.equal(await reached(),false);
+    await tick(485);assert.equal(await reached(),true);
+    await tick(75);
     assert.equal(await key(),current);
     assert.equal(await phase(),null);
     await page.keyboard.press('Escape');

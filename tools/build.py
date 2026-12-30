@@ -1,4 +1,4 @@
-"""Build the ten self-contained previews from hash-verified public release assets.
+"""Build the eleven self-contained previews from verified assets.
 
 Usage from this directory
     python3 build.py --releases /path/to/releases
@@ -171,6 +171,34 @@ def relay_preview(html):
     return protect_script(html)
 
 
+def photo_finish(html):
+    """Only replace the race. Flash Red remains available to the garage and relay."""
+    image = (ROOT / 'mcqueen.webp').read_bytes()
+    if hashlib.sha256(image).hexdigest() != '2eb1b62f1e7d034bc56821e445641efe6b5190960d9f2e82d8d67446367299ba':
+        raise ValueError('Unexpected McQueen texture')
+    html = patch(html, 'Quiet Drive 2.6.6 · Theme relay simulation', 'Quiet Drive 2.6.7 · Photo finish simulation')
+    html = patch(html, 'id="version">2.6.6<', 'id="version">2.6.7<')
+    html = patch(html, 'aria-label="Race Flash Red and WagonR" title="Race Flash Red and WagonR"',
+                 'aria-label="Race Lightning McQueen and WagonR" title="Race Lightning McQueen and WagonR"')
+    html = patch(html, '/* Quiet Drive · Flash Red and WagonR.', '/* Quiet Drive · Race and theme motion.')
+    # Keep existing cancellation, animation guards, dock visibility and car rigs.
+    old = html[html.index('  function strip(c,'):html.index('  function trails(c,')]
+    html = patch(html, old, '')
+    old = html[html.index('  function paint(run,t)'):html.index('  // Supplemental wheel masks')]
+    renderer = (ROOT / 'photo-finish.js').read_text(encoding='utf-8')
+    texture = 'data:image/webp;base64,' + base64.b64encode(image).decode('ascii')
+    html = patch(html, old, patch(renderer, 'MCQUEEN_TEXTURE', json.dumps(texture)) + '\n')
+    html = patch(html, "await Promise.all(['flash','wagon'].map", "await Promise.all(['mcqueen','wagon'].map")
+    html = patch(html, "img.src=panel?byId(key).poster:key+'.webp';", "img.src=key==='mcqueen'?mcqueenTexture:byId(key).poster;")
+    html = patch(html, """      for(const key of ['flash','wagon']) {
+        const image=run.images[key];
+        cache.set(image,prepare(image,key));
+      }""", "      cache.set(run.images.wagon,prepare(run.images.wagon,'wagon'));")
+    html = patch(html, '#sprint{position:absolute;bottom:156px;',
+                 '#sprint{position:absolute;top:140px;height:calc(100% - 310px);')
+    return protect_script('\n'.join(line.rstrip() for line in html.split('\n')))
+
+
 def write_preview(version, source, expected=None):
     """Only change files whose generated contents differ."""
     target = OUT / f'{version}.html'
@@ -207,10 +235,12 @@ def main():
             write_preview('2.6.4', home, '9b1c23f8c039834e41bdd1425e86c07778bb35590ecbd745078351870a3d4022')
             arrival = arrival_preview(home)
             write_preview('2.6.5', arrival, 'e4d86f7834c473706b5347264c0a6a8517261325382a5ae704010ddff4226df9')
-            write_preview('2.6.6', relay_preview(arrival))
+            relay = relay_preview(arrival)
+            write_preview('2.6.6', relay, '3d6dc9ba8e26716f0045bae20d8d3a3b55c17a09024852296817a01cd94fa500')
+            write_preview('2.6.7', photo_finish(relay))
         if not target.is_file() or target.read_bytes() != data:
             target.write_bytes(data)
-    print('Verified six releases and generated test previews 2.6.3 through 2.6.6.')
+    print('Verified six releases and generated test previews 2.6.3 through 2.6.7.')
 
 
 if __name__ == '__main__':

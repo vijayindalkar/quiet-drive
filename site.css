@@ -38,7 +38,7 @@ h2{font-size:12px;color:var(--mute);letter-spacing:.13em;text-transform:uppercas
 #history a:hover{background:#ffffff07;color:var(--ink)}
 #history b{color:var(--ink);font-size:16px;min-width:47px;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
 #history small{margin-left:auto;white-space:nowrap;font-size:11px;font-weight:500;color:#87e2c3}
-#history a:nth-child(-n+4) small{color:var(--gold)}
+#history a.test small{color:var(--gold)}
 #history a[aria-current]{background:linear-gradient(100deg,#fbbe6023,#ffc3630c);border-color:#edcfa242;color:var(--ink)}
 #history a[aria-current] b{color:var(--gold)}
 .downloads,details{margin-top:18px;padding-top:22px;border-top:1px solid var(--line)}
