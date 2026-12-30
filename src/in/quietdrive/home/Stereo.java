@@ -181,7 +181,7 @@ final class Stereo {
         boolean limited=!s.allowed&&host.lowRamLimit();
         source.setText(s.active?(s.playing?"Playing":"Paused")+"  ·  "+s.player:"Bluetooth audio");
         String title=!s.title.isEmpty()?s.title:s.active?"Title unavailable":limited?"Stereo player":
-            s.allowed?"No active player":"Song access is off";
+            s.allowed?"Use stereo player":"Song access is off";
         // This panel has no live speed reader. If the owner uses OBD,
         // keep titles stationary away from Home until speed is known again.
         android.content.SharedPreferences prefs=host.getSharedPreferences("quiet",0);
@@ -193,10 +193,14 @@ final class Stereo {
         String info=s.artist.isEmpty()?s.album:s.album.isEmpty()?s.artist:s.artist+"  ·  "+s.album;
         artist.setText(!info.isEmpty()?info:limited?"Low RAM mode limits song access. Use Stereo Bluetooth.":
             !s.allowed?"Enable song access for Android players or open Stereo Bluetooth.":
-            !s.active?"Play music on your phone or open Stereo Bluetooth.":
+            !s.active?"Open Stereo Bluetooth and tap the music note. Keep it open if audio stops.":
             "No artist information shared");
         toggle.setText(!s.active?"Play / pause":s.playing?"Pause":"Play");
-        allow.setVisibility(limited?View.GONE:View.VISIBLE);
+        allow.setText(s.allowed||limited?"Bluetooth details":"Song access");
+        allow.setOnClickListener(v->{
+            if(playback.snapshot().allowed||host.lowRamLimit())host.bluetoothDetails();
+            else host.allowSongs();
+        });
         scrub.setEnabled(s.canSeek);
         time();
     }

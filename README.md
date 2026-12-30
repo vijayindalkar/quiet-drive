@@ -4,7 +4,11 @@ A lightweight Android launcher with offline controls for aftermarket car stereos
 
 ![Quiet Drive playing a sample track with the pearl WagonR](docs/wagon.webp)
 
-## Download 2.4
+## Optional Bluetooth test build
+
+The [2.4.1 pre-release](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.4.1) adds **Settings → Bluetooth details → Stereo only** and a parked audio comparison. It can help isolate a pause when returning to Home. Hardware playback still needs checking on the affected stereo. Read the [test instructions](SETUP.md#bluetooth-audio-test-in-241) before installing. The stable updater skips pre-releases.
+
+## Stable download 2.4
 
 Choose one edition. Both use the same app ID and signing key, so installing one replaces the other. Android 6.0 or later is required.
 

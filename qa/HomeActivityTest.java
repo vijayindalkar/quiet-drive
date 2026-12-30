@@ -1,6 +1,9 @@
 package in.quietdrive.home;
 
 import android.app.AlertDialog;
+import android.app.NotificationManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
@@ -47,6 +50,7 @@ import org.robolectric.shadows.ShadowAudioManager;
 import org.robolectric.shadows.ShadowBluetoothAdapter;
 import org.robolectric.shadows.ShadowBluetoothDevice;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowNotificationManager;
 import org.robolectric.shadows.ShadowPackageManager;
 
 import static org.junit.Assert.*;
@@ -397,8 +401,9 @@ public class HomeActivityTest {
         await(() -> find(content(), "Suggested app") != null);
         String summary = ((TextView) get("Suggested app")).getText().toString();
         assertTrue(summary.startsWith("Suggested app\n" + full.flattenToString()));
-        assertTrue(summary.contains(audio.flattenToString()));
-        assertFalse(summary.contains("test.radio"));
+        String choices=((TextView)get("Other Bluetooth shortcuts")).getText().toString();
+        assertTrue(choices.contains(audio.flattenToString()));
+        assertFalse(choices.contains("test.radio"));
         assertFalse(prefs.contains("bt"));
         app.onBackPressed();
         prefs.edit().putString("bt", audio.flattenToString()).apply();
@@ -414,12 +419,172 @@ public class HomeActivityTest {
         ShadowActivity shadow = Shadow.extract(app);
         assertEquals(audio, shadow.getNextStartedActivity().getComponent());
     }
+    private void grantSongs(boolean allow){
+        Context ctx=app.getApplicationContext();
+        ShadowNotificationManager nm=Shadow.extract(ctx.getSystemService(NotificationManager.class));
+        nm.setNotificationListenerAccessGranted(new ComponentName(ctx,MediaAccess.class),allow);
+    }
+    private void startAudioCheck() throws Exception {
+        ComponentName player=install("test.suite","Bluetooth");
+        tap("Settings");tap("Bluetooth details");
+        await(()->find(content(),"Suggested app")!=null);
+        tap("Test audio");
+        ShadowActivity activity=Shadow.extract(app);
+        assertNull(activity.getNextStartedActivity());
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        assertEquals(player,activity.getNextStartedActivity().getComponent());
+        controller.pause();
+    }
+    @Test public void comparesMusicAcrossSwitchWithoutTakingFocusOrSendingCommands() throws Exception {
+        grantSongs(true);
+        ShadowAudioManager audio=Shadow.extract(app.getSystemService(AudioManager.class));
+        startAudioCheck();
+        audio.setIsMusicActive(true);
+        ShadowLooper.getShadowMainLooper().idleFor(15,TimeUnit.SECONDS);
+        audio.setIsMusicActive(false);
+        controller.newIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));
+        controller.resume();
+        get("Reading Android audio");
+        ShadowLooper.getShadowMainLooper().idleFor(2,TimeUnit.SECONDS);
+        String result=((TextView)get("Away    Music yes")).getText().toString();
+        assertTrue(result.contains("Back    Music no"));
+        assertTrue(result.contains("Players 0"));
+        assertNull(audio.getLastAudioFocusRequest());
+        assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+        assertFalse(prefs.contains("bt"));
+        assertFalse(prefs.getAll().toString().contains("Away"));
+        tap("Back");tap("Bluetooth details");
+        assertNull(find(content(),"Away"));
+    }
+    @Test public void returningTooEarlyDoesNotInventABeforeSample() throws Exception {
+        startAudioCheck();
+        ShadowLooper.getShadowMainLooper().idleFor(5,TimeUnit.SECONDS);
+        controller.resume();
+        ShadowLooper.getShadowMainLooper().idleFor(15,TimeUnit.SECONDS);
+        get("No reading while away");
+        assertNull(find(content(),"Away"));
+    }
+    @Test public void rejectsExpiredAudioCheckAndClearsPendingWork() throws Exception {
+        startAudioCheck();
+        ShadowLooper.getShadowMainLooper().idleFor(121,TimeUnit.SECONDS);
+        controller.resume();
+        get("Test expired");
+        assertNull(find(content(),"Away"));
+    }
+    @Test public void noSessionOpensDiagnosticAndChecksRefreshAccess() throws Exception {
+        grantSongs(true);
+        controller.pause().resume();
+        ShadowAudioManager audio=Shadow.extract(app.getSystemService(AudioManager.class));
+        tap("Bluetooth");tap("Audio player");
+        get("Use stereo player");
+        tap("Bluetooth details");
+        get("Test audio");
+        grantSongs(false);
+        tap("Refresh");
+        assertTrue(((TextView)get("Android API")).getText().toString().contains("Song access   Unavailable"));
+        grantSongs(true);
+        controller.pause().resume();
+        assertTrue(((TextView)get("Android API")).getText().toString().contains("Song access   On"));
+        tap("Back");tap("Setup & checks");
+        get("Song access    ✓");
+        grantSongs(false);tap("Refresh");
+        assertNull(find(content(),"Song access    ✓"));
+        assertNull(audio.getLastAudioFocusRequest());
+        assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+    }
+    @Test public void stereoOnlySurvivesHomeAndRevertsWithoutOverwritingPreferences() throws Exception {
+        ComponentName stock=install("test.suite","Bluetooth");
+        prefs.edit().putString("bt",stock.flattenToString()).putBoolean("slide",true)
+                .putBoolean("transport",true).apply();
+        grantSongs(true);
+        tap("Settings");tap("Bluetooth details");tap("Stereo only    Off");
+        get("Stereo only    On");
+        assertTrue(((TextView)get("Android API")).getText().toString().contains("Player monitoring off"));
+        tap("Back");tap("Preview home");
+        ShadowActivity activity=Shadow.extract(app);
+        ShadowAudioManager audio=Shadow.extract(app.getSystemService(AudioManager.class));
+        ShadowLooper.getShadowMainLooper().idleFor(20,TimeUnit.SECONDS);
+        assertNull(find(content(),"Play or pause"));
+        assertNull(find(content(),"Devices"));
+        assertNull(activity.getNextStartedActivity());
+        for(String label:new String[]{"Bluetooth","Audio player"}){
+            tap(label);
+            assertEquals(stock,activity.getNextStartedActivity().getComponent());
+            controller.pause().newIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)).resume();
+            assertNull(find(content(),"Play or pause"));
+            assertNull(activity.getNextStartedActivity());
+        }
+        assertNull(audio.getLastAudioFocusRequest());
+        assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+        tap("Settings");tap("Bluetooth details");tap("Stereo only    On");
+        get("Stereo only    Off");
+        assertTrue(((TextView)get("Android API")).getText().toString().contains("Song access   On"));
+        tap("Back");tap("Back");
+        get("Play or pause");
+        tap("Bluetooth");get("Devices");
+        assertTrue(prefs.getBoolean("slide",false));
+        assertTrue(prefs.getBoolean("transport",false));
+    }
+    @Test public void audioCheckCanceledByOwnerDoesNotLaunchAnApp() throws Exception {
+        install("test.suite","Bluetooth");
+        tap("Settings");tap("Bluetooth details");
+        await(()->find(content(),"Suggested app")!=null);
+        tap("Test audio");
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        controller.pause();
+        ShadowLooper.getShadowMainLooper().idleFor(15,TimeUnit.SECONDS);
+        controller.resume();
+        ShadowLooper.getShadowMainLooper().idleFor(2,TimeUnit.SECONDS);
+        assertNull(find(content(),"Away"));
+        ShadowActivity shadow=Shadow.extract(app);
+        assertNull(shadow.getNextStartedActivity());
+    }
+    @Test public void silentReturnIsExplicitShortLivedAndClearsOnResume() throws Exception {
+        NotificationManager manager=app.getSystemService(NotificationManager.class);
+        ShadowNotificationManager notifications=Shadow.extract(manager);
+        assertNull(notifications.getNotification(ReturnShortcut.ID));
+        startAudioCheck();
+        Notification n=notifications.getNotification(ReturnShortcut.ID);
+        assertNotNull(n);
+        assertEquals("Return to Quiet Drive",n.extras.getCharSequence(Notification.EXTRA_TITLE));
+        assertEquals(120000,n.getTimeoutAfter());
+        assertEquals(Notification.VISIBILITY_SECRET,n.visibility);
+        assertTrue((n.flags&Notification.FLAG_LOCAL_ONLY)!=0);
+        assertTrue((n.flags&Notification.FLAG_AUTO_CANCEL)!=0);
+        NotificationChannel channel=manager.getNotificationChannel(n.getChannelId());
+        assertNull(channel.getSound());
+        assertFalse(channel.shouldVibrate());
+        assertEquals(NotificationManager.IMPORTANCE_LOW,channel.getImportance());
+        ShadowLooper.getShadowMainLooper().idleFor(15,TimeUnit.SECONDS);
+        n.contentIntent.send();
+        ShadowActivity shadow=Shadow.extract(app);
+        Intent intent=shadow.getNextStartedActivity();
+        assertEquals(new ComponentName(app,HomeActivity.class),intent.getComponent());
+        assertFalse(intent.hasCategory(Intent.CATEGORY_HOME));
+        controller.newIntent(intent).resume();
+        assertNull(notifications.getNotification(ReturnShortcut.ID));
+        ShadowLooper.getShadowMainLooper().idleFor(2,TimeUnit.SECONDS);
+        get("Away    Music");
+    }
+    @Test public void disabledNotificationsDoNotBlockBluetoothLaunch() throws Exception {
+        ShadowNotificationManager notifications=Shadow.extract(app.getSystemService(NotificationManager.class));
+        notifications.setNotificationsEnabled(false);
+        try{
+            startAudioCheck();
+            assertNull(notifications.getNotification(ReturnShortcut.ID));
+            controller.resume();
+            get("No reading while away");
+        }finally{notifications.setNotificationsEnabled(true);}
+    }
     @Test public void musicShortcutStillWorksWithoutAPhoneSuite() throws Exception {
         ComponentName music = install("test.music", "BT Music");
         if (find(content(), "Stereo Bluetooth") == null) tap("Bluetooth");
         tap("Stereo Bluetooth");
         await(() -> prefs.contains("bt"));
         assertEquals(music.flattenToString(), prefs.getString("bt", null));
+        ShadowNotificationManager notifications=Shadow.extract(app.getSystemService(NotificationManager.class));
+        assertNull(notifications.getNotification(ReturnShortcut.ID));
     }
     private GridView appGrid(int count) throws InterruptedException {
         ViewGroup screen = (ViewGroup) content().getChildAt(0);

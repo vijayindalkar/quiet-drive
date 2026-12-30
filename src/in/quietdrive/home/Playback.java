@@ -120,10 +120,13 @@ final class Playback {
                 String player=controller.getPackageName();
                 if("com.android.server.telecom".equals(player))continue;
                 Session s=new Session(controller,player==null?"":player);
-                controller.registerCallback(s,main);
-                watched.add(s);
-                s.state=controller.getPlaybackState();
-                s.metadata(controller.getMetadata());
+                try {controller.registerCallback(s,main);s.subscribed=true;}
+                catch(RuntimeException unavailable) { /* Some players only allow reads. */ }
+                try {s.state=controller.getPlaybackState();}
+                catch(RuntimeException unavailable) { /* Metadata may still be available. */ }
+                try {s.metadata(controller.getMetadata());}
+                catch(RuntimeException unavailable) { /* The controls may still work. */ }
+                if(s.subscribed || s.state!=null || !s.title.isEmpty())watched.add(s);
             } catch(RuntimeException ignored) { /* An individual vendor player may have closed. */ }
         }
         select();
@@ -143,6 +146,7 @@ final class Playback {
     private final class Session extends MediaController.Callback {
         final MediaController controller;
         final String player;
+        boolean subscribed;
         PlaybackState state;
         String title="",artist="",album="";
         long duration=-1;
@@ -151,6 +155,7 @@ final class Playback {
             this.player=player;
         }
         void detach() {
+            if(!subscribed)return;
             try {controller.unregisterCallback(this);}
             catch(RuntimeException ignored) { /* Player has already gone away. */ }
         }

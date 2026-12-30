@@ -2,6 +2,22 @@
 
 Quiet Drive uses its own Android package. You can leave Tanmay’s Car Home and the original stereo apps installed. Keep Play Protect enabled. Open **one** Quiet Drive APK from the stereo’s file manager and launch it from the app drawer. If Android flags the file, stop and verify the warning. Keep your existing default Home during testing.
 
+## Bluetooth audio test in 2.4.1
+
+Park first. With a song playing through the stereo’s built-in Bluetooth music tab, switch to Quiet Drive through **Recent apps** if available. Compare with opening Android Settings the same way. On [Android 9, Back can finish an activity](https://developer.android.com/guide/components/activities/tasks-and-back-stack#back-press) and the stereo app can respond differently to Home. Check whether the phone actually pauses or the song timer keeps moving.
+
+The optional [test APK](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.4.1) replaces the installed Quiet Drive app. Choose the same edition. Leave the default launcher unchanged. The stable updater skips this build. Android typically blocks installing a lower version code over a higher one. Turn off Stereo only to restore the usual controls. Uninstalling to revert to 2.4 would erase Quiet Drive preferences.
+
+1. In **Settings → Bluetooth app**, choose the built-in Bluetooth app you use for music.
+2. In **Settings → Bluetooth details**, switch **Stereo only** on. On Home, Bluetooth and Audio player now open the factory app. Normal player monitoring, media keys in the dashboard and automatic slide are off. Your previous preferences are preserved.
+3. Tap **Audio player**, select the music-note tab and start playback. On Android 8 through 12L, swipe down from the top and tap **Return to Quiet Drive**. This silent shortcut disappears on return or after two minutes. If notifications or the shade are unavailable, switch through Recent apps if possible. Leave the factory app in Recent apps.
+4. Compare with using the stereo’s Home button. Check whether the phone pauses, and try Play once on the phone with the dashboard visible. Quiet Drive never resumes playback automatically.
+5. For an Android comparison, prepare a track, open **Bluetooth details → Test audio → Start** and immediately select the stereo music tab. Leave it playing for 15 seconds. Switch back using the notification or Recent apps. Wait two seconds for the readings. A missing or delayed sample means retry. Changing screens or pressing Refresh clears the report.
+
+**Away** is measured while Quiet Drive is in the background. **Back** is measured after it resumes. [Music](https://developer.android.com/reference/android/media/AudioManager#isMusicActive()) indicates activity Android can see from any app. Volume is Android’s media volume. [Players](https://developer.android.com/reference/android/media/session/MediaSessionManager#getActiveSessions(android.content.ComponentName)) counts Android media sessions excluding the system phone service. Zero can coexist with working Bluetooth audio. A player changing from playing to paused is evidence of a transition. The readings cannot identify who sent Pause or measure sound at the speakers.
+
+The test makes two on-demand reads even with Stereo only enabled. It uses existing Android access and keeps results on this screen. It requires no microphone, USB debugging, network connection or firmware changes. Share just the two result lines and the Bluetooth app component if troubleshooting. Keep personal details private.
+
 ## Update Quiet Drive
 
 1. Park and connect the stereo to Wi-Fi or a phone hotspot. For 2.3 and earlier, install a signed 2.4 or newer APK from the [latest GitHub release](https://github.com/vijayindalkar/quiet-drive/releases/latest) once. Choose the same edition to keep its behavior. Leave the existing installation in place so Android can retain your settings.

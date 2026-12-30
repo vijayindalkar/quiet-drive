@@ -24,6 +24,8 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.ConscryptMode;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
 import org.robolectric.annotation.SQLiteMode;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowAudioManager;
@@ -41,6 +43,17 @@ import static org.junit.Assert.*;
 @SQLiteMode(SQLiteMode.Mode.LEGACY)
 @ConscryptMode(ConscryptMode.Mode.OFF)
 public class PlaybackTest {
+    @Implements(MediaController.class)
+    public static class LimitedPlayer extends ShadowMediaController {
+        @Implementation @Override protected void registerCallback(MediaController.Callback cb,android.os.Handler handler){
+            throw new SecurityException("This player allows snapshots only");
+        }
+        @Implementation @Override protected PlaybackState getPlaybackState(){
+            PlaybackState value=super.getPlaybackState();
+            if(value==null)throw new SecurityException("This player hides playback state");
+            return value;
+        }
+    }
     private Application app;
     private ShadowNotificationManager notifications;
     private ShadowMediaSessionManager sessions;
@@ -91,7 +104,8 @@ public class PlaybackTest {
                         return acceptUp;
                     }
                     if(name.equals("seekTo"))commands.add("seek "+args[args.length-1]);
-                    if(Arrays.asList("next","previous","play","pause").contains(name))commands.add(name);
+                    if(Arrays.asList("next","previous","play","pause","stop","adjustVolume","setVolumeTo")
+                            .contains(name))commands.add(name);
                     return null;
                 });
         MediaSession.Token token=Shadow.newInstanceOf(MediaSession.Token.class);
@@ -110,6 +124,100 @@ public class PlaybackTest {
         assertEquals(KeyEvent.ACTION_UP,events.get(1).getAction());
         assertEquals(events.get(0).getDownTime(),events.get(1).getDownTime());
         for(KeyEvent event:events)assertEquals(key,event.getKeyCode());
+    }
+
+    private int musicVolume() {
+        return app.getSystemService(AudioManager.class).getStreamVolume(AudioManager.STREAM_MUSIC);
+    }
+    private void assertPassive(int originalVolume) {
+        ShadowLooper.idleMainLooper();
+        assertTrue(commands.isEmpty());
+        assertTrue(buttons.isEmpty());
+        assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+        assertNull(audio.getLastAudioFocusRequest());
+        assertNull(audio.getLastAbandonedAudioFocusRequest());
+        assertNull(audio.getLastAbandonedAudioFocusListener());
+        assertEquals(originalVolume,musicVolume());
+        assertFalse(app.getSystemService(AudioManager.class).isStreamMute(AudioManager.STREAM_MUSIC));
+    }
+
+    @Test public void returningToPlayingBluetoothSessionDoesNotInterruptAudio() throws Exception {
+        int volume=musicVolume();
+        ShadowMediaController player=add("bluetooth",state(PlaybackState.STATE_PLAYING,10,
+                PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY),track("One",5000));
+        playback.start();
+        assertTrue(playback.snapshot().playing);
+        assertPassive(volume);
+        playback.stop();
+        assertTrue(player.getCallbacks().isEmpty());
+        assertPassive(volume);
+        playback.start();
+        assertPassive(volume);
+        assertTrue(playback.snapshot().playing);
+        assertEquals("One",playback.snapshot().title);
+        assertEquals(1,player.getCallbacks().size());
+    }
+    @Test public void audioCheckReportsOnlyCountsWithoutMetadataOrControls() throws Exception {
+        int volume=musicVolume();
+        add("com.android.server.telecom",state(PlaybackState.STATE_PLAYING,0,0),null);
+        ShadowMediaController player=add("private.player",state(PlaybackState.STATE_PLAYING,10,0),
+                track("Private song",5000));
+        String text=AudioCheck.read(app);
+        assertTrue(text.contains("Players 1 · 1 playing"));
+        assertFalse(text.contains("Private song"));
+        assertFalse(text.contains("private.player"));
+        assertTrue(player.getCallbacks().isEmpty());
+        player.setPlaybackState(state(PlaybackState.STATE_PAUSED,10,0));
+        assertTrue(AudioCheck.read(app).contains("Players 1 · 1 paused"));
+        add("unknown.state",null,null);
+        assertTrue(AudioCheck.read(app).contains("Players 2 · 1 paused · 1 unknown"));
+        assertPassive(volume);
+    }
+    @Test @Config(shadows=LimitedPlayer.class)
+    public void playerRefusingCallbacksOrStateCanStillExposeAManualSnapshot() throws Exception {
+        int volume=musicVolume();
+        ShadowMediaController locked=add("locked",null,track("Visible",5000));
+        playback.start();
+        assertEquals("Visible",playback.snapshot().title);
+        assertTrue(locked.getCallbacks().isEmpty());
+        add("normal",state(PlaybackState.STATE_PLAYING,10,0),track("Second",5000));
+        assertEquals("Second",playback.snapshot().title);
+        assertTrue(AudioCheck.read(app).contains("Players 2 · 1 playing · 1 unknown"));
+        assertPassive(volume);
+    }
+
+    @Test public void losingBluetoothSessionAndReopeningDoesNotSendFallbackKeys() throws Exception {
+        int volume=musicVolume();
+        ShadowMediaController player=add("bluetooth",state(PlaybackState.STATE_PLAYING,10,0),track("One",5000));
+        playback.start();
+        assertTrue(playback.snapshot().playing);
+        sessions.clearControllers();
+        assertPassive(volume);
+        assertTrue(player.getCallbacks().isEmpty());
+        assertFalse(playback.snapshot().active);
+        playback.stop();
+        playback.start();
+        assertPassive(volume);
+        assertTrue(playback.snapshot().allowed);
+        assertFalse(playback.snapshot().active);
+        assertEquals("",playback.snapshot().title);
+    }
+
+    @Test public void restartingObservationRecoversChangesWithoutPlayerCallbacks() throws Exception {
+        int volume=musicVolume();
+        ShadowMediaController player=add("bluetooth",state(PlaybackState.STATE_PAUSED,0,0),track("One",5000));
+        playback.start();
+        // Update only the controller's getters, simulating a missed vendor callback.
+        player.setPlaybackState(state(PlaybackState.STATE_PLAYING,10,PlaybackState.ACTION_PAUSE));
+        player.setMetadata(track("Two",7000));
+        assertFalse(playback.snapshot().playing);
+        assertEquals("One",playback.snapshot().title);
+        playback.start();
+        assertPassive(volume);
+        assertTrue(playback.snapshot().playing);
+        assertEquals("Two",playback.snapshot().title);
+        assertEquals(7000,playback.snapshot().duration);
+        assertEquals(1,player.getCallbacks().size());
     }
 
     @Test public void deniedAccessUsesOneKeyPairAndNeverReadsTheSession() throws Exception {

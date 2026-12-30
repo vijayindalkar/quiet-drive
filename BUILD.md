@@ -1,14 +1,14 @@
-# Building Quiet Drive 2.4
+# Building Quiet Drive 2.4.1 for Bluetooth testing
 
 Run these commands in the launcher folder. Neither build connects to a stereo.
 
 ```sh
 ./build.sh
 ./build.sh --static
-(cd dist && shasum -a 256 -c QuietDrive-2.4.apk.sha256 QuietDrive-2.4-Static.apk.sha256)
+(cd dist && shasum -a 256 -c QuietDrive-2.4.1.apk.sha256 QuietDrive-2.4.1-Static.apk.sha256)
 ```
 
-The signed outputs are `dist/QuietDrive-2.4.apk` and `dist/QuietDrive-2.4-Static.apk`. Both use `in.quietdrive.home`, version code 7 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo.
+The signed outputs are `dist/QuietDrive-2.4.1.apk` and `dist/QuietDrive-2.4.1-Static.apk`. Both use `in.quietdrive.home`, version code 8 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. The next stable build must use a higher version code and version name for in-place updates.
 
 ## Tools
 
