@@ -2,7 +2,7 @@
 const releases = 'https://github.com/vijayindalkar/quiet-drive/releases';
 const compareVersion=new Intl.Collator('en',{numeric:true}).compare;
 const versions = [
-  ['2.6.10', 'Skip refresh', 'Link Bluetooth to refresh the sample title after a skip. In Animated mode, tap a parked car to see its next expression.', 'Latest test'],
+  ['2.6.10', 'Skip refresh', 'Link Bluetooth to refresh the sample title after a skip. In Animated mode, tap a parked car to see its next expression.', 'Latest stable'],
   ['2.6.9', 'Shuffle timer', 'Choose a timer in Settings → Shuffle themes. Link the Bluetooth player to try Auto titles with sample tracks.', 'Test'],
   ['2.6.8', 'Maps Go', 'Open Settings → Recommended apps. Google Maps Go requires Chrome and opens in Google Play.', 'Test'],
   ['2.6.7', 'Photo finish', 'Tap the lightning bolt on Home. Watch Lightning McQueen stretch his tongue across the line just ahead of WagonR.', 'Test'],
@@ -10,7 +10,7 @@ const versions = [
   ['2.6.5', 'Flash Red', 'Select Flash Red or WagonR to see it roll in. Tap the lightning bolt on Home to race both cars.', 'Test'],
   ['2.6.4', 'Home race', 'Tap Ka-Chow! on Home to race Flash Red and WagonR. Tap again or press Escape to stop.', 'Test'],
   ['2.6.3', 'Factory Bluetooth', 'Try Audio player → Link Bluetooth → Use Bluetooth, then request a sample title.', 'Test'],
-  ['2.6', 'Wi-Fi and updates', 'Tap Wi-Fi on Home or open Settings to explore recommended apps and update options.', 'Stable'],
+  ['2.6', 'Wi-Fi and updates', 'Tap Wi-Fi on Home or open Settings to explore recommended apps and update options.', 'Previous stable'],
   ['2.5', 'Theme shuffle', 'Try theme shuffle in Settings or see the connected and saved devices in Bluetooth.'],
   ['2.4', 'GitHub updates', 'Open Settings to explore the first in-app updater.'],
   ['2.3', 'Day and night', 'Select a car and switch between light and dark palettes.'],
@@ -27,7 +27,7 @@ const find = id => document.getElementById(id);
 for (const [version, name, , status] of versions) {
   const choice=document.createElement('a');
   choice.href='#'+version;
-  if(status==='Test' || status==='Latest test') choice.classList.add('test');
+  if(status==='Test') choice.classList.add('test');
   choice.innerHTML='<b>'+version+'</b> '+name+(status?'<small>'+status+'</small>':'');
   find('history').append(choice);
   const label=version+' · '+name+(status?' ('+status+')':'');
@@ -74,10 +74,12 @@ function show() {
   }
   const label='Quiet Drive '+version;
   document.title=label+' · '+name+' · Dashboard archive';
-  const test=status==='Latest test'||status==='Test';
-  find('kind').textContent=test?'Test simulation based on 2.6.':'Original '+version+' preview.';
+  const test=status==='Test';
+  const latest=status==='Latest stable';
+  find('kind').textContent=latest?'Stable '+version+' simulation.':
+    test?'Test simulation based on 2.6.':'Original '+version+' preview.';
   find('hint').textContent=hint;
-  find('download').textContent='Download '+version+(test?' · Test':'');
+  find('download').textContent='Download '+version+(test?' · Test':latest?' · Stable':'');
   find('notes').href=releases+'/tag/v'+version;
   const apk=releases+'/download/v'+version+'/QuietDrive-'+version;
   find('animated').href=apk+'.apk';

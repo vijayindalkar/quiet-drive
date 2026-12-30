@@ -1,10 +1,12 @@
 # Quiet Drive dashboard archive
 
-[Open the interactive archive](https://vijayindalkar.github.io/quiet-drive/) or [open stable 2.6](https://vijayindalkar.github.io/quiet-drive/#2.6). Select a release to change the preview, APK links and release notes. On a small screen, use the version picker above the dashboard.
+[Open the interactive archive](https://vijayindalkar.github.io/quiet-drive/) to try **2.6.10**, the latest stable release. [Download 2.6.10 from GitHub](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6.10) or [revisit 2.6, the previous stable release](https://vijayindalkar.github.io/quiet-drive/#2.6).
+
+Select a release to change the preview, APK links and release notes. On a small screen, use the version picker above the dashboard.
 
 The archive loads one dashboard at a time. All thirteen previews preceding 2.6.10 are unchanged. Versions 2.1 through 2.6 use the original browser previews byte for byte. The sandbox keeps each dashboard’s temporary settings separate. Four additional test releases have links in **Other test builds** because they shipped without an interactive preview.
 
-The test simulations from 2.6.3 to 2.6.10 use the 2.6 renderer and a local model of compatible factory controls. Open **Audio player → Link Bluetooth → Use Bluetooth**. Try **Stereo Bluetooth → Return to Quiet Drive**, then **Request title → Request once**. The sample title expires after 30 seconds. The page cannot connect to phones, validate an installation, play audio or make calls.
+The simulated previews from 2.6.3 to 2.6.10 use the 2.6 renderer and a local model of compatible factory controls. Open **Audio player → Link Bluetooth → Use Bluetooth**. Try **Stereo Bluetooth → Return to Quiet Drive**, then **Request title → Request once**. The sample title expires after 30 seconds. The page cannot connect to phones, validate an installation, play audio or make calls.
 
 ## Skip refresh and expressions
 

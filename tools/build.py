@@ -458,10 +458,10 @@ def main():
             preview = patch(timer, 'Quiet Drive 2.6.9 · Shuffle timer simulation', 'Quiet Drive 2.6.10 · Skip refresh simulation')
             preview = patch(preview, 'id="version">2.6.9<', 'id="version">2.6.10<')
             preview = browser_preview(preview)
-            write_preview('2.6.10', protect_script(tap_preview(skip_preview(preview))))
+            write_preview('2.6.10', protect_script(tap_preview(skip_preview(preview))), 'f4d7b7be5619398f1388c12d146dde138e5989c47dcdf1ec52fb45ebeeda71ad')
         if not target.is_file() or target.read_bytes() != data:
             target.write_bytes(data)
-    print('Verified six releases and generated test previews 2.6.3 through 2.6.10.')
+    print('Verified six releases and generated simulated previews 2.6.3 through 2.6.10.')
 
 
 if __name__ == '__main__':

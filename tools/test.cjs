@@ -25,6 +25,7 @@ async function main(){
     p.on('pageerror',e=>errors.push(e.message));
     p.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,160));});
     p.on('request',req=>{if(req.url().endsWith('.webp'))raceImages.push(req.url());if(!req.url().startsWith(root) && !req.url().startsWith('data:'))errors.push('Unexpected request '+req.url());});
+    const releases='https://github.com/vijayindalkar/quiet-drive/releases';
     const f=p.frameLocator('iframe');
     const one=sel=>f.locator(sel).first();
     const action=key=>one('[data-do="'+key+'"]').click();
@@ -35,9 +36,17 @@ async function main(){
       assert.equal(await p.locator('iframe').count(),1);
       assert.equal(await p.locator('#popout').getAttribute('href'),root+'previews/'+v+'.html');
       assert.equal(await p.locator('#picker').inputValue(),v);
-      assert((await p.locator('#animated').getAttribute('href')).endsWith('/v'+v+'/QuietDrive-'+v+'.apk'));
-      assert((await p.locator('#still').getAttribute('href')).endsWith('/v'+v+'/QuietDrive-'+v+'-Static.apk'));
-      assert((await p.locator('#notes').getAttribute('href')).endsWith('/tag/v'+v));
+      const apk=releases+'/download/v'+v+'/QuietDrive-'+v;
+      assert.equal(await p.locator('#animated').getAttribute('href'),apk+'.apk');
+      assert.equal(await p.locator('#still').getAttribute('href'),apk+'-Static.apk');
+      assert.equal(await p.locator('#notes').getAttribute('href'),releases+'/tag/v'+v);
+      const badge=v==='2.6.10'?'Latest stable':v==='2.6'?'Previous stable':v.startsWith('2.6.')?'Test':'';
+      const current=p.locator('#history a[aria-current=page]');
+      assert.equal(await current.getAttribute('href'),'#'+v);
+      assert.equal((await current.locator('small').allTextContents()).join(''),badge);
+      if(badge)assert((await p.locator('#picker option:checked').textContent()).endsWith('('+badge+')'));
+      assert.equal(await p.locator('#download').textContent(),'Download '+v+(badge==='Test'?' · Test':v==='2.6.10'?' · Stable':''));
+      if(v==='2.6.10')assert.equal(await p.locator('#kind').textContent(),'Stable 2.6.10 simulation.');
     }
     async function recommended(scope,version){
       const maps=version!=='2.6.7',termux=['2.6.9','2.6.10'].includes(version);
@@ -81,6 +90,15 @@ async function main(){
     await p.goto(root);
     assert.deepEqual(await p.locator('#history a b').evaluateAll(nodes=>nodes.slice(0,3).map(n=>n.textContent)),
       ['2.6.10','2.6.9','2.6.8']);
+    await verify('2.6.10');
+    for(const mode of ['static','animated']){
+      const suffix=mode==='static'?'-Static.apk':'.apk';
+      await action(mode);await action('settings');await action('updates');
+      assert.deepEqual(await f.locator('.dialog a').evaluateAll(links=>links.map(a=>a.href)),
+        [releases+'/latest/download/QuietDrive'+suffix,releases,releases+'/download/v2.6.10/QuietDrive-2.6.10'+suffix]);
+      await action('close');await action('back');
+    }
+    console.log('PASS stable default, both latest APK aliases and version-pinned reinstall links');
     const widths=[320,390,480,640,768,854,1024,1120,1310,1440,1600];
     for (const v of ['2.6.10','2.6.9','2.6.8','2.6.7','2.6.6','2.6.5','2.6.4','2.6.3','2.6','2.5','2.4','2.3','2.2','2.1']) {
       if(v!=='2.6.10') await p.locator('#history a[href="#'+v+'"]').click();
