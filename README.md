@@ -4,9 +4,11 @@ A lightweight Android launcher with offline controls for aftermarket car stereos
 
 ![Quiet Drive playing a sample track with the pearl WagonR](docs/wagon.webp)
 
-## Optional test build 2.6.1
+## Optional Bluetooth test build 2.6.2
 
-[Download the test build](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6.1) or use **Settings → Check for updates → Latest including tests** from 2.6. It adds a player choice when Stereo only is on and a [local launcher comparison](BLUETOOTH.md#compare-the-installed-launcher). The Bluetooth connection and factory audio routing still require a parked test. Stable downloads remain below.
+[Get 2.6.2](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6.2) or choose **Settings → Check for updates → Latest including tests** from 2.6 or 2.6.1. Stable downloads remain below.
+
+While parked, select the factory app in **Settings → Bluetooth app**. Open **Audio player → Link Bluetooth → Use Bluetooth** on supported systems. Tap **Stereo Bluetooth**, start music and use **Return to Quiet Drive** or Recent apps to come back. Quiet Drive keeps the current tab and makes no automatic playback request. The factory Back button may pause the phone. [Bluetooth setup and limitations](BLUETOOTH.md) explains how to test title changes and controls separately.
 
 ## Download Quiet Drive 2.6
 
@@ -39,7 +41,7 @@ Tap the **Wi-Fi** icon on Home to choose a network in Android. Hide it in **Sett
 
 The [Bluetooth link test](BLUETOOTH.md) from 2.5.1 is included in both editions. For a supported factory player, open **Settings → Bluetooth details**, turn off **Stereo only** and tap **Test BT link** while parked. It checks whether Android exposes playback controls, a track title, contacts and recent calls. Music may remain audible even when Android reports no player.
 
-Use the [parked audio test](SETUP.md#bluetooth-audio-test) to compare playback when switching apps. If playback pauses when you press Home, try **Settings → Bluetooth details → Stereo only**. This stops Quiet Drive’s usual player monitoring. Version 2.6 opens the factory player from either audio tab. In 2.6.1, choose **Open stereo** to keep this mode or **Use Quiet Drive** to restore the built-in tabs. The result depends on the stereo firmware.
+Use the [parked audio test](SETUP.md#bluetooth-audio-test) to compare playback when switching apps. If playback pauses when you press Home, try **Settings → Bluetooth details → Stereo only**. This stops Quiet Drive’s usual player monitoring. Version 2.6 opens the factory player from either audio tab. In 2.6.1 and 2.6.2, choose **Open stereo** to keep this mode or **Use Quiet Drive** to restore the built-in tabs. The result depends on the stereo firmware.
 
 ## First drive
 

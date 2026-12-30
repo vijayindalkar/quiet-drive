@@ -1,14 +1,14 @@
-# Building Quiet Drive 2.6.1
+# Building Quiet Drive 2.6.2
 
 Run these commands in the launcher folder. Neither build connects to a stereo.
 
 ```sh
 ./build.sh
 ./build.sh --static
-(cd dist && shasum -a 256 -c QuietDrive-2.6.1.apk.sha256 QuietDrive-2.6.1-Static.apk.sha256)
+(cd dist && shasum -a 256 -c QuietDrive-2.6.2.apk.sha256 QuietDrive-2.6.2-Static.apk.sha256)
 ```
 
-The signed outputs are `dist/QuietDrive-2.6.1.apk` and `dist/QuietDrive-2.6.1-Static.apk`. Both use `in.quietdrive.home`, version code 12 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
+The signed outputs are `dist/QuietDrive-2.6.2.apk` and `dist/QuietDrive-2.6.2-Static.apk`. Both use `in.quietdrive.home`, version code 13 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
 
 ## Tools
 
@@ -31,6 +31,8 @@ The 2.4 release build used Eclipse Temurin 21.0.13.1+2 for macOS ARM64, Android 
 0988cacad01b38a18a47bac14a0695f246bc76c1b06c0eeb8eb0dc825ab0c8e0  platform-35_r02.zip
 04e7f3a72044de4926fa038fa0e251a37bba1e1c3fb8beab6f8401bfd9eb4bf3  build-tools_r36_macosx.zip
 ```
+
+For this prerelease, upload the two versioned APKs and SHA256SUMS under tag `v2.6.2`. Mark it as a prerelease. Keep the stable download aliases on 2.6.
 
 ## Preserving app updates
 

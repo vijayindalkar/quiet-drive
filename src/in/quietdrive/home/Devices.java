@@ -32,19 +32,24 @@ final class Devices {
     static final class Entry {
         final String name,detail;
         final boolean connected,paired;
-        Entry(String name,boolean connected,boolean paired) {
+        private final int priority;
+        Entry(String name,boolean profile,boolean link,boolean data,boolean paired) {
             this.name=name;
-            this.connected=connected;
+            this.connected=profile||link||data;
             this.paired=paired;
-            detail=connected?"Connected":"Paired";
+            // A data connection is not evidence that this device supplies calls or music.
+            priority=profile?0:data?2:link?1:3;
+            detail=profile?"Connected":data?"Data link":link?"Connected":"Paired";
         }
     }
 
     private final Context context;
-    private final Runnable onChange;
+    private Runnable onChange;
+    private final BluetoothManager manager;
     private final BluetoothAdapter adapter;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Set<BluetoothDevice> links=new HashSet<>();
+    private final Set<BluetoothDevice> a2dp=new HashSet<>(),headset=new HashSet<>();
     private final Map<Integer,BluetoothProfile> profiles=new HashMap<>();
     private final Set<Integer> ready=new HashSet<>();
     private boolean registered;
@@ -56,12 +61,19 @@ final class Devices {
         context=ctx.getApplicationContext();
         this.onChange=onChange;
         BluetoothAdapter found=null;
+        BluetoothManager service=null;
         try {
-            BluetoothManager manager=(BluetoothManager)context.getSystemService(Context.BLUETOOTH_SERVICE);
-            if(manager!=null)found=manager.getAdapter();
+            service=(BluetoothManager)context.getSystemService(Context.BLUETOOTH_SERVICE);
+            if(service!=null)found=service.getAdapter();
         } catch(RuntimeException ignored) { /* Some vendor builds omit Android Bluetooth. */ }
+        manager=service;
         adapter=found;
     }
+
+    // Home can hear a connection before the device list opens. Only the visible
+    // device list needs a callback. stop() discards the foreground observation.
+    void setOnChange(Runnable callback){onChange=callback;}
+    private void changed(){if(onChange!=null)onChange.run();}
 
     static String permission() {
         return Build.VERSION.SDK_INT>=31?Manifest.permission.BLUETOOTH_CONNECT:Manifest.permission.BLUETOOTH;
@@ -92,9 +104,8 @@ final class Devices {
             } catch(RuntimeException ignored) { /* Paired list can still be available. */ }
         }
         if(!enabled()){releaseProfiles();return;}
-        if(listener!=null)return;
-        listener=new Listener();
-        if(Build.VERSION.SDK_INT>=28) {
+        if(listener==null)listener=new Listener();
+        if(audio==null && Build.VERSION.SDK_INT>=28) {
             try {
                 AudioManager service=(AudioManager)context.getSystemService(Context.AUDIO_SERVICE);
                 if(service!=null) {
@@ -104,9 +115,12 @@ final class Devices {
             } catch(RuntimeException ignored) { /* Some stereos expose only Bluetooth profiles. */ }
         }
         for(int id:new int[]{BluetoothProfile.A2DP,BluetoothProfile.HEADSET}) {
-            // Obtaining a local service proxy never initiates a connection to a peer.
-            try {adapter.getProfileProxy(context,listener,id);}
-            catch(RuntimeException ignored) { /* The firmware may omit individual profiles. */ }
+            // On refresh retry only local services that declined the last request.
+            // An accepted proxy request may still be waiting for a callback.
+            if(listener.requested.contains(id))continue;
+            try {
+                if(adapter.getProfileProxy(context,listener,id))listener.requested.add(id);
+            } catch(RuntimeException ignored) { /* The firmware may omit individual profiles. */ }
         }
     }
 
@@ -128,6 +142,8 @@ final class Devices {
             catch(RuntimeException ignored) { /* Audio service stopped. */ }
         }
         links.clear();
+        a2dp.clear();
+        headset.clear();
         ready.clear();
         for(Map.Entry<Integer,BluetoothProfile> entry:profiles.entrySet())close(entry.getKey(),entry.getValue());
         profiles.clear();
@@ -138,13 +154,14 @@ final class Devices {
     }
 
     private final class Listener implements BluetoothProfile.ServiceListener {
+        final Set<Integer> requested=new HashSet<>();
         @Override public void onServiceConnected(int id,BluetoothProfile proxy){
             main.post(()->{
                 if(listener!=this){close(id,proxy);return;}
                 BluetoothProfile old=profiles.put(id,proxy);
                 if(old!=null && old!=proxy)close(id,old);
                 ready.add(id);
-                onChange.run();
+                changed();
             });
         }
         @Override public void onServiceDisconnected(int id){
@@ -152,7 +169,7 @@ final class Devices {
                 if(listener!=this)return;
                 // Keep the proxy for closeProfileProxy at stop and possible rebind.
                 ready.remove(id);
-                onChange.run();
+                changed();
             });
         }
     }
@@ -160,22 +177,34 @@ final class Devices {
     private final BroadcastReceiver receiver=new BroadcastReceiver(){
         @Override @SuppressWarnings("deprecation")
         public void onReceive(Context ctx,Intent intent){
-            if(!registered)return;
+            if(!registered||intent==null)return;
             String action=intent.getAction();
-            if(BluetoothAdapter.ACTION_STATE_CHANGED.equals(action))start();
+            if(BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)||!enabled())start();
             // The adapter reports only the first and last profile connection across
             // all peers. Never infer the identity of any other connected devices.
             else if(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED.equals(action)){
                 int state=intent.getIntExtra(BluetoothAdapter.EXTRA_CONNECTION_STATE,-1);
                 if(state==BluetoothAdapter.STATE_CONNECTED)
                     firstPeer=intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
-                else if(state==BluetoothAdapter.STATE_DISCONNECTED)firstPeer=null;
+                else if(state==BluetoothAdapter.STATE_DISCONNECTED){
+                    firstPeer=null;
+                    a2dp.clear();
+                    headset.clear();
+                }
             }
             else if(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED.equals(action)
                     || BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED.equals(action)){
-                if(intent.getIntExtra(BluetoothProfile.EXTRA_STATE,-1)==BluetoothProfile.STATE_DISCONNECTED
-                        && firstPeer!=null && firstPeer.equals(intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)))
-                    firstPeer=null;
+                // Some radios send these events but have no working profile proxy.
+                // A call profile can close while a music connection remains open.
+                BluetoothDevice device=intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                if(device==null)return;
+                Set<BluetoothDevice> peers=BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED.equals(action)?a2dp:headset;
+                int state=intent.getIntExtra(BluetoothProfile.EXTRA_STATE,-1);
+                if(state==BluetoothProfile.STATE_CONNECTED)peers.add(device);
+                else if(state==BluetoothProfile.STATE_DISCONNECTED){
+                    peers.remove(device);
+                    if(device.equals(firstPeer))firstPeer=null;
+                }
             }
             else if(BluetoothDevice.ACTION_ACL_CONNECTED.equals(action)
                     || BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(action)){
@@ -184,10 +213,12 @@ final class Devices {
                 if(BluetoothDevice.ACTION_ACL_CONNECTED.equals(action))links.add(device);
                 else {
                     links.remove(device);
+                    a2dp.remove(device);
+                    headset.remove(device);
                     if(device.equals(firstPeer))firstPeer=null;
                 }
             }
-            onChange.run();
+            changed();
         }
     };
 
@@ -196,7 +227,7 @@ final class Devices {
         @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] devices){changed(devices);}
         private void changed(AudioDeviceInfo[] devices){
             if(audio==null || devices==null)return;
-            for(AudioDeviceInfo device:devices)if(bluetoothAudio(device)){onChange.run();return;}
+            for(AudioDeviceInfo device:devices)if(bluetoothAudio(device)){Devices.this.changed();return;}
         }
     };
     private static boolean bluetoothAudio(AudioDeviceInfo info) {
@@ -222,12 +253,31 @@ final class Devices {
         } catch(RuntimeException ignored) { /* Missing audio service or access withdrawn. */ }
     }
 
+    // BluetoothManager supports GATT roles only. Read existing bonded data links
+    // without scanning, initiating a connection or inferring a playback source.
+    private Set<BluetoothDevice> dataLinks(Set<BluetoothDevice> paired){
+        Set<BluetoothDevice> data=new HashSet<>();
+        if(listener==null||manager==null||paired.isEmpty())return data;
+        int[] connected={BluetoothProfile.STATE_CONNECTED};
+        for(int id:new int[]{BluetoothProfile.GATT,BluetoothProfile.GATT_SERVER}){
+            try{
+                for(BluetoothDevice peer:manager.getDevicesMatchingConnectionStates(id,connected))
+                    if(paired.contains(peer))data.add(peer);
+            }catch(RuntimeException unavailable){ /* Bluetooth LE or permission unavailable. */ }
+        }
+        return data;
+    }
+
     List<Entry> list() {
-        if(!enabled())return Collections.emptyList();
+        if(!enabled()){
+            if(!allowed())stop();
+            else releaseProfiles();
+            return Collections.emptyList();
+        }
         // A bond alone never proves a live link. ACL events only cover this observation
         // window. Public profile snapshots can also identify already-connected peers.
-        Set<BluetoothDevice> active=new HashSet<>(links);
-        if(firstPeer!=null)active.add(firstPeer);
+        Set<BluetoothDevice> active=new HashSet<>(a2dp);
+        active.addAll(headset);
         for(int id:ready) {
             try {active.addAll(profiles.get(id).getConnectedDevices());}
             catch(RuntimeException ignored) { /* Profile unavailable during a state change. */ }
@@ -236,7 +286,10 @@ final class Devices {
         try {paired.addAll(adapter.getBondedDevices());}
         catch(RuntimeException ignored) { /* Radio unavailable or access withdrawn. */ }
         addInputs(paired,active);
+        Set<BluetoothDevice> data=dataLinks(paired);
         Set<BluetoothDevice> known=new HashSet<>(active);
+        known.addAll(links);
+        if(firstPeer!=null)known.add(firstPeer);
         known.addAll(paired);
         List<Entry> items=new ArrayList<>();
         for(BluetoothDevice device:known) {
@@ -245,9 +298,11 @@ final class Devices {
             try {name=device.getName();}
             catch(RuntimeException ignored) { /* Unknown name. Never display an address. */ }
             if(name==null || name.trim().isEmpty())name="Bluetooth device";
-            items.add(new Entry(name.trim(),active.contains(device),paired.contains(device)));
+            items.add(new Entry(name.trim(),active.contains(device),links.contains(device)||device.equals(firstPeer),
+                data.contains(device),paired.contains(device)));
         }
-        Collections.sort(items,(a,b)->a.connected!=b.connected?(a.connected?-1:1):a.name.compareToIgnoreCase(b.name));
+        Collections.sort(items,(a,b)->a.priority!=b.priority?Integer.compare(a.priority,b.priority):
+            a.name.compareToIgnoreCase(b.name));
         return items;
     }
 }

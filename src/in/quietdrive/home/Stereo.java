@@ -31,11 +31,11 @@ final class Stereo {
     private Devices devices;
     private LinearLayout entries;
     private ScrollView deviceScroll;
-    private TextView deviceTitle;
+    private TextView deviceTitle,reported;
     private Button switchList;
     private boolean saved;
     private boolean running,dragging;
-    private Button manage,toggle,allow;
+    private Button manage,toggle,allow,sourceAction;
     private TextView song,artist,source,position,length;
     private SeekBar scrub;
 
@@ -49,13 +49,18 @@ final class Stereo {
     void resume(){
         if(running)return;
         running=true;
-        if(devices!=null){devices.start();updateList();}else media();
+        if(devices!=null){devices.setOnChange(this::updateList);devices.start();updateList();report();}
+        else{
+            if(sourceAction!=null)sourceAction.setEnabled(host.supportsPlayer());
+            media();
+        }
     }
     void stop(){
         running=false;
         main.removeCallbacks(tick);
-        if(song!=null)song.setSelected(false);
-        if(devices!=null){devices.stop();entries.removeAllViews();}
+        if(song!=null){song.setSelected(false);song.setText("");artist.setText("");source.setText("");}
+        if(reported!=null){reported.setVisibility(View.GONE);reported.setText("");}
+        if(devices!=null){devices.setOnChange(null);entries.removeAllViews();}
     }
     void permissionsChanged(){
         if(running&&devices!=null){devices.start();updateList();}
@@ -89,7 +94,7 @@ final class Stereo {
         catch(RuntimeException e){host.stock();}
     }
     private void devicesPage(){
-        devices=new Devices(host,this::updateList);
+        devices=host.devices();
         LinearLayout menu=box(true);add(root,menu,.355f);
         LinearLayout display=box(true);add(root,display,.645f);
         display.setPadding(px(16),0,0,0);
@@ -109,11 +114,20 @@ final class Stereo {
         switchList.setTextColor(host.palette.accent);
         heading.addView(switchList,-2,px(52));
         display.addView(heading,-1,px(68));
+        reported=label("",16,host.palette.detail,false);
+        reported.setVisibility(View.GONE);
+        display.addView(reported,-1,px(40));
         deviceScroll=new ScrollView(host);
         entries=box(true);deviceScroll.addView(entries,-1,-2);
         display.addView(deviceScroll,new LinearLayout.LayoutParams(-1,0,1));
         manage=host.button("Manage devices",this::manageDevices);
         display.addView(manage,-1,px(56));
+    }
+    void report(){
+        if(!running||reported==null)return;
+        String name=host.stereoReport();
+        reported.setVisibility(saved||name.isEmpty()?View.GONE:View.VISIBLE);
+        reported.setText(name.isEmpty()?"":"Stereo report (unverified)  ·  "+name);
     }
     private void showSaved(boolean value){
         saved=value;
@@ -133,6 +147,7 @@ final class Stereo {
         }
         boolean available=supported&&allowed&&devices.enabled();
         if(!available)saved=false;
+        report();
         deviceTitle.setText(saved?"Saved devices":"Connected now");
         switchList.setVisibility(available&&(saved||paired>0)?View.VISIBLE:View.GONE);
         switchList.setText(saved?"Connected ("+connected+")":"Saved ("+paired+")");
@@ -198,7 +213,13 @@ final class Stereo {
         add(keys,transport("Previous",KeyEvent.KEYCODE_MEDIA_PREVIOUS),1);
         add(keys,toggle,1.24f);add(keys,transport("Next",KeyEvent.KEYCODE_MEDIA_NEXT),1);
         add(left,keys,1.4f);
-        add(actions,host.button("Stereo Bluetooth",host::stock),1);
+        add(actions,host.button("Stereo Bluetooth",host::stockMusic),1);
+        if(host.supportsPlayer()){
+            sourceAction=host.button("Link Bluetooth",()->{
+                if(host.livePlayer())host.requestTitle();else host.chooseSource();
+            });
+            add(actions,sourceAction,1);
+        }
         add(actions,host.button("Equalizer",host::eq),1);
         allow=host.button("Song access",host::allowSongs);
         add(actions,allow,1);
@@ -207,8 +228,15 @@ final class Stereo {
         if(!running||song==null)return;
         Playback.Snapshot s=playback.snapshot();
         boolean limited=!s.allowed&&host.lowRamLimit();
-        source.setText(s.linked&&!s.active?"Bluetooth test  ·  No player control":s.active?(s.playing?"Playing":s.known?"Paused":"Player")+"  ·  "+s.player:"Bluetooth audio");
-        String title=!s.title.isEmpty()?s.title:s.active?"Title unavailable":limited?"Stereo player":
+        if(sourceAction!=null){
+            sourceAction.setVisibility(host.testingPlayer()||!sourceAction.isEnabled()?View.GONE:View.VISIBLE);
+            sourceAction.setText(host.livePlayer()?"Request title":"Link Bluetooth");
+            sourceAction.setTextColor(host.palette.accent);
+        }
+        if(s.reportedTitle)source.setText(s.active?"Stereo report  ·  Unverified":"Stereo report  ·  No controls");
+        else if(s.linked&&!s.active)source.setText(host.livePlayer()?"BT player  ·  No controls":"Bluetooth test  ·  No player control");
+        else source.setText(s.active?(s.playing?"Playing":s.known?"Paused":"Player")+"  ·  "+s.player:"Bluetooth audio");
+        String title=!s.title.isEmpty()?s.title:s.active?"Title unavailable":host.livePlayer()?"Waiting for Bluetooth":limited?"Stereo player":
             s.allowed?"Use stereo player":"Song access is off";
         // This panel has no live speed reader. If the owner uses OBD,
         // keep titles stationary away from Home until speed is known again.
@@ -224,9 +252,9 @@ final class Stereo {
             !s.active?"Android isn’t sharing a player. Use the music tab in Stereo Bluetooth for track controls.":
             "No artist information shared");
         toggle.setText(!s.known?"Play / pause":s.playing?"Pause":"Play");
-        allow.setText(s.allowed||limited?"Bluetooth details":"Song access");
+        allow.setText(s.allowed||limited||host.livePlayer()?"Bluetooth details":"Song access");
         allow.setOnClickListener(v->{
-            if(playback.snapshot().allowed||host.lowRamLimit())host.bluetoothDetails();
+            if(playback.snapshot().allowed||host.lowRamLimit()||host.livePlayer())host.bluetoothDetails();
             else host.allowSongs();
         });
         scrub.setEnabled(s.canSeek);

@@ -117,7 +117,7 @@ final class ThemeCheck {
             PackageInfo info=pm.getPackageInfo(BT,PackageManager.GET_ACTIVITIES);
             if(!system(info.applicationInfo))return "unknown";
             if(info.activities!=null)for(ActivityInfo activity:info.activities){
-                if(activity.enabled&&activity.exported&&"com.tw.bt.ATA2dpActivity".equals(activity.name))
+                if(activity.enabled&&activity.exported&&BluetoothLink.MUSIC.getClassName().equals(activity.name))
                     return "listed";
             }
             return "unlisted";

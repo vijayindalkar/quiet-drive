@@ -2,14 +2,17 @@ package in.quietdrive.home;
 
 import android.Manifest;
 import android.app.Application;
+import android.bluetooth.BluetoothA2dp;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothHeadset;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
 import android.content.Context;
 import android.content.Intent;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.os.Build;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -30,6 +33,7 @@ import org.robolectric.shadows.ShadowApplication;
 import org.robolectric.shadows.ShadowAudioManager;
 import org.robolectric.shadows.ShadowBluetoothAdapter;
 import org.robolectric.shadows.ShadowBluetoothDevice;
+import org.robolectric.shadows.ShadowBluetoothManager;
 import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.util.ReflectionHelpers;
 
@@ -45,6 +49,7 @@ public class DevicesTest {
     private Application app;
     private ShadowApplication permissions;
     private ShadowBluetoothAdapter radio;
+    private ShadowBluetoothManager bluetooth;
     private ShadowAudioManager audio;
     private BluetoothDevice phone;
     private Devices devices;
@@ -56,6 +61,7 @@ public class DevicesTest {
         permissions.grantPermissions(Manifest.permission.BLUETOOTH);
         audio = Shadow.extract((AudioManager) app.getSystemService(Context.AUDIO_SERVICE));
         BluetoothManager manager = (BluetoothManager) app.getSystemService(Context.BLUETOOTH_SERVICE);
+        bluetooth = Shadow.extract(manager);
         radio = Shadow.extract(manager.getAdapter());
         radio.setState(BluetoothAdapter.STATE_ON);
         radio.setProfileProxy(BluetoothProfile.A2DP, null); // No profile service by default.
@@ -77,6 +83,11 @@ public class DevicesTest {
     }
     private void send(String action) {
         app.sendBroadcast(new Intent(action).putExtra(BluetoothDevice.EXTRA_DEVICE, phone));
+        ShadowLooper.idleMainLooper();
+    }
+    private void profile(String action, int state) {
+        app.sendBroadcast(new Intent(action).putExtra(BluetoothProfile.EXTRA_STATE, state)
+                .putExtra(BluetoothDevice.EXTRA_DEVICE, phone));
         ShadowLooper.idleMainLooper();
     }
     private static AudioDeviceInfo route(int type, String address) {
@@ -132,6 +143,92 @@ public class DevicesTest {
         assertPairedOnly();
     }
 
+    @Test public void positiveProfileEventsWorkWithoutAclOrProxyAndDisconnectIndependently() {
+        devices.start();
+        profile(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED, BluetoothProfile.STATE_CONNECTING);
+        assertPairedOnly();
+        profile(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED, BluetoothProfile.STATE_CONNECTED);
+        assertPhoneFirstAndConnected();
+        profile(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED, BluetoothProfile.STATE_CONNECTED);
+        profile(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED, BluetoothProfile.STATE_DISCONNECTED);
+        assertPhoneFirstAndConnected();
+        profile(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED, BluetoothProfile.STATE_DISCONNECTED);
+        assertPairedOnly();
+        profile(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED, BluetoothProfile.STATE_CONNECTED);
+        assertPhoneFirstAndConnected();
+        send(BluetoothDevice.ACTION_ACL_DISCONNECTED);
+        assertPairedOnly();
+    }
+
+    @Test public void foregroundObserverTracksBeforeOpeningListAndDropsPreviousView() {
+        devices.setOnChange(null);
+        devices.start();
+        send(BluetoothDevice.ACTION_ACL_CONNECTED);
+        assertEquals(0, changes);
+        devices.setOnChange(() -> changes++);
+        devices.start();
+        assertPhoneFirstAndConnected();
+        send(BluetoothDevice.ACTION_ACL_DISCONNECTED);
+        assertEquals(1, changes);
+        devices.setOnChange(null);
+        profile(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED, BluetoothProfile.STATE_CONNECTED);
+        assertEquals(1, changes);
+        assertPhoneFirstAndConnected();
+        devices.stop();
+        devices.start();
+        assertPairedOnly();
+    }
+
+    @Test public void revokedPermissionDropsEarlierEventsEvenIfRestoredLater() {
+        devices.start();
+        profile(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED, BluetoothProfile.STATE_CONNECTED);
+        assertPhoneFirstAndConnected();
+        permissions.denyPermissions(Devices.permission());
+        assertTrue(devices.list().isEmpty());
+        permissions.grantPermissions(Devices.permission());
+        devices.start();
+        assertPairedOnly();
+    }
+
+    @Test public void existingBondedGattLinksAreDistinctAndNeverDisplaceAudioProfiles() {
+        BluetoothDevice other = peer("02:00:00:00:00:02", "Alpha phone");
+        BluetoothDevice stranger = peer("02:00:00:00:00:03", "Other peripheral");
+        bluetooth.addDevice(BluetoothProfile.GATT, BluetoothProfile.STATE_CONNECTED, other);
+        bluetooth.addDevice(BluetoothProfile.GATT_SERVER, BluetoothProfile.STATE_CONNECTED, other);
+        bluetooth.addDevice(BluetoothProfile.GATT, BluetoothProfile.STATE_CONNECTED, stranger);
+        bluetooth.addDevice(BluetoothProfile.GATT, BluetoothProfile.STATE_CONNECTING, phone);
+        devices.start();
+        List<Devices.Entry> entries=devices.list();
+        assertEquals(2,entries.size());
+        assertEquals("Alpha phone",entries.get(0).name);
+        assertEquals("Data link",entries.get(0).detail);
+        assertTrue(entries.get(0).connected);
+        assertFalse(entries.get(1).connected);
+        profile(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED,BluetoothProfile.STATE_CONNECTED);
+        bluetooth.addDevice(BluetoothProfile.GATT_SERVER,BluetoothProfile.STATE_CONNECTED,phone);
+        entries=devices.list();
+        assertEquals(2,entries.size());
+        assertEquals("Zeta phone",entries.get(0).name);
+        assertEquals("Connected",entries.get(0).detail);
+        assertEquals("Data link",entries.get(1).detail);
+        devices.stop();
+        assertPairedOnly();
+        ShadowBluetoothManager.reset();
+        devices.start();
+        assertPairedOnly();
+    }
+
+    @Test public void refreshRetriesDeclinedProxyWithoutDuplicatingAcceptedRequests() {
+        devices.start();
+        assertPairedOnly();
+        withActiveProfile();
+        devices.start();
+        devices.start();
+        ShadowLooper.idleMainLooper();
+        assertPhoneFirstAndConnected();
+        assertEquals(1,changes);
+    }
+
     @Test public void existingAudioProfileCountsEvenWithoutAnAclBroadcast() {
         withActiveProfile();
         devices.start();
@@ -144,6 +241,7 @@ public class DevicesTest {
     }
 
     @Test public void connectedInputBeforeOpeningAndRemovalWhileOpen() {
+        org.junit.Assume.assumeTrue(Build.VERSION.SDK_INT>=28); // AudioDeviceInfo.getAddress
         AudioDeviceInfo input = route(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, phone.getAddress());
         audio.setInputDevices(Collections.singletonList(input));
         devices.start();
@@ -162,6 +260,7 @@ public class DevicesTest {
     }
 
     @Test public void outputsNamesOtherInputsAndUnknownAddressesCannotIdentifyThePhone() {
+        org.junit.Assume.assumeTrue(Build.VERSION.SDK_INT>=28); // AudioDeviceInfo.getAddress
         audio.setOutputDevices(Collections.singletonList(route(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, phone.getAddress())));
         audio.setInputDevices(Arrays.asList(route(AudioDeviceInfo.TYPE_BUILTIN_MIC, phone.getAddress()),
                 route(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, phone.getName()),
@@ -172,6 +271,7 @@ public class DevicesTest {
     }
 
     @Test public void redactedAudioAddressCannotCountAsAnActiveLink() {
+        org.junit.Assume.assumeTrue(Build.VERSION.SDK_INT>=28); // AudioDeviceInfo.getAddress
         String hidden = "02:00:00:00:00:00";
         radio.setBondedDevices(Collections.singleton(peer(hidden, "Hidden phone")));
         audio.setInputDevices(Collections.singletonList(route(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, hidden)));

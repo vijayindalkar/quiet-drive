@@ -1,11 +1,14 @@
 package in.quietdrive.home;
 
+import android.bluetooth.BluetoothAdapter;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.ResolveInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
@@ -13,21 +16,28 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
-/** Parked diagnostic for a selected, preinstalled Topway Bluetooth app.
+/** Foreground player and parked diagnostic for a selected, preinstalled Topway Bluetooth app.
  * Keep the baseline free of new media sessions until both samples are complete.
  * Optional ID3 broadcasts are untrusted display text, never a control channel.
  */
 final class BluetoothLink {
     static final String FACTORY="com.tw.bt", ANDROID="com.android.bluetooth";
+    static final ComponentName MUSIC=new ComponentName(FACTORY,FACTORY+".ATA2dpActivity");
     static final String ASK="com.unisound.intent.action.GET_ID3_INFO";
     static final String REPLY="com.unisound.intent.action.SEND_ID3_INFO";
+    // Unauthenticated stereo display signals. Never used for routing or pairing.
+    static final String CONNECTED="net.easyconn.bt.connected", CLOSED="net.easyconn.bt.closed";
+    static final String DISCONNECTED="com.android.bt.disconnected";
     private final Context context;
     private final Playback playback;
     private final Runnable change;
     private final StereoBrowser browser;
     private final Handler main=new Handler(Looper.getMainLooper());
     private BroadcastReceiver receiver;
-    private boolean running,ready;
+    private boolean running,ready,live;
+    private String reportedPhone="";
+    private final Runnable forgetPhone=this::forgetPhone;
+    private void forgetPhone(){reportedPhone="";change.run();}
     private String song="Off",title="",artist="";
     private final Runnable stale=()->{
         title=artist="";
@@ -48,6 +58,16 @@ final class BluetoothLink {
             return app.enabled && (app.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0;
         }catch(PackageManager.NameNotFoundException|RuntimeException unavailable){return false;}
     }
+    static boolean musicAvailable(Context context){
+        try{
+            ActivityInfo activity=context.getPackageManager().getActivityInfo(MUSIC,0);
+            return activity.enabled&&activity.exported&&activity.applicationInfo!=null
+                    &&activity.applicationInfo.enabled&&FACTORY.equals(activity.packageName)
+                    &&(activity.applicationInfo.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0
+                    &&(activity.permission==null||activity.permission.isEmpty()
+                    ||context.checkSelfPermission(activity.permission)==PackageManager.PERMISSION_GRANTED);
+        }catch(PackageManager.NameNotFoundException|RuntimeException absent){return false;}
+    }
     static boolean bluetooth(String pkg){return FACTORY.equals(pkg)||ANDROID.equals(pkg);}
 
     // Service declarations describe firmware capabilities, never a paired or connected phone.
@@ -58,6 +78,11 @@ final class BluetoothLink {
             PackageInfo p=pm.getPackageInfo(FACTORY,0);
             result.append("Bluetooth app    ").append(p.versionName).append("  ·  build ").append(p.versionCode).append("\n");
         }catch(PackageManager.NameNotFoundException|RuntimeException ignored){}
+        // A public shortcut, button receiver and a browser are separate capabilities.
+        // Ask PackageManager only. Do not start anything or send a probe.
+        result.append("Factory music screen    ").append(musicAvailable(c)?"Available":"Not found")
+                .append("\nFactory media buttons    ").append(declaration(pm,false))
+                .append("    Browser    ").append(declaration(pm,true)).append("\n");
         try{
             ServiceInfo[] services=pm.getPackageInfo(ANDROID,PackageManager.GET_SERVICES).services;
             result.append("Android services listed    Audio ").append(listed(services,"A2dpSinkService"))
@@ -68,6 +93,18 @@ final class BluetoothLink {
         }
         return result.toString();
     }
+    private static String declaration(PackageManager pm,boolean browser){
+        try{
+            String action=browser?android.service.media.MediaBrowserService.SERVICE_INTERFACE:Intent.ACTION_MEDIA_BUTTON;
+            Intent filter=new Intent(action).setPackage(FACTORY);
+            for(ResolveInfo item:browser?pm.queryIntentServices(filter,0):pm.queryBroadcastReceivers(filter,0)){
+                android.content.pm.ComponentInfo info=browser?item.serviceInfo:item.activityInfo;
+                if(info!=null&&FACTORY.equals(info.packageName)&&info.enabled&&info.exported
+                        &&info.applicationInfo!=null&&info.applicationInfo.enabled)return "Listed";
+            }
+            return "Unlisted";
+        }catch(RuntimeException unavailable){return "Unknown";}
+    }
     private static String listed(ServiceInfo[] services,String end){
         if(services!=null)for(ServiceInfo s:services){
             if(s!=null&&s.enabled&&s.name!=null&&s.name.endsWith("."+end))return "yes";
@@ -77,7 +114,11 @@ final class BluetoothLink {
 
     boolean running(){return running;}
     boolean ready(){return ready;}
+    boolean live(){return live;}
+    boolean testing(){return running&&!live;}
+    String phone(){return reportedPhone;}
     String status(){
+        if(live)return "Browser    "+browser.status()+"    Song signal    "+song;
         return "Browser    "+(ready?browser.status():"Waiting for comparison")
             +"    Song signal    "+song+"\nNotification    "+ReturnShortcut.testStatus();
     }
@@ -86,44 +127,101 @@ final class BluetoothLink {
         running=true;
         main.postDelayed(()->{stop();change.run();},120000);
         if(!requestSong)return;
+        listen();
+        // One request only, and only if the parked test explicitly opted in.
+        main.postDelayed(()->{
+            if(testing()&&"Listening".equals(song))requestSong();
+        },6000);
+    }
+
+    // A separate, opt-in foreground link. No outgoing track requests on start or resume.
+    void startLive(){
+        if(live)return;
+        stop();
+        live=ready=running=true;
+        listen();
+        browser.start();
+        update();
+    }
+    void requestSong(){
+        if(!running||receiver==null)return;
+        try{
+            context.sendBroadcast(new Intent(ASK).setPackage(FACTORY));
+            song="Requested";
+        }catch(RuntimeException blocked){song="Blocked";}
+        update();
+    }
+    private void listen(){
         song="Listening";
         receiver=new BroadcastReceiver(){
             @Override public void onReceive(Context c,Intent i){
-                if(this!=receiver||!running||i==null||!REPLY.equals(i.getAction()))return;
+                if(this!=receiver||!running||i==null)return;
                 try{
-                    if(!i.hasExtra("musicTitle"))return;
-                    String name=clean(i.getStringExtra("musicTitle"));
-                    String by=clean(i.getStringExtra("musicArtist"));
-                    main.removeCallbacks(stale);
-                    if(!name.isEmpty())main.postDelayed(stale,8000);
-                    if(name.equals(title)&&by.equals(artist)&&!title.isEmpty())return;
-                    title=name;
-                    artist=name.isEmpty()?"":by;
-                    song=name.isEmpty()?"Empty":"Title seen";
-                    update();
+                    String action=i.getAction();
+                    if(REPLY.equals(action)){
+                        if(!i.hasExtra("musicTitle"))return;
+                        String name=clean(i.getStringExtra("musicTitle"));
+                        String by=name.isEmpty()?"":clean(i.getStringExtra("musicArtist"));
+                        main.removeCallbacks(stale);
+                        if(!name.isEmpty())main.postDelayed(stale,live?30000:8000);
+                        if(name.equals(title)&&by.equals(artist)&&"Title seen".equals(song))return;
+                        title=name;
+                        artist=by;
+                        song=name.isEmpty()?"Empty":"Title seen";
+                        update();
+                    }else if(live&&CONNECTED.equals(action)){
+                        String value="";
+                        Object names=i.getExtras()==null?null:i.getExtras().get("name");
+                        if(names instanceof String)value=(String)names;
+                        else if(names instanceof String[]&&((String[])names).length==1)value=((String[])names)[0];
+                        value=clean(value);
+                        if(value.length()>64||value.matches("[+() .0-9-]{6,}")
+                                ||value.matches("(?i)([0-9a-f]{2}[:-]){5}[0-9a-f]{2}|[0-9a-f]{12}"))value="";
+                        main.removeCallbacks(forgetPhone);
+                        if(!value.isEmpty())main.postDelayed(forgetPhone,30000);
+                        if(!value.equals(reportedPhone)){
+                            boolean changeOfPhone=!reportedPhone.isEmpty();
+                            reportedPhone=value;
+                            if(changeOfPhone)clearText();
+                            else change.run(); // A first label can arrive after the song.
+                        }
+                    }else if(live&&(CLOSED.equals(action)||DISCONNECTED.equals(action)
+                            ||(BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)
+                            &&i.getIntExtra(BluetoothAdapter.EXTRA_STATE,-1)==BluetoothAdapter.STATE_OFF))){
+                        main.removeCallbacks(forgetPhone);
+                        reportedPhone="";
+                        clearText();
+                    }
                 }catch(RuntimeException malformed){ /* Ignore malformed vendor extras. */ }
             }
         };
         try{
             IntentFilter filter=new IntentFilter(REPLY);
+            if(live){
+                filter.addAction(CONNECTED);
+                filter.addAction(CLOSED);
+                filter.addAction(DISCONNECTED);
+                filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
+            }
             if(Build.VERSION.SDK_INT>=33)context.registerReceiver(receiver,filter,Context.RECEIVER_EXPORTED);
             else context.registerReceiver(receiver,filter);
-        }catch(RuntimeException blocked){receiver=null;song="Blocked";return;}
-        // A single request to the selected app after it opens. Never poll or send music commands.
-        main.postDelayed(()->{
-            if(!running||receiver==null||!"Listening".equals(song))return;
-            try{context.sendBroadcast(new Intent(ASK).setPackage(FACTORY));song="No reply";}
-            catch(RuntimeException blocked){song="Blocked";}
-            update();
-        },6000);
+        }catch(RuntimeException blocked){receiver=null;song="Blocked";}
+    }
+    private void clearText(){
+        main.removeCallbacks(stale);
+        title=artist="";
+        song="Listening";
+        update();
     }
     private static String clean(String input){
         if(input==null)return "";
-        String s=input.substring(0,Math.min(input.length(),140));
+        int count=Math.min(140,input.length());
+        if(count>0&&Character.isHighSurrogate(input.charAt(count-1)))count--;
+        String s=input.substring(0,count);
         return s.replaceAll("[\\p{Cc}\\p{Cf}]"," ").trim();
     }
     void afterComparison(){
-        if(!running)return;
+        if(!testing())return;
         main.removeCallbacksAndMessages(null);
         if(!title.isEmpty())main.postDelayed(stale,8000);
         ready=true;
@@ -142,7 +240,8 @@ final class BluetoothLink {
         }
         browser.stop();
         if(ready)playback.unlink();
-        ready=running=false;
+        ready=running=live=false;
+        reportedPhone="";
         title=artist="";
         song="Off";
     }

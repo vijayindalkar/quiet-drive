@@ -73,6 +73,35 @@ public class ThemeCheckTest {
         assertEquals(broadcasts,org.robolectric.Shadows.shadowOf(app).getBroadcastIntents().size());
         return out;
     }
+    @Test public void factoryReportSeparatesDeclaredReceiversFromBrowserAndDoesNotProbe(){
+        String pkg=BluetoothLink.FACTORY;
+        PackageInfo record=install(pkg,"1",false);
+        record.applicationInfo.flags=ApplicationInfo.FLAG_SYSTEM;
+        Intent keys=new Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg);
+        Intent browser=new Intent(android.service.media.MediaBrowserService.SERVICE_INTERFACE).setPackage(pkg);
+        int broadcasts=org.robolectric.Shadows.shadowOf(app).getBroadcastIntents().size();
+        String prefix="Factory media buttons    ";
+        assertTrue(BluetoothLink.report(app).contains(prefix+"Unlisted    Browser    Unlisted"));
+        ResolveInfo item=new ResolveInfo();
+        ActivityInfo receiver=item.activityInfo=new ActivityInfo();
+        receiver.applicationInfo=record.applicationInfo;
+        receiver.enabled=receiver.exported=true;
+        receiver.packageName=pkg;receiver.name=pkg+".Keys";
+        pm.addResolveInfoForIntent(keys,item);
+        assertTrue(BluetoothLink.report(app).contains(prefix+"Listed    Browser    Unlisted"));
+        for(boolean exported:new boolean[]{false,true}){
+            ResolveInfo result=new ResolveInfo();
+            android.content.pm.ServiceInfo service=result.serviceInfo=new android.content.pm.ServiceInfo();
+            service.packageName=pkg;service.name=pkg+(exported?".Public":".Private");
+            service.applicationInfo=record.applicationInfo;
+            service.enabled=true;service.exported=exported;
+            pm.addResolveInfoForIntent(browser,result);
+            assertTrue(BluetoothLink.report(app).contains(prefix+"Listed    Browser    "+(exported?"Listed":"Unlisted")));
+        }
+        assertNull(org.robolectric.Shadows.shadowOf(app).getNextStartedActivity());
+        assertNull(org.robolectric.Shadows.shadowOf(app).getNextStartedService());
+        assertEquals(broadcasts,org.robolectric.Shadows.shadowOf(app).getBroadcastIntents().size());
+    }
     @Test public void missingOrPrivateShortcutIsUnavailable(){
         launcher(install("test.hidden",VERSION,true),"Hidden","Theme",false);
         assertTrue(report().contains("Theme unavailable"));
