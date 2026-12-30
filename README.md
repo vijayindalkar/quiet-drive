@@ -4,11 +4,13 @@ A lightweight Android launcher with offline controls for aftermarket car stereos
 
 ![Quiet Drive playing a sample track with the pearl WagonR](docs/wagon.webp)
 
-## Optional Bluetooth test build 2.6.3
+## Ka-Chow! on Home · 2.6.4 test build
 
-[Get 2.6.3](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6.3) or choose **Settings → Check for updates → Latest including tests** from 2.6, 2.6.1 or 2.6.2. Stable downloads remain below.
+[Try the interactive dashboard](https://vijayindalkar.github.io/quiet-drive/#2.6.4). While parked, tap the amber **Ka-Chow!** button between **Audio player** and **Wi-Fi**. Flash Red and WagonR race once, then your dashboard returns. Tap again or press Back to stop early. Static and reduced motion show a still. The race is silent and leaves the media controls available.
 
-Quiet Drive can control two verified T3 p1 Bluetooth 1.0 builds directly from Home and Audio player. While parked, select the factory app under **Settings → Bluetooth app** and choose **Audio player → Link Bluetooth → Use Bluetooth**. Look for **Factory controls**. Start music in **Stereo Bluetooth** and switch back through the silent **Return to Quiet Drive** notification or Recent apps. The factory Back button can close the audio source. Quiet Drive sends no playback commands on return. [Setup and testing](BLUETOOTH.md) covers supported players, the optional title request and how to check speaker output.
+[Get 2.6.4](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6.4) or choose **Settings → Check for updates → Latest including tests** from 2.6 through 2.6.3. Stable downloads remain below.
+
+This build retains the optional 2.6.3 factory controls for two recognized T3 p1 Bluetooth 1.0 builds. Test speaker output on your own stereo. While parked, select the factory app under **Settings → Bluetooth app** and choose **Audio player → Link Bluetooth → Use Bluetooth**. Look for **Factory controls**. Start music in **Stereo Bluetooth** and switch back through the silent **Return to Quiet Drive** notification or Recent apps. The factory Back button can close the audio source. Quiet Drive sends no playback commands on return. [Setup and testing](BLUETOOTH.md) covers supported players, the optional title request and how to check speaker output.
 
 ## Download Quiet Drive 2.6
 

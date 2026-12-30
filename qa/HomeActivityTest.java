@@ -65,7 +65,7 @@ import static org.junit.Assert.*;
 @ConscryptMode(ConscryptMode.Mode.OFF)
 public class HomeActivityTest {
     private static final String[] CONTROLS = {"Bluetooth", "Settings", "Equalizer",
-        "Previous track", "Play or pause", "Next track", "All apps", "Home", "Audio player", "Themes", "Wi-Fi"};
+        "Previous track", "Play or pause", "Next track", "All apps", "Home", "Audio player", "Themes", "Wi-Fi", "Ka-Chow!"};
     private HomeActivity app;
     private ActivityController<HomeActivity> controller;
     private SharedPreferences prefs;

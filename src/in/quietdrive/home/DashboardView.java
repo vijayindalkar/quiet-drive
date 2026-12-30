@@ -45,7 +45,7 @@ final class DashboardView extends ViewGroup {
     private void showMotion(){
         if(!CarMotion.ENABLED)return;
         removeCallbacks(repeat);
-        if(!sceneAvailable||!motion||!frames.theme.hasGesture()||!isAttachedToWindow()||!isShown()||!animatable())return;
+        if(race!=null||!sceneAvailable||!motion||!frames.theme.hasGesture()||!isAttachedToWindow()||!isShown()||!animatable())return;
         frames.start();
         postDelayed(repeat,Dashboard.INTERVAL);
     }
@@ -57,6 +57,7 @@ final class DashboardView extends ViewGroup {
         boolean blocked=hasSpeed&&kmh!=0;
         hasSpeed=enabled;kmh=value;speedLabel=status;
         if(hasSpeed&&kmh!=0){
+            clearRace();
             removeCallbacks(repeat);
             if(frames!=null)frames.stop();
             if(intro!=null){intro.removeAllListeners();intro.cancel();intro=null;progress=1;}
@@ -191,7 +192,52 @@ final class DashboardView extends ViewGroup {
         });
         intro.start();
     }
+    // A single tap owns one short local overlay. No audio focus or media keys.
+    private KaChow race;
+    private long raceStarted;
+    private boolean raceMoves;
+    private static final int RACE_MS=2850, STILL_MS=1800;
+    private final Runnable advanceRace=()->{
+        if(race==null)return;
+        long elapsed=SystemClock.uptimeMillis()-raceStarted;
+        int duration=raceMoves?RACE_MS:STILL_MS;
+        if(elapsed>=duration||(raceMoves&&!animatable())){stopRace();return;}
+        invalidate();
+        scheduleRaceFrame(duration-elapsed);
+    };
+    private void scheduleRaceFrame(long left){
+        postDelayed(advanceRace,raceMoves?Math.min(left,33):left);
+    }
+    boolean toggleRace(){
+        if(stopRace())return true;
+        if(hasSpeed&&kmh!=0)return false;
+        if(suspended||section!=Dashboard.HOME_TAB||!isAttachedToWindow()||getWindowVisibility()!=VISIBLE)return true;
+        cancelAutomatic();
+        if(intro!=null){intro.cancel();intro=null;progress=1;}
+        removeCallbacks(repeat);
+        if(frames!=null)frames.stop();
+        race=new KaChow(getContext());
+        raceMoves=motion&&animatable();
+        raceStarted=SystemClock.uptimeMillis();
+        scheduleRaceFrame(raceMoves?RACE_MS:STILL_MS);
+        invalidate();
+        return true;
+    }
+    private void clearRace(){
+        if(race==null)return;
+        removeCallbacks(advanceRace);
+        race=null;
+        invalidate();
+    }
+    boolean stopRace(){
+        if(race==null)return false;
+        clearRace();
+        if(sceneAvailable&&motion&&animatable()&&frames.theme.hasGesture())
+            postDelayed(repeat,Dashboard.INTERVAL);
+        return true;
+    }
     void settle() {
+        clearRace();
         suspended=true;
         removeCallbacks(repeat);
         removeCallbacks(refresh);
@@ -204,6 +250,7 @@ final class DashboardView extends ViewGroup {
     }
     @Override protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);
+        if(visibility!=VISIBLE)clearRace();
         if(!shown||suspended)return;
         if(visibility!=VISIBLE) {
             removeCallbacks(repeat);removeCallbacks(refresh);
@@ -225,12 +272,25 @@ final class DashboardView extends ViewGroup {
         drawing.scroll=motion&&animatable()?now-scrollAt:-1;
         drawing.next=Long.MAX_VALUE;
         drawing.glows=0;
+        layout.stageOnly=race!=null;
         layout.wave(drawing,progress);
         if(!suspended&&getWindowVisibility()==VISIBLE){
             long delay=Math.min(ticking&&layout.elapsed<music.duration?1000L:Long.MAX_VALUE,drawing.next);
             if(delay<Long.MAX_VALUE)postDelayed(refresh,delay);
         }
         if(!layout.showCar)c.drawRect(0,0,getWidth(),getHeight(),edge);
+        if(race!=null){
+            int top=layout.headerHeight;
+            int bottom=layout.boxes[transport?Dashboard.PLAY:Dashboard.APPS].y;
+            if(bottom>top){
+                int save=c.save();
+                c.clipRect(0,top,getWidth(),bottom);
+                c.translate(0,top);
+                float phase=raceMoves?Math.min(1,(now-raceStarted)/(float)RACE_MS):.5f;
+                race.draw(c,getWidth(),bottom-top,phase);
+                c.restoreToCount(save);
+            }
+        }
         layout.dock(drawing);
         drawing.c=null;
     }

@@ -21,7 +21,13 @@ The **Wi-Fi** icon on Home opens Android’s Wi-Fi chooser or settings. Enter pa
 
 **Settings → Recommended apps** lists [Tanmay’s four recommendations](https://github.com/mrtanmaypandey/car-home/blob/v1.5.0/README.md#recommended-apps). Tap **Open** for an installed app, or **GitHub** to review its publisher and release assets. Choose [NewPipe](https://github.com/TeamNewPipe/NewPipe/releases/latest) for video while parked, [Metrolist](https://github.com/MetrolistGroup/Metrolist/releases/latest) for streaming, [Auxio](https://github.com/OxygenCobalt/Auxio/releases/latest) for local music, or [LocalSend](https://github.com/localsend/localsend/releases/latest) to transfer files on the same network. These apps are optional and update independently.
 
-## Bluetooth player in 2.6.3
+## Try Ka-Chow! on Home in 2.6.4
+
+While parked, tap **Ka-Chow!** next to **Audio player**. Animated runs a single silent race for just under three seconds. Static and reduced motion show a still. Tap the button again or press Back to dismiss it. Your theme and playback controls stay in place. No Bluetooth setup is needed to try it.
+
+With OBD speed enabled, the race requires a fresh zero reading and stops if that changes. With OBD off, the app cannot detect movement. Use the button only while parked.
+
+## Bluetooth player in 2.6.4
 
 Choose the factory player under **Settings → Bluetooth app** first. Keep **Stereo only** off. On a supported system, tap **Audio player → Link Bluetooth → Use Bluetooth**. To switch back to local Android players, tap **Settings → Bluetooth details → BT player On**. This mode starts off and resets when you choose a different Bluetooth app or enable Stereo only.
 

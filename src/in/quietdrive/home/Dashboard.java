@@ -73,8 +73,8 @@ final class Dashboard {
         new Palette(THEMES[10],0xffedf7df,0xff395d16,0xff762689),
         new Palette(THEMES[11],0xffe3faf7,0xff035961,0xff9e224d)};
     final Palette palette;
-    static final int BLUETOOTH=0, SETTINGS=1, EQUALIZER=2, PREV=3, PLAY=4, NEXT=5, APPS=6, HOME_TAB=7, PLAYER=8, THEME=9, WIFI=10;
-    static final String[] NAMES={"Bluetooth","Settings","Equalizer","Previous track","Play or pause","Next track","All apps","Home","Audio player","Themes","Wi-Fi"};
+    static final int BLUETOOTH=0, SETTINGS=1, EQUALIZER=2, PREV=3, PLAY=4, NEXT=5, APPS=6, HOME_TAB=7, PLAYER=8, THEME=9, WIFI=10, KA_CHOW=11;
+    static final String[] NAMES={"Bluetooth","Settings","Equalizer","Previous track","Play or pause","Next track","All apps","Home","Audio player","Themes","Wi-Fi","Ka-Chow!"};
     static final int DURATION=8600;
     static final int INTERVAL=10000; // Start to start, including the animation.
     int section=HOME_TAB;
@@ -89,7 +89,7 @@ final class Dashboard {
     static boolean inHeader(int key){
         return key==HOME_TAB||key==PLAYER||key==BLUETOOTH||key==SETTINGS||key==THEME;
     }
-    float scale(int key){return inHeader(key)||key==WIFI?navUnit:u;}
+    float scale(int key){return inHeader(key)||key==WIFI||key==KA_CHOW?navUnit:u;}
     final float navUnit;
     final int headerHeight;
     static final class Box {
@@ -128,12 +128,14 @@ final class Dashboard {
         float center=w/2;
         navUnit=Math.min(w/1024f,h/480f);
         float n=navUnit,navY=portrait?64*n:top;
-        boxes[HOME_TAB]=new Box(120*n,navY,160*n,88*n);
-        boxes[BLUETOOTH]=new Box(312*n,navY,208*n,88*n);
-        boxes[PLAYER]=new Box(544*n,navY,232*n,88*n);
-        boxes[WIFI]=new Box(w-264*n,navY,88*n,88*n);
-        boxes[THEME]=new Box(w-168*n,navY,88*n,88*n);
-        boxes[SETTINGS]=new Box(w-72*n,navY,88*n,88*n);
+        // Reserve one slot for the Home race so the tab targets never shift.
+        boxes[HOME_TAB]=new Box(96*n,navY,144*n,88*n);
+        boxes[BLUETOOTH]=new Box(270*n,navY,188*n,88*n);
+        boxes[PLAYER]=new Box(476*n,navY,208*n,88*n);
+        boxes[KA_CHOW]=new Box(664*n,navY,152*n,88*n);
+        boxes[WIFI]=new Box(w-236*n,navY,84*n,88*n);
+        boxes[THEME]=new Box(w-148*n,navY,84*n,88*n);
+        boxes[SETTINGS]=new Box(w-60*n,navY,84*n,88*n);
         headerHeight=Math.round(navY+48*n);
         boxes[EQUALIZER]=new Box(152*u,row,224*u,96*u);
         boxes[APPS]=new Box(w-152*u,row,224*u,96*u);
@@ -316,6 +318,13 @@ final class Dashboard {
         switch(key) {
             case BLUETOOTH: case HOME_TAB: case PLAYER:
                 tab(p,key,x,y,pressed);
+                break;
+            case KA_CHOW:
+                p.box(pressed?0xffffa220:0xffffc344,focus?palette.ink:0xffffdc78,focus?3:1,
+                    2,y-28,2*x-4,56,28);
+                p.path(0xff251904,0,true,27,y-14,40,y-14,31,y-3,38,y-3,
+                    20,y+15,24,y+2,17,y+2);
+                p.fit(NAMES[key],45,y+7,LABEL,2*x-56,0xff251904);
                 break;
             case WIFI:
                 p.box(fill,palette.line,1,x-28,y-28,56,56,28);
