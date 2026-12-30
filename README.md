@@ -4,7 +4,7 @@ A lightweight Android launcher with offline controls for aftermarket car stereos
 
 [Try the interactive dashboard](https://vijayindalkar.github.io/quiet-drive/) · [Open stable 2.6](https://vijayindalkar.github.io/quiet-drive/#2.6)
 
-In the [2.6.6 preview](https://vijayindalkar.github.io/quiet-drive/#2.6.6), switch cars to try a rolling theme change. Seven cars turn their wheels and cycle through five expressions. A checkered flag reveals the five still portraits. Tap the red lightning button on Home for the Flash Red and WagonR race. The browser uses simulated data. Try the [optional 2.6.6 Android test build](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6.6) while parked.
+In the [2.6.7 preview](https://vijayindalkar.github.io/quiet-drive/#2.6.7), tap the red lightning button on Home. WagonR leads until Lightning McQueen sticks out his tongue to cross the finish line first. Flash Red is still available as a dashboard theme. Switch cars to see the rolling transitions and expressions. The browser uses simulated data. Try the [optional 2.6.7 Android test build](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6.7) while parked.
 
 ![Quiet Drive playing a sample track with the pearl WagonR](docs/wagon.webp)
 
