@@ -1,4 +1,4 @@
-"""Build the eleven self-contained previews from verified assets.
+"""Build the twelve self-contained previews from verified assets.
 
 Usage from this directory
     python3 build.py --releases /path/to/releases
@@ -199,6 +199,44 @@ def photo_finish(html):
     return protect_script('\n'.join(line.rstrip() for line in html.split('\n')))
 
 
+def maps_preview(html):
+    """Offer the official Maps Go listing without changing the four GitHub links."""
+    html = patch(html, 'Quiet Drive 2.6.7 · Photo finish simulation', 'Quiet Drive 2.6.8 · Google Maps Go simulation')
+    html = patch(html, 'id="version">2.6.7<', 'id="version">2.6.8<')
+    html = patch(html, '// No network requests until the user follows a GitHub link.',
+                 '// External sites open only when a visitor follows a link.')
+    html = patch(html, 'gap:5px;min-height:112px;color:var(--accent)}',
+                 """gap:4px;min-height:99px;font-size:31px;color:var(--accent)}
+.dialog.app-links{display:grid;grid-template-columns:1fr auto;gap:12px 20px;width:890px;padding:32px}
+.app-links .row{grid-column:2;grid-row:1/3}
+.app-links .recommendations{grid-column:1/-1;margin-top:8px}
+#screen .recommendations .btn span{font-size:25px}
+#screen .recommendations .maps-go{grid-column:1/-1;flex-direction:row;justify-content:space-between;background:var(--active);border-color:var(--border)}
+#screen .recommendations .maps-go span{display:block}
+#screen .recommendations .maps-go:hover{background:var(--hover)}
+@media(max-width:700px),(max-height:450px){
+  .dialog.app-links{width:1220px;padding:28px;max-height:688px}
+  .app-links h2{font-size:56px}
+  .app-links .message{font-size:36px}
+  #screen .app-links .row .btn{min-height:122px;padding:0 44px;font-size:42px}
+  #screen .recommendations .btn{min-height:134px;font-size:46px}
+  #screen .recommendations .btn span{font-size:38px}
+}""")
+    html = patch(html, 'Each link opens the app’s latest GitHub release in a new tab. This preview can’t install apps on your stereo.',
+                 'Links open Google Play or GitHub in a new tab.')
+    html = patch(html, '<div class="grid recommendations">', """<div class="grid recommendations">
+      <a class="btn maps-go" href="https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite" target="_blank" rel="noopener noreferrer">
+        <div>Google Maps Go<span>Lightweight maps · Requires Chrome</span></div><span>Play Store ↗</span>
+      </a>""")
+    html = patch(html, """</div>`,'','Back');
+}
+function updates()""", """</div>`,'','Back');
+  overlay.querySelector('.dialog').classList.add('app-links');
+}
+function updates()""")
+    return protect_script(html)
+
+
 def write_preview(version, source, expected=None):
     """Only change files whose generated contents differ."""
     target = OUT / f'{version}.html'
@@ -237,10 +275,12 @@ def main():
             write_preview('2.6.5', arrival, 'e4d86f7834c473706b5347264c0a6a8517261325382a5ae704010ddff4226df9')
             relay = relay_preview(arrival)
             write_preview('2.6.6', relay, '3d6dc9ba8e26716f0045bae20d8d3a3b55c17a09024852296817a01cd94fa500')
-            write_preview('2.6.7', photo_finish(relay))
+            photo = photo_finish(relay)
+            write_preview('2.6.7', photo, 'fe2cc6f4b4eac91bc7cf7c24995401cbd1c93fe79222cd78a67f461ef10f0d89')
+            write_preview('2.6.8', maps_preview(photo))
         if not target.is_file() or target.read_bytes() != data:
             target.write_bytes(data)
-    print('Verified six releases and generated test previews 2.6.3 through 2.6.7.')
+    print('Verified six releases and generated test previews 2.6.3 through 2.6.8.')
 
 
 if __name__ == '__main__':

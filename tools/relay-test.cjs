@@ -29,7 +29,7 @@ async function main(){
     page.on('console',e=>{if(e.type()==='error')errors.push(e.text().slice(0,140));});
     await page.clock.install({time:new Date('2026-03-01T00:00:00Z')});
     await page.clock.pauseAt(new Date('2026-03-01T00:00:01Z'));
-    await page.goto(pathToFileURL(path.resolve(__dirname,'../previews/2.6.7.html')).href);
+    await page.goto(pathToFileURL(path.resolve(__dirname,'../previews/2.6.8.html')).href);
     const tick=ms=>page.clock.fastForward(ms);
     const action=id=>page.evaluate(id=>document.querySelector('[data-do="'+id+'"]').click(),id);
     const ready=()=>page.evaluate(async()=>{

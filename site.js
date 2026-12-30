@@ -1,7 +1,8 @@
 'use strict';
 const releases = 'https://github.com/vijayindalkar/quiet-drive/releases';
 const versions = [
-  ['2.6.7', 'Photo finish', 'Tap the lightning bolt on Home. Watch Lightning McQueen stretch his tongue across the line just ahead of WagonR.', 'Latest test'],
+  ['2.6.8', 'Maps Go', 'Open Settings → Recommended apps. Google Maps Go requires Chrome and opens in Google Play.', 'Latest test'],
+  ['2.6.7', 'Photo finish', 'Tap the lightning bolt on Home. Watch Lightning McQueen stretch his tongue across the line just ahead of WagonR.', 'Test'],
   ['2.6.6', 'Theme relay', 'Choose a car to see the handoff. Seven cars roll in and perform five expressions. The others appear behind a checkered flag.', 'Test'],
   ['2.6.5', 'Flash Red', 'Select Flash Red or WagonR to see it roll in. Tap the lightning bolt on Home to race both cars.', 'Test'],
   ['2.6.4', 'Home race', 'Tap Ka-Chow! on Home to race Flash Red and WagonR. Tap again or press Escape to stop.', 'Test'],
@@ -42,7 +43,7 @@ function show() {
   const viewer=find('viewer');
   if (viewer.dataset.version===version) return;
   if (find('race').getAttribute('aria-pressed')==='true') find('race').click();
-  find('race').hidden=['2.6.4','2.6.5','2.6.6','2.6.7'].includes(version);
+  find('race').hidden=['2.6.4','2.6.5','2.6.6','2.6.7','2.6.8'].includes(version);
   viewer.dataset.version=version;
   viewer.classList.toggle('early',Number.parseFloat(version)<2.5);
   find('picker').value=version;

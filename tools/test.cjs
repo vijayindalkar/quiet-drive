@@ -39,14 +39,33 @@ async function main(){
       assert((await p.locator('#still').getAttribute('href')).endsWith('/v'+v+'/QuietDrive-'+v+'-Static.apk'));
       assert((await p.locator('#notes').getAttribute('href')).endsWith('/tag/v'+v));
     }
+    async function recommended(scope,maps){
+      const tap=id=>scope.locator('[data-do="'+id+'"]').first().click();
+      await tap('settings');await tap('recommended');
+      const links=scope.locator('.recommendations a');
+      const urls=['TeamNewPipe/NewPipe','MetrolistGroup/Metrolist','OxygenCobalt/Auxio','localsend/localsend']
+        .map(repo=>'https://github.com/'+repo+'/releases/latest');
+      if(maps)urls.unshift('https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite');
+      assert.deepEqual(await links.evaluateAll(items=>items.map(a=>a.href)),urls);
+      if(maps){
+        const first=links.first();
+        assert.match(await first.textContent(),/Google Maps Go.*Requires Chrome.*Play Store/);
+        assert.equal(await first.getAttribute('target'),'_blank');
+        assert.equal(await first.getAttribute('rel'),'noopener noreferrer');
+        assert(await scope.locator('.dialog,.recommendations,.recommendations a').evaluateAll(nodes=>
+          nodes.length===7 && nodes.every(n=>n.scrollHeight<=n.clientHeight+1 && n.scrollWidth<=n.clientWidth+1)));
+      }
+      await tap('close');await tap('back');
+    }
     await p.goto(root);
     const widths=[320,390,480,640,768,854,1024,1120,1310,1440,1600];
-    for (const v of ['2.6.7','2.6.6','2.6.5','2.6.4','2.6.3','2.6','2.5','2.4','2.3','2.2','2.1']) {
-      if(v!=='2.6.7') await p.locator('#history a[href="#'+v+'"]').click();
+    for (const v of ['2.6.8','2.6.7','2.6.6','2.6.5','2.6.4','2.6.3','2.6','2.5','2.4','2.3','2.2','2.1']) {
+      if(v!=='2.6.8') await p.locator('#history a[href="#'+v+'"]').click();
       await verify(v);
-      const inside=['2.6.7','2.6.6','2.6.5','2.6.4'].includes(v);
+      if(v==='2.6.8'||v==='2.6.7')await recommended(f,v==='2.6.8');
+      const inside=['2.6.8','2.6.7','2.6.6','2.6.5','2.6.4'].includes(v);
       assert.equal(await one('#race').count(),inside?1:0);
-      if(v==='2.6.7'||v==='2.6.6'||v==='2.6.5')assert.equal(await one('#viewport').getAttribute('data-theme'),'flash');
+      if(v==='2.6.8'||v==='2.6.7'||v==='2.6.6'||v==='2.6.5')assert.equal(await one('#viewport').getAttribute('data-theme'),'flash');
       if(v==='2.6.4')assert.equal(await one('#race').innerText(),'Ka-Chow!');
       assert.equal(await p.locator('#race').isVisible(),!inside);
       await action('next'); await action('play'); await action('prev');
@@ -260,8 +279,12 @@ async function main(){
     await verify('2.6.5');await entrances();
     await p.goto(root+'#2.6.6');await verify('2.6.6');await homeRace(f,false,'Flash Red');
     await p.goto(root+'#2.6.7');await verify('2.6.7');await homeRace(f,false,'Lightning McQueen');
-    await p.setViewportSize({width:390,height:844});
-    await p.goto(root+'previews/2.6.7.html');
+    await p.setViewportSize({width:1024,height:600});
+    await p.goto(root+'#2.6.8');await verify('2.6.8');await recommended(f,true);
+    await p.setViewportSize({width:390,height:844});await recommended(f,true);
+    await p.goto(root+'previews/2.6.8.html');
+    await recommended(p,true);
+    console.log('PASS Maps Go first, Chrome disclosure, Play Store URL, four original GitHub links and no clipping at 1024×600 and 390×844');
     await homeRace(p,true,'Lightning McQueen');
     const selected=await p.locator('#viewport').getAttribute('data-theme');
     await p.reload();
@@ -269,8 +292,8 @@ async function main(){
     assert.equal(await p.locator('.arrival').count(),0);
     assert.deepEqual(raceImages,[], 'Home races must reuse their embedded cutouts');
     await p.setViewportSize({width:1440,height:960});
-    await p.goto(root+'#2.6.7');
-    await verify('2.6.7');await action('player');await action('link');await action('link-now');
+    await p.goto(root+'#2.6.8');
+    await verify('2.6.8');await action('player');await action('link');await action('link-now');
     await p.clock.install();
     await action('title'); await action('report');
     await expectText('.song h2','Night Drive');

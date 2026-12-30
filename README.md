@@ -2,9 +2,13 @@
 
 [Open the interactive archive](https://vijayindalkar.github.io/quiet-drive/) or [open stable 2.6](https://vijayindalkar.github.io/quiet-drive/#2.6). Select a release to change the preview, APK links and release notes. On a small screen, use the version picker above the dashboard.
 
-The archive loads one dashboard at a time. All ten previews preceding 2.6.7 are unchanged. Versions 2.1 through 2.6 use the original browser previews byte for byte. The sandbox keeps each dashboard’s temporary settings separate. Four additional test releases have links in **Other test builds** because they shipped without an interactive preview.
+The archive loads one dashboard at a time. All eleven previews preceding 2.6.8 are unchanged. Versions 2.1 through 2.6 use the original browser previews byte for byte. The sandbox keeps each dashboard’s temporary settings separate. Four additional test releases have links in **Other test builds** because they shipped without an interactive preview.
 
-The test simulations from 2.6.3 to 2.6.7 use the 2.6 renderer and a local model of compatible factory controls. Open **Audio player → Link Bluetooth → Use Bluetooth**. Try **Stereo Bluetooth → Return to Quiet Drive**, then **Request title → Request once**. The sample title expires after 30 seconds. The page cannot connect to phones, validate an installation, play audio or make calls.
+The test simulations from 2.6.3 to 2.6.8 use the 2.6 renderer and a local model of compatible factory controls. Open **Audio player → Link Bluetooth → Use Bluetooth**. Try **Stereo Bluetooth → Return to Quiet Drive**, then **Request title → Request once**. The sample title expires after 30 seconds. The page cannot connect to phones, validate an installation, play audio or make calls.
+
+## Google Maps Go
+
+In [2.6.8](https://vijayindalkar.github.io/quiet-drive/#2.6.8), open **Settings → Recommended apps**. The first option is [Google Maps Go](https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite), which requires Chrome. It opens Google Play in a new tab. The other four links still open the latest GitHub releases. The browser preview does not install apps on your stereo.
 
 ## Photo finish
 
@@ -28,7 +32,7 @@ With the speed display enabled, a zero reading is required. Still mode and reduc
 
 GitHub Pages serves the root of this branch directly. Use `python3 -m http.server 8080 --bind 127.0.0.1` for a local preview. No server-side application or analytics are needed.
 
-Run `python3 tools/build.py` to verify the six archived previews and rebuild all five simulated previews and two archive race images. To recover the inputs from public releases, use `python3 tools/build.py --fetch`. The builder verifies the recorded hashes before use. Each older preview has a pinned digest. Version 2.6.7 embeds the same race-only McQueen texture as the Android package from `tools/mcqueen.webp`. The standalone preview does not fetch extra files. The 2.6.6 build reuses the existing posters and sprint renderer, replaces unused sprite frames with `tools/eyes.js`, `tools/motion.js` and `tools/expressions.js`, and adds `tools/wheels.js` and `tools/relay.js` for theme changes.
+Run `python3 tools/build.py` to verify the six archived previews and rebuild all six simulated previews and two archive race images. To recover the inputs from public releases, use `python3 tools/build.py --fetch`. The builder verifies the recorded hashes before use. Each older preview has a pinned digest. Version 2.6.7 embeds the same race-only McQueen texture as the Android package from `tools/mcqueen.webp`. The standalone preview does not fetch extra files. The 2.6.6 build reuses the existing posters and sprint renderer, replaces unused sprite frames with `tools/eyes.js`, `tools/motion.js` and `tools/expressions.js`, and adds `tools/wheels.js` and `tools/relay.js` for theme changes.
 
 With Node, Playwright and Chrome installed, run `node tools/test.cjs`. This serves an isolated copy under the project URL path and checks the controls, sizes, version history, downloads, factory simulation and race.
 
