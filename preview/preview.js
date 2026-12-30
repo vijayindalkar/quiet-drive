@@ -200,7 +200,7 @@ function dialog(title,content,action='',dismiss=action?'Cancel':'Done') {
 }
 function external(title,body) { dialog(title,`<p class="message">${body}</p>`); }
 
-// No network requests until the user follows a GitHub link.
+// External sites open only when a visitor follows a link.
 function github(path,label,style='') {
   return `<a class="btn ${style}" href="https://github.com/${path}" target="_blank" rel="noopener noreferrer">${label}</a>`;
 }
@@ -212,9 +212,13 @@ function recommended() {
     ['LocalSend','Share files over Wi-Fi','localsend/localsend']
   ];
   dialog('Recommended apps',`
-    <p class="message">Each link opens the app’s latest GitHub release in a new tab. This preview can’t install apps on your stereo.</p>
-    <div class="grid recommendations">${apps.map(([name,use,repo])=>github(repo+'/releases/latest',
+    <p class="message">Links open Google Play or GitHub in a new tab.</p>
+    <div class="grid recommendations">
+      <a class="btn maps-go" href="https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite" target="_blank" rel="noopener noreferrer">
+        <div>Google Maps Go<span>Lightweight maps · Requires Chrome</span></div><span>Play Store ↗</span>
+      </a>${apps.map(([name,use,repo])=>github(repo+'/releases/latest',
       `${name}<span>${use}</span>`)).join('')}</div>`,'','Back');
+  overlay.querySelector('.dialog').classList.add('app-links');
 }
 function updates() {
   const edition=state.animated?'Animated':'Static';

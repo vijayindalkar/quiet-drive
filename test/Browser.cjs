@@ -51,7 +51,13 @@ process.chdir(path.resolve(__dirname,'..'));
       const dialog=page.getByRole('dialog',{name:'Recommended apps'});
       await trigger.click({timeout:3000});
       const links=dialog.getByRole('link');
-      assert.equal(await links.count(),4);
+      assert.equal(await links.count(),5);
+      const maps=links.first();
+      assert.match(await maps.innerText(),/Google Maps Go.*Requires Chrome.*Play Store/s);
+      assert.equal(await maps.getAttribute('href'),'https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite');
+      assert.equal(await maps.getAttribute('target'),'_blank');
+      assert.match(await maps.getAttribute('rel'),/noopener noreferrer/);
+      assert.ok(await maps.isVisible());
       for(const [app,repo] of Object.entries({LocalSend:'localsend/localsend',Auxio:'OxygenCobalt/Auxio',
           Metrolist:'MetrolistGroup/Metrolist',NewPipe:'TeamNewPipe/NewPipe'})){
         const link=dialog.getByRole('link',{name:new RegExp('^'+app)});
@@ -71,7 +77,7 @@ process.chdir(path.resolve(__dirname,'..'));
     const verifyWifi=async()=>{
       assert.equal(await wifi.count(),1);
       assert.ok(await wifi.locator('svg').isVisible());
-      assert.deepEqual(await wifi.evaluate(b=>[b.offsetLeft,b.offsetTop,b.offsetWidth,b.offsetHeight]),[895,25,110,110]);
+      assert.deepEqual(await wifi.evaluate(b=>[b.offsetLeft,b.offsetTop,b.offsetWidth,b.offsetHeight]),[933,25,105,110]);
       await wifi.click({timeout:3000});
       const dialog=page.getByRole('dialog',{name:'Wi-Fi'});
       assert.match(await dialog.innerText(),/preview can’t change your network/);

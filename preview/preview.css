@@ -140,7 +140,22 @@ input[type=range]{appearance:auto;accent-color:var(--accent);cursor:pointer;widt
 .dialog a.btn{text-decoration:none;justify-content:center}
 .dialog .row a.btn{flex:1}
 .dialog a.btn:focus-visible{outline:4px solid currentColor;outline-offset:-7px}
-#screen .recommendations .btn{flex-direction:column;justify-content:center;gap:5px;min-height:112px;color:var(--accent)}
+#screen .recommendations .btn{flex-direction:column;justify-content:center;gap:4px;min-height:99px;font-size:31px;color:var(--accent)}
+.dialog.app-links{display:grid;grid-template-columns:1fr auto;gap:12px 20px;width:890px;padding:32px}
+.app-links .row{grid-column:2;grid-row:1/3}
+.app-links .recommendations{grid-column:1/-1;margin-top:8px}
+#screen .recommendations .btn span{font-size:25px}
+#screen .recommendations .maps-go{grid-column:1/-1;flex-direction:row;justify-content:space-between;background:var(--active);border-color:var(--border)}
+#screen .recommendations .maps-go span{display:block}
+#screen .recommendations .maps-go:hover{background:var(--hover)}
+@media(max-width:700px),(max-height:450px){
+  .dialog.app-links{width:1220px;padding:28px;max-height:688px}
+  .app-links h2{font-size:56px}
+  .app-links .message{font-size:36px}
+  #screen .app-links .row .btn{min-height:122px;padding:0 44px;font-size:42px}
+  #screen .recommendations .btn{min-height:134px;font-size:46px}
+  #screen .recommendations .btn span{font-size:38px}
+}
 #notice{position:absolute;z-index:3;bottom:36px;left:50%;transform:translateX(-50%);text-align:center;background:var(--ink);color:var(--base);padding:15px 28px;font-size:23px;border-radius:50px;box-shadow:0 4px 32px #0006;pointer-events:none}
 
 body.expanded{background:#090a0b}

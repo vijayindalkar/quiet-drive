@@ -320,7 +320,7 @@ public class HomeActivityTest {
         tap("Equalizer app");
         get("Choose Equalizer app");
         tap("Back");
-        get("Car animation");
+        get("Recommended apps");
         controller.newIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));
         get("All apps");
         app.onBackPressed();
@@ -397,6 +397,71 @@ public class HomeActivityTest {
         tap("Back");get("Audio player");
     }
 
+    private static final String MAPS_GO_LISTING="https://play.google.com/store/apps/details?id=com.google.android.apps.mapslite";
+    private static final String GET_MAPS_GO="Get Google Maps Go on Play Store";
+
+    @Test public void mapsGoUsesPlayStoreUntilExactPackageIsInstalled() throws Exception {
+        ShadowActivity activity=Shadow.extract(app);
+        install("com.google.android.apps.maps","Google Maps Go");
+        tap("Settings");tap("Recommended apps");
+        await(()->find(content(),GET_MAPS_GO)!=null);
+        get("Lightweight maps · Requires Chrome");
+        assertNoLinkEffects();
+        tap(GET_MAPS_GO);
+        Intent store=activity.getNextStartedActivity();
+        assertEquals(Intent.ACTION_VIEW,store.getAction());
+        assertEquals("com.android.vending",store.getPackage());
+        assertEquals(MAPS_GO_LISTING,store.getDataString());
+        assertNoLinkEffects();
+
+        controller.pause();
+        ComponentName maps=install("com.google.android.apps.mapslite","Cartes");
+        controller.resume();
+        await(()->find(content(),"Open Google Maps Go")!=null);
+        assertNull(find(content(),GET_MAPS_GO));
+        assertNoLinkEffects();
+        tap("Open Google Maps Go");
+        Intent open=activity.getNextStartedActivity();
+        assertEquals(Intent.ACTION_MAIN,open.getAction());
+        assertEquals(maps,open.getComponent());
+        assertNull(activity.getLastRequestedPermission());
+        assertNoLinkEffects();
+
+        controller.pause();
+        ShadowPackageManager pm=Shadow.extract(app.getPackageManager());
+        pm.removeResolveInfosForIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+                maps.getPackageName());
+        controller.resume();
+        await(()->find(content(),GET_MAPS_GO)!=null);
+        assertNull(find(content(),"Open Google Maps Go"));
+        assertNoLinkEffects();
+    }
+
+    @Test public void mapsGoUsesSameHttpsListingWithoutPlayStore() throws Exception {
+        ShadowApplication application=Shadow.extract(app.getApplication());
+        ShadowActivity activity=Shadow.extract(app);
+        ShadowPackageManager pm=Shadow.extract(app.getPackageManager());
+        ResolveInfo browser=new ResolveInfo();
+        ActivityInfo info=browser.activityInfo=new ActivityInfo();
+        info.applicationInfo=new ApplicationInfo();
+        info.applicationInfo.packageName=info.packageName="test.browser";
+        info.name="test.browser.Main";
+        info.enabled=info.exported=browser.isDefault=true;
+        pm.addResolveInfoForIntent(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(MAPS_GO_LISTING)),browser);
+        tap("Settings");tap("Recommended apps");
+        await(()->find(content(),GET_MAPS_GO)!=null);
+        application.checkActivities(true);
+        try{
+            tap(GET_MAPS_GO);
+            Intent link=activity.getNextStartedActivity();
+            assertNotNull(link);
+            assertEquals(Intent.ACTION_VIEW,link.getAction());
+            assertNull(link.getPackage());
+            assertEquals(MAPS_GO_LISTING,link.getDataString());
+            assertNoLinkEffects();
+        }finally{application.checkActivities(false);}
+    }
+
     @Test public void recommendedAppsRefreshOnReturnAndOpenExactPackages() throws Exception {
         ShadowActivity activity=Shadow.extract(app);
         tap("Settings");tap("Recommended apps");
@@ -426,6 +491,9 @@ public class HomeActivityTest {
         await(()->find(content(),"Get NewPipe on GitHub")!=null);
         application.checkActivities(true);
         try{
+            tap(GET_MAPS_GO);
+            get("No Play Store or browser.");
+            assertNoLinkEffects();
             tap("Get NewPipe on GitHub");
             get("No browser. Visit github.com/TeamNewPipe/NewPipe");
             assertNoLinkEffects();

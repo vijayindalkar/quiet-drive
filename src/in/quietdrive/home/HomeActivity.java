@@ -1012,7 +1012,9 @@ public final class HomeActivity extends Activity {
         TextView guide=note("Checking installed apps…");
         body.addView(guide);
         enumerate(items->{
-            guide.setText("While parked, open GitHub and choose the APK under Assets.");
+            guide.setText("Install while parked. On GitHub, choose the APK under Assets.");
+            recommendation(body,items,"Google Maps Go","Lightweight maps · Requires Chrome",
+                    "com.google.android.apps.mapslite",null,"");
             recommendation(body,items,"NewPipe","Online video while parked","org.schabi.newpipe",
                     "TeamNewPipe/NewPipe","Standard APK");
             recommendation(body,items,"Metrolist","Stream music","com.metrolist.music",
@@ -1031,6 +1033,7 @@ public final class HomeActivity extends Activity {
         }
         return "Check CPU support";
     }
+    // Apps without a GitHub repository go to their package listing on Google Play.
     private void recommendation(LinearLayout body,List<Apps.Item> items,String name,String purpose,
                                 String pkg,String repository,String hint){
         String shortcut=null;
@@ -1047,16 +1050,31 @@ public final class HomeActivity extends Activity {
         detail.setPadding(0,0,px(8),0);
         label.addView(title);label.addView(detail);
         row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-        Button action=button(id==null?"GitHub":"Open",()->{
+        String store=repository==null?"Play Store":"GitHub";
+        Button action=button(id==null?store:"Open",()->{
             if(id!=null){
                 if(!launch(id)){toast("App unavailable. Checking again…");recommended();}
                 return;
             }
-            try{startActivity(new Intent(Intent.ACTION_VIEW,
-                    android.net.Uri.parse("https://github.com/"+repository+"/releases/latest")));}
-            catch(RuntimeException missing){detail.setText("No browser. Visit github.com/"+repository+" on your phone.");}
+            if(repository==null){
+                Intent listing=new Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://play.google.com/store/apps/details?id="+pkg));
+                try{startActivity(listing.setPackage("com.android.vending"));return;}
+                catch(android.content.ActivityNotFoundException|SecurityException unavailable){
+                    // Some head units have a browser but no usable Play Store.
+                    listing.setPackage(null);
+                }
+                try{startActivity(listing);}
+                catch(android.content.ActivityNotFoundException|SecurityException missing){
+                    detail.setText("No Play Store or browser. Search Google Play on your phone.");
+                }
+            }else{
+                try{startActivity(new Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://github.com/"+repository+"/releases/latest")));}
+                catch(RuntimeException missing){detail.setText("No browser. Visit github.com/"+repository+" on your phone.");}
+            }
         });
-        action.setContentDescription(id==null?"Get "+name+" on GitHub":"Open "+name);
+        action.setContentDescription(id==null?"Get "+name+" on "+store:"Open "+name);
         action.setGravity(Gravity.CENTER);
         action.setTextColor(palette.accent);
         row.addView(action,px(128),px(60));
