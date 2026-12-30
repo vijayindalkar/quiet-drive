@@ -87,7 +87,7 @@ final class DashboardView extends ViewGroup {
         if(layout==null)return;
         layout.showSpeed=hasSpeed;layout.speed=kmh;layout.speedStatus=speedLabel;
         if(music==null)return;
-        layout.hasSession=music.active;
+        layout.hasSession=music.active&&(!music.linked||music.known);
         layout.playing=music.playing;
         layout.song=music.title;
         layout.secondary=music.artist.isEmpty()?music.album:music.artist;

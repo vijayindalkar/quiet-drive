@@ -394,4 +394,91 @@ public class PlaybackTest {
         assertEquals("",playback.snapshot().title);
         assertTrue(player.getCallbacks().isEmpty());
     }
+
+    @Test public void comparisonIdentifiesAdvertisedBluetoothKeysWithoutLeakingMetadata() throws Exception {
+        add("other.player",state(PlaybackState.STATE_PLAYING,1,PlaybackState.ACTION_SKIP_TO_PREVIOUS),null);
+        add("com.tw.bt",state(PlaybackState.STATE_PLAYING,1,PlaybackState.ACTION_SKIP_TO_NEXT),track("Never print",9000));
+        String result=AudioCheck.read(app);
+        assertTrue(result.contains("BT 1 next"));
+        assertFalse(result.contains("prev"));
+        assertFalse(result.contains("Never print"));
+        assertTrue(commands.isEmpty());
+    }
+
+    @Test public void optionalTrackTextNeverGrantsControlsOrRetargetsAnotherPlayer() throws Exception {
+        add("other.music",state(PlaybackState.STATE_PLAYING,0,PlaybackState.ACTION_SKIP_TO_NEXT),track("Other",5000));
+        playback.start();
+        playback.link(null,"Received","Artist");
+        Playback.Snapshot s=playback.snapshot();
+        assertFalse(s.active);
+        assertEquals("Received",s.title);
+        assertTrue(playback.press(KeyEvent.KEYCODE_MEDIA_NEXT).contains("No Bluetooth player"));
+        assertTrue(commands.isEmpty());
+        assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+        playback.unlink();
+        assertEquals("Other",playback.snapshot().title);
+    }
+    @Test public void directBrowserTransportWorksWithoutAPreviouslyActiveSession() throws Exception {
+        long actions=PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS;
+        ShadowMediaController player=add("com.android.bluetooth",state(PlaybackState.STATE_PLAYING,0,actions),track("First",5000));
+        MediaController controller=app.getSystemService(MediaSessionManager.class).getActiveSessions(new ComponentName(app,MediaAccess.class)).get(0);
+        sessions.clearControllers();
+        playback.start();
+        assertFalse(playback.snapshot().active);
+        playback.link(controller,"Fallback","Singer");
+        assertTrue(playback.snapshot().active);
+        assertEquals("First",playback.snapshot().title);
+        playback.press(KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+        playback.press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        player.executeOnPlaybackStateChanged(state(PlaybackState.STATE_PAUSED,10,actions));
+        ShadowLooper.idleMainLooper();
+        playback.press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        playback.press(KeyEvent.KEYCODE_MEDIA_NEXT);
+        assertEquals(Arrays.asList("previous","pause","play","next"),commands);
+        assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+        playback.stop();
+        assertTrue(player.getCallbacks().isEmpty());
+    }
+    @Test public void noSongRequestsUnlessExplicitlyEnabled(){
+        playback.start();
+        BluetoothLink link=new BluetoothLink(app,playback,()->{});
+        link.arm(false);
+        ShadowLooper.getShadowMainLooper().idleFor(10,java.util.concurrent.TimeUnit.SECONDS);
+        for(android.content.Intent i:org.robolectric.Shadows.shadowOf(app).getBroadcastIntents())
+            assertNotEquals(BluetoothLink.ASK,i.getAction());
+        link.afterComparison();
+        assertTrue(link.ready());
+        assertTrue(link.status().contains("Not offered"));
+        assertFalse(playback.snapshot().active);
+        link.stop();
+        assertFalse(playback.snapshot().linked);
+    }
+    @Test public void requestedMetadataIsScopedDisplayOnlyAndExpires(){
+        playback.start();
+        BluetoothLink link=new BluetoothLink(app,playback,()->{});
+        link.arm(true);
+        ShadowLooper.getShadowMainLooper().idleFor(8,java.util.concurrent.TimeUnit.SECONDS);
+        int calls=0;
+        for(android.content.Intent i:org.robolectric.Shadows.shadowOf(app).getBroadcastIntents()){
+            if(BluetoothLink.ASK.equals(i.getAction())){calls++;assertEquals("com.tw.bt",i.getPackage());}
+        }
+        assertEquals(1,calls);
+        android.content.Intent msg=new android.content.Intent(BluetoothLink.REPLY)
+                .putExtra("musicTitle","Test\nTitle").putExtra("musicArtist","Artist");
+        app.sendBroadcast(msg);
+        ShadowLooper.idleMainLooper();
+        assertEquals("",playback.snapshot().title);
+        link.afterComparison();
+        assertEquals("Test Title",playback.snapshot().title);
+        assertEquals("Artist",playback.snapshot().artist);
+        assertFalse(playback.snapshot().active);
+        assertFalse(link.status().contains("Test Title"));
+        assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+        ShadowLooper.getShadowMainLooper().idleFor(9,java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals("",playback.snapshot().title);
+        link.stop();
+        app.sendBroadcast(msg);
+        ShadowLooper.idleMainLooper();
+        assertEquals("",playback.snapshot().title);
+    }
 }

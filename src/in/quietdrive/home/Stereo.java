@@ -159,7 +159,7 @@ final class Stereo {
         }
     }
     private Button transport(String title,int key) {
-        Button b=host.button(title,()->playback.press(key));b.setGravity(Gravity.CENTER);
+        Button b=host.button(title,()->host.mediaKey(key));b.setGravity(Gravity.CENTER);
         b.setPadding(px(2),0,px(2),0);b.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(17));
         return b;
     }
@@ -207,7 +207,7 @@ final class Stereo {
         if(!running||song==null)return;
         Playback.Snapshot s=playback.snapshot();
         boolean limited=!s.allowed&&host.lowRamLimit();
-        source.setText(s.active?(s.playing?"Playing":"Paused")+"  ·  "+s.player:"Bluetooth audio");
+        source.setText(s.linked&&!s.active?"Bluetooth test  ·  No player control":s.active?(s.playing?"Playing":s.known?"Paused":"Player")+"  ·  "+s.player:"Bluetooth audio");
         String title=!s.title.isEmpty()?s.title:s.active?"Title unavailable":limited?"Stereo player":
             s.allowed?"Use stereo player":"Song access is off";
         // This panel has no live speed reader. If the owner uses OBD,
@@ -219,11 +219,11 @@ final class Stereo {
         if(!title.contentEquals(song.getText()))song.setText(title);
         song.setSelected(scroll);
         String info=s.artist.isEmpty()?s.album:s.album.isEmpty()?s.artist:s.artist+"  ·  "+s.album;
-        artist.setText(!info.isEmpty()?info:limited?"Low RAM mode limits song access. Use Stereo Bluetooth.":
+        artist.setText(!info.isEmpty()?info:s.linked&&!s.active?"Use the music tab in Stereo Bluetooth.":limited?"Low RAM mode limits song access. Use Stereo Bluetooth.":
             !s.allowed?"Enable song access for Android players or open Stereo Bluetooth.":
             !s.active?"Open Stereo Bluetooth and tap the music note. Keep it open if audio stops.":
             "No artist information shared");
-        toggle.setText(!s.active?"Play / pause":s.playing?"Pause":"Play");
+        toggle.setText(!s.known?"Play / pause":s.playing?"Pause":"Play");
         allow.setText(s.allowed||limited?"Bluetooth details":"Song access");
         allow.setOnClickListener(v->{
             if(playback.snapshot().allowed||host.lowRamLimit())host.bluetoothDetails();

@@ -77,8 +77,10 @@ final class GitHubRelease {
         try{
             JSONObject release=new JSONObject(response);
             String tag=release.getString("tag_name");
+            // Test builds are manual installs. Permit their exact signed reinstall only.
+            Object preview=release.get("prerelease");
             if(!tag.startsWith("v")||!Boolean.FALSE.equals(release.get("draft"))
-                    ||!Boolean.FALSE.equals(release.get("prerelease")))throw new Problem(INVALID);
+                    ||!(preview instanceof Boolean)||((Boolean)preview&&!reinstall))throw new Problem(INVALID);
             String version=tag.substring(1);
             int[] remote=components(version),local=components(installed);
             if(reinstall){

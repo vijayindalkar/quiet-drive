@@ -25,19 +25,22 @@ final class Playback {
     static final class Snapshot {
         final String title,artist,album,player;
         final long duration,position,actions;
-        final boolean allowed,active,playing,canSeek;
+        final boolean allowed,active,playing,canSeek,linked,known;
 
-        private Snapshot(boolean allowed,Session session) {
+        private Snapshot(boolean allowed,Session session,boolean linked,String name,String by) {
+            this.linked=linked;
             this.allowed=allowed;
             active=session!=null;
-            title=active?session.title:"";
-            artist=active?session.artist:"";
-            album=active?session.album:"";
+            boolean fallback=linked&&!name.isEmpty()&&(!active||session.title.isEmpty());
+            title=fallback?name:active?session.title:"";
+            artist=fallback?by:active?session.artist:"";
+            album=fallback?"":active?session.album:"";
             player=active?session.player:"";
             duration=active?session.duration:-1;
             position=active?estimate(session.state,duration):-1;
             actions=active && session.state!=null?session.state.getActions():0;
             playing=active && session.playing();
+            known=active&&(playing||session.mode()==PlaybackState.STATE_PAUSED);
             canSeek=active && session.seekable();
         }
         boolean supports(long action){return (actions&action)!=0;}
@@ -50,7 +53,38 @@ final class Playback {
     private final List<Session> watched=new ArrayList<>();
     private MediaSessionManager manager;
     private Listener listener;
-    private Session selected;
+    private Session selected,direct;
+    private boolean linked;
+    private String linkTitle="",linkArtist="";
+
+    // An opt-in comparison must never control a different music app. A title
+    // from the optional vendor broadcast cannot create a controller.
+    void link(MediaController controller,String title,String artist){
+        linked=true;
+        linkTitle=title;
+        linkArtist=artist;
+        if(direct!=null&&direct.controller==controller)return;
+        if(direct!=null){direct.detach();direct=null;}
+        if(controller==null)return;
+        try{
+            String pkg=controller.getPackageName();
+            if(BluetoothLink.bluetooth(pkg))direct=observe(controller,pkg);
+        }catch(RuntimeException unavailable){ /* The browser may already have closed. */ }
+    }
+    void unlink(){
+        if(direct!=null)direct.detach();
+        direct=null;
+        linkTitle=linkArtist="";
+        linked=false;
+    }
+    private Session target(){
+        if(!linked)return selected;
+        Session best=direct;
+        for(Session s:watched){
+            if(BluetoothLink.bluetooth(s.player)&&(best==null||s.priority()>best.priority()))best=s;
+        }
+        return best;
+    }
 
     Playback(Context c,Runnable onChange) {
         context=c.getApplicationContext();
@@ -87,6 +121,7 @@ final class Playback {
     }
 
     void stop() {
+        unlink();
         Listener old=listener;
         listener=null;
         if(old!=null) {
@@ -112,6 +147,17 @@ final class Playback {
         watched.clear();
     }
 
+    private Session observe(MediaController controller,String player){
+        Session s=new Session(controller,player);
+        try {controller.registerCallback(s,main);s.subscribed=true;}
+        catch(RuntimeException unavailable) { /* Some players only allow reads. */ }
+        try {s.state=controller.getPlaybackState();}
+        catch(RuntimeException unavailable) { /* Metadata may still be available. */ }
+        try {s.metadata(controller.getMetadata());}
+        catch(RuntimeException unavailable) { /* The controls may still work. */ }
+        return s;
+    }
+
     private void watch(List<MediaController> controllers) {
         clearSessions();
         if(controllers==null)return;
@@ -119,13 +165,7 @@ final class Playback {
             try {
                 String player=controller.getPackageName();
                 if("com.android.server.telecom".equals(player))continue;
-                Session s=new Session(controller,player==null?"":player);
-                try {controller.registerCallback(s,main);s.subscribed=true;}
-                catch(RuntimeException unavailable) { /* Some players only allow reads. */ }
-                try {s.state=controller.getPlaybackState();}
-                catch(RuntimeException unavailable) { /* Metadata may still be available. */ }
-                try {s.metadata(controller.getMetadata());}
-                catch(RuntimeException unavailable) { /* The controls may still work. */ }
+                Session s=observe(controller,player==null?"":player);
                 if(s.subscribed || s.state!=null || !s.title.isEmpty())watched.add(s);
             } catch(RuntimeException ignored) { /* An individual vendor player may have closed. */ }
         }
@@ -160,6 +200,7 @@ final class Playback {
             catch(RuntimeException ignored) { /* Player has already gone away. */ }
         }
         boolean current() {
+            if(direct==this)return linked;
             if(!watched.contains(this))return false;
             if(approved())return true;
             stop();
@@ -195,7 +236,7 @@ final class Playback {
             if(!current())return;
             boolean was=playing();
             state=next;
-            if(!was && playing())selected=this;
+            if(this!=direct&&!was&&playing())selected=this;
             select();
             onChange.run();
         }
@@ -206,6 +247,7 @@ final class Playback {
             onChange.run();
         }
         @Override public void onSessionDestroyed() {
+            if(this==direct){direct=null;detach();onChange.run();return;}
             if(!watched.remove(this))return;
             detach();
             select();
@@ -238,10 +280,10 @@ final class Playback {
     }
 
     // No IPC or periodic timers here. The UI can sample while it is visible.
-    Snapshot snapshot(){return new Snapshot(listener!=null,selected);}
+    Snapshot snapshot(){return new Snapshot(listener!=null,target(),linked,linkTitle,linkArtist);}
 
     void seek(long millis) {
-        Session s=selected;
+        Session s=target();
         if(s==null || !s.seekable() || !s.current())return;
         try {s.controller.getTransportControls().seekTo(Math.max(0,Math.min(millis,s.duration)));}
         catch(RuntimeException ignored) { /* There is no generic key for an absolute seek. */ }
@@ -252,8 +294,8 @@ final class Playback {
         catch(RuntimeException ignored) {return false;} // A vendor session may close mid-press.
     }
 
-    void press(int key) {
-        Session s=selected;
+    String press(int key) {
+        Session s=target();
         boolean playing=s!=null && s.playing();
         long action;
         switch(key) {
@@ -263,7 +305,7 @@ final class Playback {
             case KeyEvent.KEYCODE_MEDIA_PAUSE:action=PlaybackState.ACTION_PAUSE;break;
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
                 action=playing?PlaybackState.ACTION_PAUSE:PlaybackState.ACTION_PLAY;break;
-            default:return;
+            default:return "";
         }
         if(s!=null && !s.current())s=null;
         if(s!=null && s.supports(action)) {
@@ -273,7 +315,7 @@ final class Playback {
                 else if(action==PlaybackState.ACTION_SKIP_TO_PREVIOUS)t.skipToPrevious();
                 else if(action==PlaybackState.ACTION_PAUSE)t.pause();
                 else t.play();
-                return;
+                return linked?"Bluetooth player command sent":"";
             } catch(RuntimeException ignored) { /* Try the same player's media keys. */ }
         }
         long now=SystemClock.uptimeMillis();
@@ -284,13 +326,15 @@ final class Playback {
             // Always release the same key. Either accepted event rules out a global retry.
             boolean sentDown=sendKey(s.controller,down);
             boolean sentUp=sendKey(s.controller,up);
-            if(sentDown || sentUp)return;
+            if(sentDown || sentUp)return linked?"Bluetooth player key sent":"";
         }
+        if(linked)return s==null?"No Bluetooth player. Use Stereo Bluetooth.":"Key declined. Use Stereo Bluetooth.";
         try {
             AudioManager audio=context.getSystemService(AudioManager.class);
-            if(audio==null)return;
+            if(audio==null)return "Android audio unavailable";
             audio.dispatchMediaKeyEvent(down);
             audio.dispatchMediaKeyEvent(up);
-        } catch(RuntimeException ignored) { /* Vendor firmware may route audio privately. */ }
+            return "Android key sent. If nothing changes, open Stereo Bluetooth.";
+        } catch(RuntimeException ignored) {return "Key failed. Open Stereo Bluetooth.";}
     }
 }

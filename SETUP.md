@@ -2,10 +2,14 @@
 
 Quiet Drive uses its own Android package. You can leave Tanmay’s Car Home and the original stereo apps installed. Keep Play Protect enabled. Open **one** Quiet Drive APK from the stereo’s file manager and launch it from the app drawer. If Android flags the file, stop and verify the warning. Keep your existing default Home during testing.
 
+## Optional Bluetooth test · 2.5.1
+
+[Install the test edition](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.5.1) · [Read the diagnostic results](BLUETOOTH.md). The stable release below remains 2.5.
+
 ## Update Quiet Drive
 
 1. Park and connect the stereo to Wi-Fi or a phone hotspot. On 2.4 or later, tap **Settings → Check for updates**. Quiet Drive checks the latest stable GitHub release and downloads any newer version of your edition into private storage. Stay on the screen until verification finishes. Back cancels a pending check. If offline, reconnect and tap **Try again**.
-2. On 2.5 or later, **Reinstall 2.5** (or your installed version) downloads that exact edition and version again from its own stable release tag. This replaces the app while retaining settings. It will not reset your Bluetooth pairings or change the stereo firmware.
+2. On 2.5 or later, **Reinstall 2.5** (or your installed version) downloads that exact edition and version again from its own published release tag. This replaces the app while retaining settings. It will not reset your Bluetooth pairings or change the stereo firmware.
 3. Quiet Drive checks the byte count, GitHub SHA-256 digest, Android package ID, edition, version name, version code and signing certificate. An update requires a higher version code. A reinstall requires the same code and name as the installed app. A failed check discards the file.
 4. If shown, **Review permission** opens [Android’s install-source settings](https://developer.android.com/reference/android/content/pm/PackageManager#canRequestPackageInstalls()). Return to Quiet Drive and tap **Install update** or **Confirm reinstall**. Confirm the expected Quiet Drive installation in Android. Revoke any temporary install permission afterward. Keep Play Protect enabled.
 

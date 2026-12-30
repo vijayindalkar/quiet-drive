@@ -4,6 +4,10 @@ A lightweight Android launcher with offline controls for aftermarket car stereos
 
 ![Quiet Drive playing a sample track with the pearl WagonR](docs/wagon.webp)
 
+## Optional Bluetooth test · 2.5.1
+
+[Install the test edition](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.5.1) · [Read the diagnostic results](BLUETOOTH.md). The stable release below remains 2.5.
+
 ## Download Quiet Drive 2.5
 
 Choose one edition. Both use the same app ID and signing key, so installing one replaces the other. Android 6.0 or later is required.
@@ -21,7 +25,7 @@ Open the downloaded HTML file locally to try both editions. The demo uses simula
 
 While parked, connect the stereo to the internet. From 2.4 or the 2.4.1 Bluetooth test build, tap **Settings → Check for updates**. Quiet Drive downloads a newer stable release of the installed edition and verifies it. Tap **Install update** and confirm in Android.
 
-Starting in 2.5, choose **Reinstall 2.5** to fetch the installed edition and version from its own stable release, even if a newer version exists. Tap **Confirm reinstall** and confirm in Android. Tap **GitHub releases** for test builds. The app skips prereleases and never checks on a schedule.
+Starting in 2.5, choose **Reinstall 2.5** to fetch the installed edition and version from its own published release, even if a newer version exists. Tap **Confirm reinstall** and confirm in Android. Tap **GitHub releases** for test builds. The app skips prereleases and never checks on a schedule.
 
 For manual installation, type **[v.gd/qdrive](https://v.gd/qdrive)** and check that you reach [GitHub Releases](https://github.com/vijayindalkar/quiet-drive/releases/latest). Open **Assets**, download the matching APK and open it on the stereo. Keep the current installation in place to preserve settings. See [update steps and troubleshooting](SETUP.md#update-quiet-drive).
 

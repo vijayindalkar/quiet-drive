@@ -13,6 +13,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -26,6 +27,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.GridView;
+import android.widget.CheckBox;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
@@ -455,6 +457,159 @@ public class HomeActivityTest {
         Context ctx=app.getApplicationContext();
         ShadowNotificationManager nm=Shadow.extract(ctx.getSystemService(NotificationManager.class));
         nm.setNotificationListenerAccessGranted(new ComponentName(ctx,MediaAccess.class),allow);
+    }
+    private ComponentName installFactory(int flags){
+        String pkg="com.tw.bt";
+        ComponentName component=new ComponentName(pkg,pkg+".ATBluetoothActivity");
+        PackageInfo info=new PackageInfo();
+        info.packageName=pkg;
+        info.applicationInfo=new ApplicationInfo();
+        info.applicationInfo.packageName=pkg;
+        info.applicationInfo.enabled=true;
+        info.applicationInfo.flags=flags;
+        ActivityInfo factory=new ActivityInfo();
+        factory.name=component.getClassName();
+        factory.packageName=pkg;
+        factory.applicationInfo=info.applicationInfo;
+        factory.enabled=factory.exported=true;
+        info.activities=new ActivityInfo[]{factory};
+        ShadowPackageManager pm=Shadow.extract(app.getPackageManager());
+        pm.installPackage(info);
+        return component;
+    }
+    private Notification returnNote(){
+        ShadowNotificationManager nm=Shadow.extract(app.getSystemService(NotificationManager.class));
+        return nm.getNotification(ReturnShortcut.ID);
+    }
+    private void assertNoLinkEffects(){
+        ShadowActivity activity=Shadow.extract(app);
+        ShadowAudioManager audio=Shadow.extract(app.getSystemService(AudioManager.class));
+        assertNull(activity.getNextStartedActivity());
+        assertNull(returnNote());
+        assertNull(audio.getLastAudioFocusRequest());
+        assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+        for(Intent intent:org.robolectric.Shadows.shadowOf(app.getApplication()).getBroadcastIntents())
+            assertNotEquals(BluetoothLink.ASK,intent.getAction());
+    }
+    private void confirmBTLink(boolean accept,boolean requestSong) throws Exception {
+        ComponentName factory=installFactory(ApplicationInfo.FLAG_SYSTEM);
+        prefs.edit().putString("bt",factory.flattenToString()).apply();
+        grantSongs(true);
+        tap("Settings");tap("Bluetooth details");
+        await(()->get("Test BT link").isEnabled());
+        tap("Test BT link");
+        AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();
+        ShadowAlertDialog shadow=Shadow.extract(dialog);
+        CheckBox extra=(CheckBox)shadow.getView();
+        assertFalse(extra.isChecked());
+        if(requestSong)extra.performClick();
+        assertNoLinkEffects();
+        dialog.getButton(accept?AlertDialog.BUTTON_POSITIVE:AlertDialog.BUTTON_NEGATIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        if(!accept)return;
+        ShadowActivity activity=Shadow.extract(app);
+        assertEquals(factory,activity.getNextStartedActivity().getComponent());
+        Notification n=returnNote();
+        assertNotNull(n);
+        assertEquals(1,n.actions.length);
+        assertEquals("Test Next once",n.actions[0].title.toString());
+    }
+    @Test public void linkRequiresSelectionAndNormalMode(){
+        ComponentName factory=installFactory(ApplicationInfo.FLAG_UPDATED_SYSTEM_APP);
+        tap("Settings");tap("Bluetooth details");
+        assertNull(find(content(),"Test BT link"));
+        prefs.edit().putString("bt",factory.flattenToString()).apply();
+        tap("Refresh");
+        get("Test BT link");
+        tap("Stereo only    Off");
+        assertNull(find(content(),"Test BT link"));
+        get("Test audio");
+        assertNoLinkEffects();
+    }
+    @Test public void userInstalledCopyDoesNotOfferBTLink(){
+        prefs.edit().putString("bt",installFactory(0).flattenToString()).apply();
+        tap("Settings");tap("Bluetooth details");
+        assertNull(find(content(),"Test BT link"));
+        assertNoLinkEffects();
+    }
+    @Test public void cancelLinkWithCheckboxCheckedDoesNothing() throws Exception {
+        confirmBTLink(false,true);
+        ShadowLooper.getShadowMainLooper().idleFor(15,TimeUnit.SECONDS);
+        get("Test BT link");
+        assertNull(find(content(),"Away"));
+        assertNoLinkEffects();
+    }
+    @Test public void linkWithoutMetadataWaitsForBothSamplesAndReturnDoesNotSkip() throws Exception {
+        confirmBTLink(true,false);
+        ShadowAudioManager audio=Shadow.extract(app.getSystemService(AudioManager.class));
+        controller.pause();
+        audio.setIsMusicActive(true);
+        ShadowLooper.getShadowMainLooper().idleFor(15,TimeUnit.SECONDS);
+        returnNote().contentIntent.send();
+        ShadowActivity activity=Shadow.extract(app);
+        Intent back=activity.getNextStartedActivity();
+        assertEquals(new ComponentName(app,HomeActivity.class),back.getComponent());
+        assertFalse(back.hasCategory(Intent.CATEGORY_HOME));
+        audio.setIsMusicActive(false);
+        controller.newIntent(back).resume();
+        get("Reading Android audio");
+        get("Browser    Waiting for comparison");
+        assertNull(returnNote());
+        ShadowLooper.getShadowMainLooper().idleFor(2,TimeUnit.SECONDS);
+        assertTrue(((TextView)get("Away    Music yes")).getText().toString().contains("Back    Music no"));
+        String result=((TextView)get("Browser    Not offered")).getText().toString();
+        assertTrue(result.contains("Song signal    Off"));
+        assertTrue(result.contains("Notification    Not tapped"));
+        tap("End BT test");
+        get("Test BT link");
+        assertNull(find(content(),"Away"));
+        assertNoLinkEffects();
+    }
+    @Test public void optedInLinkReportsOnlyTheExplicitNotificationSkip() throws Exception {
+        confirmBTLink(true,true);
+        ShadowAudioManager audio=Shadow.extract(app.getSystemService(AudioManager.class));
+        controller.pause();
+        ShadowLooper.getShadowMainLooper().idleFor(15,TimeUnit.SECONDS);
+        int requests=0;
+        for(Intent intent:org.robolectric.Shadows.shadowOf(app.getApplication()).getBroadcastIntents()){
+            if(!BluetoothLink.ASK.equals(intent.getAction()))continue;
+            assertEquals("com.tw.bt",intent.getPackage());
+            requests++;
+        }
+        assertEquals(1,requests);
+        assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
+        returnNote().actions[0].actionIntent.send();
+        ShadowLooper.idleMainLooper();
+        controller.resume();
+        ShadowLooper.getShadowMainLooper().idleFor(2,TimeUnit.SECONDS);
+        String result=((TextView)get("Browser    Not offered")).getText().toString();
+        assertTrue(result.contains("Android Next sent"));
+        assertNull(returnNote());
+        assertNull(audio.getLastAudioFocusRequest());
+        List<KeyEvent> keys=audio.getDispatchedMediaKeyEvents();
+        assertEquals(2,keys.size());
+        assertEquals(KeyEvent.ACTION_DOWN,keys.get(0).getAction());
+        assertEquals(KeyEvent.ACTION_UP,keys.get(1).getAction());
+        for(KeyEvent key:keys)assertEquals(KeyEvent.KEYCODE_MEDIA_NEXT,key.getKeyCode());
+    }
+    @Test public void earlyReturnCancelsPendingMetadataAndBrowser() throws Exception {
+        confirmBTLink(true,true);
+        controller.pause();
+        ShadowLooper.getShadowMainLooper().idleFor(3,TimeUnit.SECONDS);
+        controller.resume();
+        ShadowLooper.getShadowMainLooper().idleFor(15,TimeUnit.SECONDS);
+        get("No reading while away");
+        get("Test BT link");
+        assertNull(find(content(),"Away"));
+        assertNoLinkEffects();
+    }
+    @Test public void linkAbortsWhenFactoryActivityNeverOpens() throws Exception {
+        confirmBTLink(true,true);
+        // No onPause callback, even though startActivity returned successfully.
+        ShadowLooper.getShadowMainLooper().idleFor(8,TimeUnit.SECONDS);
+        get("Player did not open");
+        get("Test BT link");
+        assertNoLinkEffects();
     }
     private void startAudioCheck() throws Exception {
         ComponentName player=install("test.suite","Bluetooth");

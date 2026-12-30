@@ -76,6 +76,14 @@ public class GitHubReleaseTest {
             url->new Response(url,200,null,stream(BOTH.replace("false","true")))));
     }
 
+    @Test public void testBuildOnlyAllowsTheExplicitSameTagReinstall() throws Exception {
+        String json=BOTH.replace("prerelease\":false","prerelease\":true");
+        GitHubRelease.Connect tagged=url->new Response(url,200,null,stream(json));
+        assertEquals(3,GitHubRelease.lookup("2.10",true,true,tagged).size);
+        assertThrows(GitHubRelease.Problem.class,()->GitHubRelease.lookup("2.9",true,true,tagged));
+        assertThrows(GitHubRelease.Problem.class,()->GitHubRelease.select(json,"2.9",true));
+    }
+
     @Test public void refusesUnpublishedAmbiguousOrUntrustedMetadata(){
         for(String data:new String[]{"not JSON",BOTH.replace("false","true"),
                 BOTH.replace("prerelease\":false","prerelease\":true"),
