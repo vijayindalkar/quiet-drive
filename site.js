@@ -1,0 +1,71 @@
+'use strict';
+const releases = 'https://github.com/vijayindalkar/quiet-drive/releases';
+const versions = [
+  ['2.6.3', 'Factory Bluetooth', 'Try Audio player → Link Bluetooth → Use Bluetooth, then request a sample title.', 'Latest test'],
+  ['2.6', 'Wi-Fi and updates', 'Tap Wi-Fi on Home or open Settings to explore recommended apps and update options.', 'Stable'],
+  ['2.5', 'Theme shuffle', 'Try theme shuffle in Settings or see the connected and saved devices in Bluetooth.'],
+  ['2.4', 'GitHub updates', 'Open Settings to explore the first in-app updater.'],
+  ['2.3', 'Day and night', 'Select a car and switch between light and dark palettes.'],
+  ['2.2', 'WagonR Sport', 'Choose the sporty WagonR, then replay its animation.'],
+  ['2.1', 'Original dashboard', 'Try the original car themes and select a simulated speed.']
+];
+const tests = [
+  ['2.6.2', 'Bluetooth player and return shortcut'],
+  ['2.6.1', 'Theme check and player choice'],
+  ['2.5.1', 'Bluetooth link test'],
+  ['2.4.1', 'Bluetooth audio test']
+];
+const find = id => document.getElementById(id);
+for (const [version, name, , status] of versions) {
+  const choice=document.createElement('a');
+  choice.href='#'+version;
+  choice.innerHTML='<b>'+version+'</b> '+name+(status?'<small>'+status+'</small>':'');
+  find('history').append(choice);
+  const label=version+' · '+name+(status?' ('+status+')':'');
+  find('picker').add(new Option(label,version));
+}
+for (const [version,name] of tests) {
+  const link=document.createElement('a');
+  link.href=releases+'/tag/v'+version;
+  link.target='_blank';
+  link.rel='noopener';
+  link.textContent=version+' · '+name+' ↗';
+  find('tests').append(link);
+}
+function show() {
+  const [version,name,hint,status]=versions.find(row=>row[0]===location.hash.slice(1)) || versions[0];
+  const viewer=find('viewer');
+  if (viewer.dataset.version===version) return;
+  if (find('race').getAttribute('aria-pressed')==='true') find('race').click();
+  viewer.dataset.version=version;
+  viewer.classList.toggle('early',Number.parseFloat(version)<2.5);
+  find('picker').value=version;
+  for (const anchor of find('history').children) {
+    if (anchor.hash==='#'+version) anchor.setAttribute('aria-current','page');
+    else anchor.removeAttribute('aria-current');
+  }
+  const label='Quiet Drive '+version;
+  document.title=label+' · '+name+' · Dashboard archive';
+  find('kind').textContent=status==='Latest test'?'Test simulation based on 2.6.':'Original '+version+' preview.';
+  find('hint').textContent=hint;
+  find('download').textContent='Download '+version+(status==='Latest test'?' · Test':'');
+  find('notes').href=releases+'/tag/v'+version;
+  const apk=releases+'/download/v'+version+'/QuietDrive-'+version;
+  find('animated').href=apk+'.apk';
+  find('still').href=apk+'-Static.apk';
+  const frame=document.createElement('iframe');
+  frame.title=label+' interactive dashboard';
+  frame.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads');
+  const loading=find('loading');
+  loading.hidden=false;
+  loading.textContent='Loading '+label+'…';
+  frame.addEventListener('load',()=>{
+    if (frame.isConnected) loading.hidden=true;
+  },{once:true});
+  frame.src='previews/'+version+'.html';
+  find('popout').href=frame.src;
+  viewer.replaceChildren(frame);
+}
+find('picker').addEventListener('change',e=>{ location.hash=e.target.value; });
+window.addEventListener('hashchange',show);
+show();
