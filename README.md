@@ -2,6 +2,10 @@
 
 A lightweight Android launcher with offline controls for aftermarket car stereos. Keep music on your phone, put the controls within reach and use the head unit’s original Bluetooth and equalizer apps.
 
+[Try the interactive dashboard](https://vijayindalkar.github.io/quiet-drive/) · [Open stable 2.6](https://vijayindalkar.github.io/quiet-drive/#2.6)
+
+Compare versions, switch themes or tap the amber lightning bolt to race Flash Red and WagonR. The browser uses sample data. The 2.6.3 preview simulates factory Bluetooth controls and cannot test your stereo’s audio.
+
 ![Quiet Drive playing a sample track with the pearl WagonR](docs/wagon.webp)
 
 ## Download Quiet Drive 2.6
