@@ -1,6 +1,6 @@
 # Quiet Drive Lab 3.0
 
-Private test app for parked head-unit checks. The launcher in the ordinary build remains the 2.6.10 baseline. Only the following build creates the separate `in.quietdrive.lab` application with its own settings and signing key.
+Standalone prerelease for parked head-unit checks. The launcher in the ordinary build remains the 2.6.10 baseline. Only the following build creates the separate `in.quietdrive.lab` application with its own settings and signing key.
 
 ```sh
 bash lab-build.sh
