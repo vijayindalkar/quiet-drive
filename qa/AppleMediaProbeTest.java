@@ -109,6 +109,15 @@ public class AppleMediaProbeTest {
         assertFalse(probe.running());
         assertEquals(1,results.size());
     }
+    @Test public void regularMusicPairingDoesNotStartTheOptionalLeTest(){
+        BluetoothDevice classic=peer("03","Phone",BluetoothDevice.DEVICE_TYPE_CLASSIC);
+        radio.setBondedDevices(Collections.singleton(classic));
+        assertEquals(0,probe.choices().length);
+        assertTrue(probe.unavailable().contains("No paired Bluetooth LE phone"));
+        assertTrue(probe.unavailable().contains("Auto titles"));
+        assertFalse(probe.running());
+        assertTrue(((ShadowBluetoothDevice)Shadow.extract(classic)).getBluetoothGatts().isEmpty());
+    }
     @Test public void duplicateNamesDoNotChooseOneAtRandom(){
         radio.setBondedDevices(new HashSet<>(Arrays.asList(peer("02","Phone",2),peer("03","Phone",2))));
         assertEquals(0,probe.choices().length);

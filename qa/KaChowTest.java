@@ -4,8 +4,14 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.media.AudioManager;
+import android.media.SoundPool;
+import android.os.SystemClock;
 import android.view.View;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.concurrent.TimeUnit;
 import org.junit.After;
 import org.junit.Before;
@@ -19,6 +25,7 @@ import org.robolectric.annotation.ConscryptMode;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.annotation.SQLiteMode;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowSystemClock;
 import org.robolectric.util.ReflectionHelpers;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
@@ -31,15 +38,173 @@ import static org.robolectric.Shadows.shadowOf;
 public class KaChowTest {
     private HomeActivity app;
     private ActivityController<HomeActivity> activity;
+    private File clip;
     @Before public void start(){
         activity=Robolectric.buildActivity(HomeActivity.class,
             new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)).setup();
         app=activity.get();
+        clip=RaceClip.file(app);
         app.showHome();waitMs(32);
     }
-    @After public void close(){activity.close();}
+    private void useCustomClip() throws IOException {
+        // SoundPool is simulated. Only the file selection matters here.
+        Files.write(clip.toPath(),new byte[]{1,2,3,4});
+    }
+    @After public void close() throws IOException {
+        try{activity.close();}
+        finally{if(clip!=null)Files.deleteIfExists(clip.toPath());}
+    }
+    private String path(){return clip.getAbsolutePath();}
     private DashboardView home(){return ReflectionHelpers.getField(app,"dashboard");}
     private Object race(){return ReflectionHelpers.getField(home(),"race");}
+    private SoundPool sound(){return ReflectionHelpers.getField(home(),"raceSound");}
+    // Keep the expected onset independent of the production animation constants.
+    private static final int BADGE_MS=827;
+    private void raceTime(int millis){
+        long start=ReflectionHelpers.getField(home(),"raceStarted");
+        long remaining=start+millis-SystemClock.uptimeMillis();
+        assertTrue("Frame deadline passed",remaining>=0);
+        // Do not pump the looper. Only the explicit view.draw below should render a frame.
+        ShadowSystemClock.advanceBy(remaining,TimeUnit.MILLISECONDS);
+        assertEquals(millis,SystemClock.uptimeMillis()-start);
+    }
+    private boolean drawBadge(){
+        DashboardView view=home();
+        Bitmap pixels=Bitmap.createBitmap(1024,552,Bitmap.Config.ARGB_8888);
+        boolean[] badge={false};
+        try{
+            view.draw(new Canvas(pixels){
+                @Override public void drawText(String text,float x,float y,Paint paint){
+                    super.drawText(text,x,y,paint);
+                    if("KA-CHOW!".equals(text)&&paint.getAlpha()>0)badge[0]=true;
+                }
+            });
+            return badge[0];
+        }finally{pixels.recycle();}
+    }
+    private int plays(SoundPool pool){
+        return shadowOf(pool).getResourcePlaybacks(R.raw.ka_chow).size()
+                +shadowOf(pool).getPathPlaybacks(path()).size();
+    }
+    private void assertCueOnBadge(SoundPool pool){
+        assertEquals("Preloading must be silent",0,plays(pool));
+        assertEquals(Boolean.valueOf(CarMotion.ENABLED),ReflectionHelpers.getField(home(),"raceMoves"));
+        if(CarMotion.ENABLED){
+            raceTime(BADGE_MS-1);
+            assertFalse(drawBadge());assertEquals(0,plays(pool));
+            raceTime(BADGE_MS);assertEquals(0,plays(pool));
+        }
+        assertTrue(drawBadge());assertEquals(1,plays(pool));
+        assertTrue(drawBadge());assertEquals(1,plays(pool));
+        raceTime(CarMotion.ENABLED?2200:1100);
+        assertTrue(drawBadge());assertEquals(1,plays(pool));
+    }
+    private void playBuiltInOnce(){
+        assertFalse(clip.exists());
+        tap();assertNotNull(race());
+        SoundPool pool=sound();
+        assertNotNull(pool);
+        shadowOf(pool).notifyResourceLoaded(R.raw.ka_chow,true);
+        assertCueOnBadge(pool);
+        assertEquals(1,shadowOf(pool).getResourcePlaybacks(R.raw.ka_chow).size());
+        assertEquals(0,shadowOf(pool).getResourcePlaybacks(R.raw.ka_chow).get(0).loop);
+        assertFalse(shadowOf(pool).wasPathPlayed(path()));
+        waitMs(3200);assertNull(race());assertNull(sound());
+    }
+    @Test public void builtInCuePlaysByDefaultAndMuteKeepsTheVisualRace() throws IOException {
+        AudioManager audio=app.getSystemService(AudioManager.class);
+        try(java.io.InputStream cue=app.getResources().openRawResource(R.raw.ka_chow)){
+            assertTrue(cue.read()>=0);
+        }
+        playBuiltInOnce();
+        app.getSharedPreferences("quiet",0).edit().putBoolean("raceSound",false).apply();
+        tap();assertNotNull(race());assertNull(sound());
+        assertNull(shadowOf(audio).getLastAudioFocusRequest());
+        assertTrue(shadowOf(audio).getDispatchedMediaKeyEvents().isEmpty());
+    }
+    @Test public void customClipOverridesBuiltInUntilRemovedWithoutFocusOrTransport() throws IOException {
+        useCustomClip();
+        AudioManager audio=app.getSystemService(AudioManager.class);
+        assertNull(sound());waitMs(6500);assertNull(sound());
+        assertFalse(button().isSoundEffectsEnabled());
+        tap();
+        SoundPool pool=sound();
+        assertNotNull(pool);
+        shadowOf(pool).notifyPathLoaded(path(),true);
+        assertCueOnBadge(pool);
+        assertEquals(1,shadowOf(pool).getPathPlaybacks(path()).size());
+        assertEquals(0,shadowOf(pool).getPathPlaybacks(path()).get(0).loop);
+        assertFalse(shadowOf(pool).wasResourcePlayed(R.raw.ka_chow));
+        tap();assertNull(sound());assertNull(race());
+        Files.delete(clip.toPath());
+        playBuiltInOnce();
+        assertNull(shadowOf(audio).getLastAudioFocusRequest());
+        assertTrue(shadowOf(audio).getDispatchedMediaKeyEvents().isEmpty());
+    }
+    @Test public void aCancelledOrSlowLoadCannotPlayOverAnotherRace() throws IOException {
+        useCustomClip();
+        tap();SoundPool first=sound();assertNotNull(first);
+        tap();assertNull(sound());tap();SoundPool second=sound();assertNotSame(first,second);
+        shadowOf(first).notifyPathLoaded(path(),true);
+        assertFalse(shadowOf(first).wasPathPlayed(path()));
+        assertSame(second,sound());waitMs(1100);
+        shadowOf(second).notifyPathLoaded(path(),true);
+        assertFalse(shadowOf(second).wasPathPlayed(path()));
+        assertNull(sound());assertNotNull(race());
+    }
+    @Test public void dismissalBeforeFirstBadgeDiscardsPreloadedCue(){
+        tap();SoundPool pool=sound();assertNotNull(pool);
+        shadowOf(pool).notifyResourceLoaded(R.raw.ka_chow,true);
+        if(CarMotion.ENABLED){raceTime(BADGE_MS-1);assertFalse(drawBadge());}
+        app.onBackPressed();
+        assertNull(sound());assertNull(race());
+        waitMs(1200);assertFalse(drawBadge());assertEquals(0,plays(pool));
+    }
+    @Test public void badgeShownBeforeDecoderFinishesCanPlayOnceWhileStillInTime(){
+        tap();SoundPool pool=sound();assertNotNull(pool);
+        if(CarMotion.ENABLED)raceTime(BADGE_MS);
+        assertTrue(drawBadge());assertEquals(0,plays(pool));
+        raceTime(CarMotion.ENABLED?900:150);
+        shadowOf(pool).notifyResourceLoaded(R.raw.ka_chow,true);
+        assertEquals(0,plays(pool));
+        assertTrue(drawBadge());assertEquals(1,plays(pool));
+        assertTrue(drawBadge());assertEquals(1,plays(pool));
+    }
+    @Test public void missedFrameDeadlineOrIncomingCallDropsThePreloadedCue(){
+        tap();SoundPool pool=sound();assertNotNull(pool);
+        shadowOf(pool).notifyResourceLoaded(R.raw.ka_chow,true);
+        raceTime(CarMotion.ENABLED?971:301);
+        assertTrue(drawBadge());assertEquals(0,plays(pool));assertNull(sound());
+        tap();tap();pool=sound();assertNotNull(pool);
+        shadowOf(pool).notifyResourceLoaded(R.raw.ka_chow,true);
+        AudioManager audio=app.getSystemService(AudioManager.class);
+        audio.setMode(AudioManager.MODE_IN_CALL);
+        try{
+            if(CarMotion.ENABLED)raceTime(BADGE_MS);
+            assertTrue(drawBadge());assertEquals(0,plays(pool));assertNull(sound());
+        }finally{audio.setMode(AudioManager.MODE_NORMAL);}
+        assertTrue(drawBadge());assertEquals(0,plays(pool));
+    }
+    @Test public void muteCallsAndLoadFailuresKeepTheVisualRace() throws IOException {
+        useCustomClip();
+        AudioManager audio=app.getSystemService(AudioManager.class);
+        app.getSharedPreferences("quiet",0).edit().putBoolean("raceSound",false).apply();
+        tap();assertNotNull(race());assertNull(sound());tap();
+        app.getSharedPreferences("quiet",0).edit().putBoolean("raceSound",true).apply();
+        audio.setMode(AudioManager.MODE_IN_CALL);
+        tap();assertNotNull(race());assertNull(sound());tap();
+        audio.setMode(AudioManager.MODE_NORMAL);
+        tap();SoundPool pool=sound();assertNotNull(pool);
+        audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
+        shadowOf(pool).notifyPathLoaded(path(),true);
+        assertFalse(shadowOf(pool).wasPathPlayed(path()));
+        assertNull(sound());assertNotNull(race());tap();
+        audio.setMode(AudioManager.MODE_NORMAL);
+        tap();pool=sound();assertNotNull(pool);
+        shadowOf(pool).notifyPathLoaded(path(),false);
+        assertFalse(shadowOf(pool).wasPathPlayed(path()));
+        assertNull(sound());assertNotNull(race());
+    }
     private View button(){
         DashboardView view=home();
         for(int i=0;i<view.getChildCount();i++){
@@ -56,6 +221,10 @@ public class KaChowTest {
         Object attach=ReflectionHelpers.getField(home(),"mAttachInfo");
         ReflectionHelpers.setField(attach,"mWindowVisibility",View.VISIBLE);
         assertEquals(View.VISIBLE,home().getWindowVisibility());
+        // The first layout advances Robolectric's clock. Complete it before starting the race.
+        home().measure(View.MeasureSpec.makeMeasureSpec(1024,View.MeasureSpec.EXACTLY),
+                       View.MeasureSpec.makeMeasureSpec(552,View.MeasureSpec.EXACTLY));
+        home().layout(0,0,1024,552);
         assertTrue(button().performClick());
     }
     private void waitMs(long duration){
@@ -136,9 +305,9 @@ public class KaChowTest {
     }
     @Test public void speedGateStopsAndNeverAutomaticallyRestarts(){
         DashboardView dashboard=home();
-        dashboard.speed(true,-1,"Waiting");tap();assertNull(race());
+        dashboard.speed(true,-1,"Waiting");tap();assertNull(race());assertNull(sound());
         dashboard.speed(true,0,"");tap();assertNotNull(race());
-        dashboard.speed(true,2,"");assertNull(race());tap();assertNull(race());
+        dashboard.speed(true,2,"");assertNull(race());assertNull(sound());tap();assertNull(race());
         dashboard.speed(true,0,"");assertNull(race());tap();assertNotNull(race());
         dashboard.speed(true,-1,"No reading");assertNull(race());
         dashboard.speed(false,-1,"");assertNull(race());

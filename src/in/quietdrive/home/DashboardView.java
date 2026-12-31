@@ -17,6 +17,9 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.SoundPool;
 import android.os.Build;
 import android.os.SystemClock;
 import android.graphics.RadialGradient;
@@ -270,9 +273,11 @@ final class DashboardView extends ViewGroup {
     }
     // A single tap owns one short local overlay. No audio focus or media keys.
     private KaChow race;
+    private SoundPool raceSound;
+    private int loadedCue;
     private long raceStarted;
     private boolean raceMoves;
-    private static final int RACE_MS=2850, STILL_MS=1800;
+    private static final int RACE_MS=KaChow.DURATION_MS, STILL_MS=1800;
     private final Runnable advanceRace=()->{
         if(race==null)return;
         long elapsed=SystemClock.uptimeMillis()-raceStarted;
@@ -296,13 +301,65 @@ final class DashboardView extends ViewGroup {
         race=new KaChow(getContext());
         raceMoves=motion&&animatable();
         raceStarted=SystemClock.uptimeMillis();
+        prepareRaceSound();
         scheduleRaceFrame(raceMoves?RACE_MS:STILL_MS);
         invalidate();
         return true;
     }
+    // Only the lightning button reaches here. Never take focus, change inputs or send media keys.
+    private boolean cueInTime(){
+        return SystemClock.uptimeMillis()-raceStarted <=
+                (raceMoves?KaChow.BADGE_MS+140:STILL_MS-RaceClip.MAX_MS);
+    }
+    private void prepareRaceSound(){
+        Context c=getContext();
+        if(!c.getSharedPreferences("quiet",Context.MODE_PRIVATE).getBoolean("raceSound",true))return;
+        try{
+            java.io.File clip=RaceClip.file(c);
+            AudioManager audio=c.getSystemService(AudioManager.class);
+            if(audio==null||audio.getMode()!=AudioManager.MODE_NORMAL)return;
+            AudioAttributes attributes=new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+            raceSound=new SoundPool.Builder().setMaxStreams(1).setAudioAttributes(attributes).build();
+            raceSound.setOnLoadCompleteListener((pool,id,status)->{
+                if(pool!=raceSound)return;
+                try{
+                    if(status==0&&cueInTime()&&audio.getMode()==AudioManager.MODE_NORMAL){
+                        loadedCue=id;
+                        invalidate();
+                        return;
+                    }
+                }catch(RuntimeException ignored){}
+                releaseRaceSound();
+            });
+            int sample=clip.isFile()?raceSound.load(clip.getAbsolutePath(),1):raceSound.load(c,R.raw.ka_chow,1);
+            if(sample==0)releaseRaceSound();
+        }catch(RuntimeException ignored){releaseRaceSound();}
+    }
+    // Consume once on a rendered badge frame. A slow load must never play over a later screen.
+    private void playBadgeCue(){
+        int id=loadedCue;
+        if(id==0)return;
+        loadedCue=0;
+        try{
+            AudioManager audio=getContext().getSystemService(AudioManager.class);
+            if(cueInTime()&&getWindowVisibility()==VISIBLE&&audio!=null
+                    &&audio.getMode()==AudioManager.MODE_NORMAL
+                    &&raceSound.play(id,.7f,.7f,1,0,1f)!=0)return;
+        }catch(RuntimeException ignored){}
+        releaseRaceSound();
+    }
+    private void releaseRaceSound(){
+        loadedCue=0;
+        SoundPool pool=raceSound;
+        raceSound=null;
+        if(pool!=null)pool.release();
+    }
     private void clearRace(){
         if(race==null)return;
         removeCallbacks(advanceRace);
+        releaseRaceSound();
         race=null;
         invalidate();
     }
@@ -375,7 +432,7 @@ final class DashboardView extends ViewGroup {
                 c.clipRect(0,top,getWidth(),bottom);
                 c.translate(0,top);
                 float phase=raceMoves?Math.min(1,(now-raceStarted)/(float)RACE_MS):.5f;
-                race.draw(c,getWidth(),bottom-top,phase);
+                if(race.draw(c,getWidth(),bottom-top,phase))playBadgeCue();
                 c.restoreToCount(save);
             }
         }
@@ -387,6 +444,7 @@ final class DashboardView extends ViewGroup {
         Key(Context c,int id){
             super(c);
             this.id=id;
+            if(id==Dashboard.KA_CHOW)setSoundEffectsEnabled(false);
             setContentDescription(Dashboard.NAMES[id]);
             setFocusable(true);
             setOnClickListener(v->listener.click(id,false));

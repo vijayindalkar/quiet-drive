@@ -14,8 +14,11 @@ import android.graphics.Typeface;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** A single silent race. The owner supplies the clock and drops this renderer at the finish. */
+/** A single race. The dashboard supplies the clock and drops this renderer at the finish. */
 final class KaChow {
+    static final int DURATION_MS=2850, BADGE_MS=827;
+    // The stock clip opens with a short engine rev before the first syllable.
+    private static final int REV_MS=375, BADGE_LENGTH_MS=1650;
     private static final float TURN=(float)(2*Math.PI), DEG=360/TURN;
     private static final String LABEL="KA-CHOW!";
     private static final RectF POSTER=new RectF(0,0,836,470), UNIT=new RectF(-1,-1,1,1);
@@ -120,20 +123,20 @@ final class KaChow {
     static float tipX(float k){return 329-512*k;}
     static float tipY(float k){return 405+65*k;}
 
-    /** The still mode is a photo of the decisive moment at t = 0.5. */
-    void draw(Canvas c,int width,int height,float t){
-        if(width<=0||height<=0||!(t>0&&t<1))return;
+    /** Return true only on frames that actually draw the caption. Still mode uses t = 0.5. */
+    boolean draw(Canvas c,int width,int height,float t){
+        if(width<=0||height<=0||!(t>0&&t<1))return false;
         int mark=c.save();
         try{
             c.clipRect(0,0,width,height);
             float u=Math.min(height/320f,width/858f),half=width/(2*u);
             c.translate(width*.5f,height*.5f-160*u);c.scale(u,u);
-            if(mcqueen==null||wagon==null){burst(c,0,160,208,.5f);return;}
+            if(mcqueen==null||wagon==null)return burst(c,0,160,208,t);
             float run=travel(half,t);
             road(c,half,t);
             race(c,wagon,wagonX(run),171,318,half+165,-.007f*(float)Math.sin(TURN*t));
             finish(c,redX(run,t),reach(t),t);
-            burst(c,67,48,136,t);
+            return burst(c,67,48,136,t);
         }finally{c.restoreToCount(mark);}
     }
 
@@ -239,11 +242,12 @@ final class KaChow {
         c.restoreToCount(mark);
     }
 
-    private void burst(Canvas c,float x,float y,float size,float t){
-        float phase=(t-.29f)/.42f;
-        if(phase<=0||phase>=1)return;
-        float a=ease(phase/.19f)*ease((1-phase)/.16f);
-        float scale=size*(.85f+.15f*a+.11f*(float)Math.sin(Math.PI*Math.min(1,phase/.27f)))/208;
+    private boolean burst(Canvas c,float x,float y,float size,float t){
+        int ms=Math.round(t*DURATION_MS)-BADGE_MS;
+        if(ms<0||ms>=BADGE_LENGTH_MS)return false;
+        float a=(.12f+.88f*ease(ms/(float)REV_MS))*ease((BADGE_LENGTH_MS-ms)/185f);
+        float pop=ms<REV_MS?ease(ms/(float)REV_MS):1-ease((ms-REV_MS)/205f);
+        float scale=size*(.85f+.15f*a+.11f*pop)/208;
         int opacity=(int)(255*a),mark=c.save();
         c.translate(x,y);c.rotate(-6.59f);c.scale(scale,scale);
         c.save();c.translate(-3,5);
@@ -262,6 +266,7 @@ final class KaChow {
         ink.setStyle(Paint.Style.FILL);ink.setColor(0xff2b1821);ink.setAlpha(opacity);
         c.drawText(LABEL,0,baseline,ink);
         c.restoreToCount(mark);
+        return true;
     }
 
     /** Poster-space motion shared by a manual replay and either half of a shuffle. */

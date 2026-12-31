@@ -35,7 +35,7 @@ final class Stereo {
     private Button switchList;
     private boolean saved;
     private boolean running,dragging;
-    private Button manage,toggle,allow,sourceAction;
+    private Button manage,toggle,allow,sourceAction,soundHelp;
     private TextView song,artist,source,position,length,trackHint;
     private LinearLayout timeline;
     private SeekBar scrub;
@@ -51,10 +51,7 @@ final class Stereo {
         if(running)return;
         running=true;
         if(devices!=null){devices.setOnChange(this::updateList);devices.start();updateList();report();}
-        else{
-            if(sourceAction!=null)sourceAction.setEnabled(host.supportsPlayer());
-            media();
-        }
+        else media();
     }
     void stop(){
         running=false;
@@ -182,7 +179,7 @@ final class Stereo {
     private void playerPage(){
         LinearLayout left=box(true),actions=box(true);
         add(root,left,.64f);add(root,actions,.36f);
-        actions.setPadding(px(16),px(24),0,px(24));
+        actions.setPadding(px(16),px(12),0,px(12));
         source=label("",16,host.palette.accent,false);
         song=label("",36,host.palette.ink,true);
         if(CarMotion.ENABLED)song.setMarqueeRepeatLimit(1);
@@ -227,17 +224,28 @@ final class Stereo {
         add(actions,host.button("Equalizer",host::eq),1);
         allow=host.button("Song access",host::allowSongs);
         add(actions,allow,1);
+        if(!host.labBuild()){
+            soundHelp=host.button("No sound?",()->{
+                if(running&&host.labLinked())host.stereoLab(0);
+            });
+            soundHelp.setVisibility(View.GONE);
+            add(actions,soundHelp,1);
+        }
     }
     void media(){
         if(!running||song==null)return;
         Playback.Snapshot s=playback.snapshot();
         boolean limited=!s.allowed&&host.lowRamLimit();
-        if(sourceAction!=null){
-            sourceAction.setVisibility(host.testingPlayer()||!sourceAction.isEnabled()?View.GONE:View.VISIBLE);
-            sourceAction.setText(host.requestingTitle()?"Requesting…":host.livePlayer()?"Request title":"Link Bluetooth");
-            sourceAction.setTextColor(host.palette.accent);
-        }
         boolean checking=host.checkingPlayer();
+        if(soundHelp!=null)soundHelp.setVisibility(s.factory?View.VISIBLE:View.GONE);
+        if(sourceAction!=null){
+            boolean busy=checking||host.requestingTitle();
+            sourceAction.setVisibility(host.testingPlayer()||!host.supportsPlayer()?View.GONE:View.VISIBLE);
+            sourceAction.setEnabled(!busy);
+            sourceAction.setText(checking?"Checking…":host.requestingTitle()?"Requesting…":host.factoryPlayer()?"Refresh title":
+                    host.livePlayer()?"Request title":"Link Bluetooth");
+            sourceAction.setTextColor(busy?host.palette.detail:host.palette.accent);
+        }
         timeline.setVisibility(s.factory||checking?View.GONE:View.VISIBLE);
         trackHint.setVisibility(s.factory?View.VISIBLE:View.GONE);
         if(s.factory)trackHint.setText(host.titleStatus());
@@ -258,7 +266,8 @@ final class Stereo {
         song.setSelected(scroll);
         String info=s.artist.isEmpty()?s.album:s.album.isEmpty()?s.artist:s.artist+"  ·  "+s.album;
         artist.setText(!info.isEmpty()?info:s.factory?
-            "Open Stereo Bluetooth once, then return via Recent apps.":s.linked&&!s.active?"Use the music tab in Stereo Bluetooth.":limited?"Low RAM mode limits song access. Use Stereo Bluetooth.":
+            (soundHelp!=null?"If your phone is playing but the speakers are silent, tap “No sound?”":
+             "Open Stereo Bluetooth once, then return via Recent apps."):s.linked&&!s.active?"Use the music tab in Stereo Bluetooth.":limited?"Low RAM mode limits song access. Use Stereo Bluetooth.":
             host.labBuild()?"Open Stereo lab to link the factory player.":
             !s.allowed?"Enable song access for Android players or open Stereo Bluetooth.":
             !s.active?"Android isn’t sharing a player. Use the music tab in Stereo Bluetooth for track controls.":

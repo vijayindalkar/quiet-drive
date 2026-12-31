@@ -60,7 +60,7 @@ final class AppleMediaProbe {
         peers.clear();
         List<String> names=new ArrayList<>();
         Set<String> seen=new HashSet<>(),ambiguous=new HashSet<>();
-        reason="No paired Bluetooth LE phone. Music pairing alone may not offer Apple Media.";
+        reason="No paired Bluetooth LE phone found. You can still use Factory controls and Auto titles.";
         try{
             if(!permitted())reason=PERMISSION;
             else if(!app.getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE))

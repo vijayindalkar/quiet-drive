@@ -1,18 +1,24 @@
-# Building Quiet Drive 3.0 (test)
+# Building Quiet Drive 3.1 · optional test
 
-Run these commands in the launcher folder. Neither build connects to a stereo.
+Use the [3.1 source](https://github.com/vijayindalkar/quiet-drive/tree/v3.1) and the [toolchain below](#tools). Run these commands in the launcher folder. Neither build connects to a stereo.
 
 ```sh
 ./build.sh
 ./build.sh --static
-(cd dist && shasum -a 256 -c QuietDrive-3.0.apk.sha256 QuietDrive-3.0-Static.apk.sha256)
+(
+    cd dist
+    cat QuietDrive-3.1.apk.sha256 QuietDrive-3.1-Static.apk.sha256 > SHA256SUMS
+    shasum -a 256 -c SHA256SUMS
+)
 ```
 
-The signed outputs are `dist/QuietDrive-3.0.apk` and `dist/QuietDrive-3.0-Static.apk`. Both use `in.quietdrive.home`, version code 22 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
+The signed outputs are `dist/QuietDrive-3.1.apk` and `dist/QuietDrive-3.1-Static.apk`. Both use `in.quietdrive.home`, version code 23 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. An APK built with your own signing key cannot update a copy signed by the project.
 
 ## Home animations
 
-`Dashboard` draws the button. `DashboardView` owns the short timer, speed check and cancellation. `KaChow` draws the cars on the dashboard canvas using the existing WebP assets and small wheel crops. The race loads the supplied McQueen pose at half resolution and reuses the WagonR artwork. The mask, moving tongue and checkered stripe share the same track coordinates. The still frame uses the midpoint of the race. During a theme change, `ThemePass` briefly holds the outgoing poster alongside the new one. It derives the wheels once for each moving car, uses a bounded layer to soften the edge beside the song and releases both sets of wheels at the end. Each decoded 544 × 306 poster uses about 650 KiB at four bytes per pixel. `CarMotion` and `CarEyes` reuse the selected image and the same paints, paths and gradients for five expressions. The overlay uses no audio focus, video files or additional permissions.
+`Dashboard` draws the button. `DashboardView` owns the short timer, speed check and cancellation. `KaChow` draws the cars on the dashboard canvas using the existing WebP assets and small wheel crops. The race loads the supplied McQueen pose at half resolution and reuses the WagonR artwork. The mask, moving tongue and checkered stripe share the same track coordinates. The still frame uses the midpoint of the race. During a theme change, `ThemePass` briefly holds the outgoing poster alongside the new one. It derives the wheels once for each moving car, uses a bounded layer to soften the edge beside the song and releases both sets of wheels at the end. Each decoded 544 × 306 poster uses about 650 KiB at four bytes per pixel. `CarMotion` and `CarEyes` reuse the selected image and the same paints, paths and gradients for five expressions. The overlay uses no video files or additional permissions.
+
+[RaceClip](src/in/quietdrive/home/RaceClip.java) validates a single audio-only selection from Android’s file picker, up to 1,500 ms and 256 KiB. [DashboardView](src/in/quietdrive/home/DashboardView.java) uses one SoundPool stream for the selected clip or the [bundled spoken line](res/raw/ka_chow.mp3). Dismissing the race releases the stream. No audio focus or playback command is requested.
 
 Use `./preview.sh --still` for layout checks and `python3 qa/run.py` for Android simulations, including `KaChowTest`. The [interactive 2.6.10 simulation](https://vijayindalkar.github.io/quiet-drive/#2.6.10) is built separately with the [Pages tools](https://github.com/vijayindalkar/quiet-drive/tree/gh-pages/tools).
 
@@ -38,8 +44,6 @@ The 2.4 release build used Eclipse Temurin 21.0.13.1+2 for macOS ARM64, Android 
 04e7f3a72044de4926fa038fa0e251a37bba1e1c3fb8beab6f8401bfd9eb4bf3  build-tools_r36_macosx.zip
 ```
 
-For a channel change, keep the original signed packages, tag and version code. For 2.6.10 the test and stable APKs are identical. Verify the two download aliases and checksums before marking the release as latest.
-
 ## Preserving app updates
 
 Keep a private encrypted backup of the **entire** `../.tools/quietdrive-signing/` directory. The folder and files are owner-only on creation and are excluded from the project’s Git records. Do not include them in public archives. The signing key and password file are both needed for future updates. A source-only copy generates a different identity on its first build unless you restore this folder or point `QD_SIGNING_DIR` at the backup first.
@@ -48,7 +52,13 @@ For each release increase `android:versionCode`, change `android:versionName`, k
 
 ### Publish a compatible release
 
-Use a numeric version such as `3.0` and matching tag `v3.0`. For tests, set the channel metadata to `test`, mark the GitHub release as a prerelease and leave the current stable release as latest. Verify both paths in the previous stable updater. The [updater](src/in/quietdrive/home/GitHubRelease.java) reads the [latest public GitHub release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) of `vijayindalkar/quiet-drive` on demand. Upload the signed `QuietDrive-3.0.apk` and `QuietDrive-3.0-Static.apk` under their exact versioned names before publishing. Check that GitHub supplies each uploaded asset’s SHA-256 digest. Use the same key, bump the Android version code and preserve the manifest edition field. The updater rejects mismatched builds, including alternate signing identities on private forks. The single-release limit is 256 KiB. Latest including tests checks the seven most recent public releases with a 512 KiB total metadata limit. Both paths limit APKs to 8 MiB. A reinstall reads the tag for the installed version and requires the exact installed version name and code. Preserve published tags, original assets and checksums so a reinstall remains available.
+For the optional 3.1 test, keep version code `23`, version name `3.1`, channel `test` and tag `v3.1`. Keep [2.6.10](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6.10) as the latest stable release.
+
+1. Verify both APKs with the project certificate and confirm the Animated and Static manifest values.
+2. Attach `QuietDrive-3.1.apk`, `QuietDrive-3.1-Static.apk` and `SHA256SUMS` to the draft. Publish as a **prerelease**. Check that GitHub supplies an SHA-256 digest for each APK and that both downloaded files match the checksums.
+3. Check the [updater](src/in/quietdrive/home/GitHubRelease.java) from 2.6.10 and 3.0. **Latest including tests** should offer 3.1 for the installed edition. A normal stable check should stay on the stable channel.
+
+The updater accepts APKs up to 8 MiB. It limits single-release metadata to 256 KiB and the seven newest releases to 512 KiB combined. Reinstall reads the installed version’s tag and requires the same name, code, edition and signing certificate. Preserve published tags and their original APKs and checksums.
 
 After the parked checks pass and the owner approves promotion, keep the original tag and APKs. The updater recognizes the promotion when the same version appears as stable on GitHub. Before marking it stable, upload identical copies named `QuietDrive.apk` and `QuietDrive-Static.apk` to keep [latest download links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) working in old HTML previews. Verify both aliases against the published checksums. Clear the prerelease flag, mark the complete release as latest and check both downloads anonymously.
 
@@ -56,7 +66,7 @@ After the parked checks pass and the owner approves promotion, keep the original
 
 Use the bundled assets. The build runs `cwebp` on `assets/drive.webp` and `assets/garage/*.webp`, staging one resized image per car. The race texture `assets/mcqueen.webp` keeps its 633 × 484 aspect ratio. The APK also includes 13 small landscapes from `assets/scenery/`, Manrope and licence notices. Home opens just the selected landscape. The larger illustrations in [artwork](artwork/README.md) stay outside the APK. Desktop overlay frames, previews and videos stay out.
 
-[Dashboard](src/in/quietdrive/home/Dashboard.java) defines colors and geometry. [DashboardView](src/in/quietdrive/home/DashboardView.java) handles Home drawing and long titles. [DriveFrames](src/in/quietdrive/home/DriveFrames.java) caches the active car image. Animated draws details on Android Canvas with [CarMotion](src/in/quietdrive/home/CarMotion.java) and [MovingParts](src/in/quietdrive/home/MovingParts.java). Static substitutes [a disabled implementation](static/CarMotion.java) at compile time and skips car and ribbon motion, title scrolling, shuffle and automatic slides.
+[Dashboard](src/in/quietdrive/home/Dashboard.java) defines colors and geometry. [DashboardView](src/in/quietdrive/home/DashboardView.java) handles Home drawing and long titles. [DriveFrames](src/in/quietdrive/home/DriveFrames.java) caches the active car image. Animated draws details on Android Canvas with [CarMotion](src/in/quietdrive/home/CarMotion.java) and [CarEyes](src/in/quietdrive/home/CarEyes.java). Static substitutes [a disabled implementation](static/CarMotion.java) at compile time and skips car and ribbon motion, title scrolling, shuffle and automatic slides.
 
 [ThemeRotation](src/in/quietdrive/home/ThemeRotation.java) chooses a different theme after 30 seconds or 5, 10 or 15 minutes of uptime in Animated. Existing installations with shuffle enabled and no saved interval keep the 15-minute period. Changing the interval discards the suspended timer. Home suspends the callback during interactions, while another screen is visible and while a configured speed reader lacks a fresh zero-speed reading. Resuming skips missed intervals. [ThemePicker](src/in/quietdrive/home/ThemePicker.java) uses four columns on a landscape stereo.
 

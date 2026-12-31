@@ -26,6 +26,7 @@ final class FactoryMusic {
     interface Result {void received(String title,String artist);}
     private static final String PACKAGE="com.tw.bt";
     private static final ComponentName PLAYER=new ComponentName(PACKAGE,PACKAGE+".ATBluetoothActivity");
+    static final String PLAYER_ID=PLAYER.flattenToString();
     private static final String SEND="com.txznet.launcher.btmusic.action.send";
     private static final String REPLY="com.txznet.launcher.btmusic.action.recv";
     // The product name, version and even the platform signing certificate are shared across builds.
@@ -110,6 +111,16 @@ final class FactoryMusic {
     Intent musicIntent(){
         return current()?new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(PLAYER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("showui","a2dp"):null;
+    }
+
+    // The two reviewed services use this separate request to select the music
+    // input. The stereo itself may change playback. There is no acknowledgement.
+    boolean requestInput(){
+        if(!current())return false;
+        try{
+            app.sendBroadcast(new Intent("net.easyconn.a2dp.acquire").setPackage(PACKAGE));
+            return true;
+        }catch(RuntimeException unavailable){return false;}
     }
 
     private void send(int action){

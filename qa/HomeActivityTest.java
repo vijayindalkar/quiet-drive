@@ -101,6 +101,65 @@ public class HomeActivityTest {
     }
     private void tap(String name) { assertTrue(name, get(name).performClick()); }
 
+    private android.net.Uri mockClip(int length,int duration,boolean video){
+        android.net.Uri uri=android.net.Uri.parse("content://test.audio/voice");
+        org.robolectric.shadows.ShadowContentResolver resolver=Shadow.extract(app.getContentResolver());
+        resolver.registerInputStreamSupplier(uri,()->new java.io.ByteArrayInputStream(new byte[length]));
+        String path=new java.io.File(app.getFilesDir(),"race-clip.tmp").getAbsolutePath();
+        org.robolectric.shadows.ShadowMediaMetadataRetriever.addMetadata(path,
+                android.media.MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO,"yes");
+        org.robolectric.shadows.ShadowMediaMetadataRetriever.addMetadata(path,
+                android.media.MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO,video?"yes":"no");
+        org.robolectric.shadows.ShadowMediaMetadataRetriever.addMetadata(path,
+                android.media.MediaMetadataRetriever.METADATA_KEY_DURATION,String.valueOf(duration));
+        return uri;
+    }
+    @Test public void selectedRaceSoundCanBeMutedAcrossRestartAndRemoved() throws Exception {
+        tap("Settings");
+        assertFalse(RaceClip.file(app).exists());
+        tap("Race sound    On");get("Race sound    Off");
+        tap("Choose race sound");
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        ShadowActivity.IntentForResult picker=((ShadowActivity)Shadow.extract(app)).getNextStartedActivityForResult();
+        assertNotNull(picker);
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT,picker.intent.getAction());
+        assertTrue(picker.intent.hasCategory(Intent.CATEGORY_OPENABLE));
+        assertTrue(picker.intent.getBooleanExtra(Intent.EXTRA_LOCAL_ONLY,false));
+        assertEquals("audio/*",picker.intent.getType());
+        app.onActivityResult(picker.requestCode,android.app.Activity.RESULT_CANCELED,null);
+        assertFalse(RaceClip.file(app).exists());
+        get("Race sound    Off");
+        app.onActivityResult(picker.requestCode,android.app.Activity.RESULT_OK,
+                new Intent().setData(mockClip(1024,850,false)));
+        await(()->find(content(),"Race sound    On")!=null);
+        assertEquals(1024,RaceClip.file(app).length());
+        tap("Race sound    On");get("Race sound    Off");
+        tap("Preview home");
+        controller.recreate();app=controller.get();
+        tap("Settings");tap("Race sound    Off");get("Race sound    On");
+        assertTrue(prefs.getBoolean("raceSound",false));
+        tap("Choose race sound");
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+        ShadowLooper.idleMainLooper();
+        assertFalse(RaceClip.file(app).exists());
+        tap("Race sound    On");get("Race sound    Off");
+        assertFalse(prefs.getBoolean("raceSound",true));
+    }
+    @Test public void invalidRaceClipCannotReplaceAnExistingSelection(){
+        assertTrue(RaceClip.save(app,mockClip(500,1500,false)));
+        assertFalse(RaceClip.save(app,mockClip(0,800,false)));
+        assertFalse(RaceClip.save(app,mockClip(30,1501,false)));
+        assertFalse(RaceClip.save(app,mockClip(2048,820,true)));
+        assertFalse(RaceClip.save(app,mockClip(RaceClip.LIMIT+1,500,false)));
+        assertFalse(RaceClip.save(app,android.net.Uri.parse("file:///other")));
+        assertFalse(RaceClip.save(app,android.net.Uri.parse("https://example.com/other.mp3")));
+        assertFalse(RaceClip.save(app,android.net.Uri.parse("content://in.quietdrive.home.update/update.apk")));
+        assertEquals(500,RaceClip.file(app).length());
+        assertFalse(new java.io.File(app.getFilesDir(),"race-clip.tmp").exists());
+        assertTrue(RaceClip.save(app,mockClip(700,650,false)));
+        assertEquals(700,RaceClip.file(app).length());
+    }
     @Test public void expressionTimerTogglesBetweenFiveAndThreeSeconds(){
         tap("Settings");
         if(!CarMotion.ENABLED){assertNull(find(content(),"Expression timer"));return;}
@@ -1219,10 +1278,17 @@ public class HomeActivityTest {
         controller.pause().resume();
         assertFalse(app.livePlayer());
     }
-    @Test public void requestTitleRequiresIndependentConsentAndNeverRepeatsOnResume(){
+    @Test public void unverifiedTitleRequestStillWarnsAndNeverRepeatsOnResume(){
         selectSystemPlayer();
         tap("Audio player");tap("Link Bluetooth");confirm(AlertDialog.BUTTON_POSITIVE);
-        tap("Request title");confirm(AlertDialog.BUTTON_NEGATIVE);
+        tap("Request title");
+        AlertDialog warning=ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(warning.isShowing());
+        assertEquals("Request once",warning.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+        assertEquals("Cancel",warning.getButton(AlertDialog.BUTTON_NEGATIVE).getText().toString());
+        View extra=warning.getButton(AlertDialog.BUTTON_NEUTRAL);
+        assertTrue(extra==null||extra.getVisibility()!=View.VISIBLE);
+        confirm(AlertDialog.BUTTON_NEGATIVE);
         assertNoLinkEffects();
         tap("Request title");confirm(AlertDialog.BUTTON_POSITIVE);
         controller.pause().resume();

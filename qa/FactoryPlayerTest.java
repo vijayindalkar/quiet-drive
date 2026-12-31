@@ -3,6 +3,7 @@ package in.quietdrive.home;
 import android.app.AlertDialog;
 import android.app.Notification;
 import android.app.NotificationManager;
+import android.bluetooth.BluetoothAdapter;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -42,6 +43,7 @@ import org.robolectric.shadows.ShadowAudioManager;
 import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowNotificationManager;
 import org.robolectric.shadows.ShadowPackageManager;
+import org.robolectric.shadows.ShadowToast;
 import org.robolectric.util.ReflectionHelpers;
 import static org.junit.Assert.*;
 
@@ -56,6 +58,8 @@ public class FactoryPlayerTest {
     private final ComponentName FACTORY=new ComponentName(PKG,PKG+".ATBluetoothActivity");
     private static final String SEND="com.txznet.launcher.btmusic.action.send";
     private static final String REPLY="com.txznet.launcher.btmusic.action.recv";
+    private static final String ACQUIRE="net.easyconn.a2dp.acquire";
+    private static final String INPUT="Use Bluetooth audio";
     private ActivityController<HomeActivity> controller;
     private HomeActivity app;
     private ShadowActivity activity;
@@ -65,13 +69,16 @@ public class FactoryPlayerTest {
     private static Intent home(){
         return new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
     }
-    @Before public void start() throws Exception {
+    private void openHome(){
         controller=Robolectric.buildActivity(HomeActivity.class,home()).setup();
         app=controller.get();
         activity=Shadow.extract(app);
         app.showHome();
         link=ReflectionHelpers.getField(app,"link");
         prefs=app.getSharedPreferences("quiet",Context.MODE_PRIVATE);
+    }
+    @Before public void start() throws Exception {
+        openHome();
         install(1);
         prefs.edit().putString("bt",FACTORY.flattenToString()).apply();
     }
@@ -119,6 +126,11 @@ public class FactoryPlayerTest {
         assertTrue(app.factoryPlayer());
     }
     private void linkPlayer() throws Exception {
+        // These cases isolate manual requests and the independent refresh-after-skip option.
+        prefs.edit().putBoolean("manualTitles",true).apply();
+        linkDefaultPlayer();
+    }
+    private void linkDefaultPlayer() throws Exception {
         tap("Audio player");
         tap("Link Bluetooth");
         confirm(true);
@@ -155,14 +167,42 @@ public class FactoryPlayerTest {
         dialog.getButton(accept?AlertDialog.BUTTON_POSITIVE:AlertDialog.BUTTON_NEGATIVE).performClick();
         ShadowLooper.idleMainLooper();
     }
+    private void tapWithoutPrompt(String label){
+        AlertDialog before=ShadowAlertDialog.getLatestAlertDialog();
+        tap(label);
+        ShadowLooper.idleMainLooper();
+        assertSame(label,before,ShadowAlertDialog.getLatestAlertDialog());
+        assertTrue(label,before==null||!before.isShowing());
+    }
+    private void manualRefresh(){
+        tapWithoutPrompt("Refresh title");
+        assertTrue(app.requestingTitle());
+        assertFalse(shown("Requesting…").isEnabled());
+        assertTrue(prefs.getBoolean("manualTitles",false));
+        assertFalse(prefs.contains("autoTitlePlayer"));
+    }
     private void commands(Integer... expected){
+        // All ordinary transports, title checks and lifecycle events must leave the input alone.
+        traffic(0,expected);
+    }
+    private void traffic(int expectedInputs,Integer... expected){
+        int inputs=0;
         List<Integer> sent=new ArrayList<>();
         for(Intent message:org.robolectric.Shadows.shadowOf(app.getApplication()).getBroadcastIntents()){
             assertNotEquals(BluetoothLink.ASK,message.getAction());
+            assertNotEquals("net.easyconn.a2dp.release",message.getAction());
+            if(ACQUIRE.equals(message.getAction())){
+                assertEquals(PKG,message.getPackage());
+                assertNull(message.getComponent());
+                assertNull(message.getData());
+                assertTrue(message.getExtras()==null||message.getExtras().isEmpty());
+                inputs++;
+            }
             if(!SEND.equals(message.getAction()))continue;
             assertEquals(PKG,message.getPackage());
             sent.add(message.getIntExtra("action",-1));
         }
+        assertEquals("Bluetooth input requests",expectedInputs,inputs);
         assertEquals(Arrays.asList(expected),sent);
         ShadowAudioManager audio=Shadow.extract(app.getSystemService(AudioManager.class));
         assertTrue(audio.getDispatchedMediaKeyEvents().isEmpty());
@@ -171,6 +211,16 @@ public class FactoryPlayerTest {
     private void report(String title){
         app.sendBroadcast(new Intent(REPLY).putExtra("action",1).putExtra("packageName",PKG)
                 .putExtra("title",title).putExtra("artist","Sample artist"));
+        ShadowLooper.idleMainLooper();
+    }
+    private void adapterState(int state){
+        app.sendBroadcast(new Intent(BluetoothAdapter.ACTION_STATE_CHANGED)
+            .putExtra(BluetoothAdapter.EXTRA_STATE,state));
+        ShadowLooper.idleMainLooper();
+    }
+    private void adapterConnection(int state){
+        app.sendBroadcast(new Intent(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
+            .putExtra(BluetoothAdapter.EXTRA_CONNECTION_STATE,state));
         ShadowLooper.idleMainLooper();
     }
 
@@ -194,6 +244,7 @@ public class FactoryPlayerTest {
     }
     @Test public void panelAndDashboardSendOneCommandPerTapAndNeverReplay() throws Exception {
         linkPlayer();
+        int previousToasts=ShadowToast.shownToastCount();
         tap("Previous");commands(6);
         tap("Play / pause");commands(6,4);
         tap("Next");commands(6,4,7);
@@ -201,6 +252,7 @@ public class FactoryPlayerTest {
         tap("Previous track");commands(6,4,7,6);
         tap("Play or pause");commands(6,4,7,6,4);
         tap("Next track");commands(6,4,7,6,4,7);
+        assertEquals(previousToasts,ShadowToast.shownToastCount());
         controller.pause();
         app.mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         controller.newIntent(home()).resume();
@@ -209,11 +261,20 @@ public class FactoryPlayerTest {
         commands(6,4,7,6,4,7);
         assertNull(activity.getNextStartedActivity());
     }
-    @Test public void titleRequiresSeparateConsentAndCannotPersistAcrossResume() throws Exception {
+    @Test public void factorySuccessIsSilentButUnavailableControlsStillWarn() throws Exception {
         linkPlayer();
-        tap("Request title");confirm(false);
-        commands();
-        tap("Request title");confirm(true);
+        assertEquals("",link.press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+        commands(4);
+        install(2);
+        int previousToasts=ShadowToast.shownToastCount();
+        tap("Next");
+        assertEquals(previousToasts+1,ShadowToast.shownToastCount());
+        assertTrue(ShadowToast.getTextOfLatestToast().contains("unavailable"));
+        commands(4);
+    }
+    @Test public void manualTitleRefreshNeedsNoPromptAndDoesNotPersistAcrossResume() throws Exception {
+        linkPlayer();
+        manualRefresh();
         commands(8);
         report("Sample song");
         shown("Sample song");shown("Sample artist");
@@ -235,14 +296,14 @@ public class FactoryPlayerTest {
     }
     @Test public void manualReadReplacesQueuedRefreshAndLateResponseCannotRestoreOldTitle() throws Exception {
         linkPlayer();controller.windowFocusChanged(true);
-        tap("Request title");confirm(true);
+        manualRefresh();
         report("Previous item");
         shown("Previous item");
         tap("Next");
         View content=app.findViewById(android.R.id.content);
         assertNull(find(content,"Previous item"));
         assertNull(find(content,"Sample artist"));
-        tap("Request title");confirm(true);
+        manualRefresh();
         tap("Previous");
         report("Late item");
         advance(3999);commands(8,7,8,6);
@@ -256,11 +317,182 @@ public class FactoryPlayerTest {
     private void advance(long millis){
         ShadowLooper.getShadowMainLooper().idleFor(millis,TimeUnit.MILLISECONDS);
     }
+    // A redraw in Robolectric can advance uptime while a broadcast is handled.
+    // Anchor boundary checks to the event, before the UI processes its result.
+    private void advanceTo(long deadline){
+        long remaining=deadline-android.os.SystemClock.uptimeMillis();
+        assertTrue("Already past expected deadline",remaining>=0);
+        advance(remaining);
+    }
     private String homeTitle(){
         DashboardView dashboard=ReflectionHelpers.getField(app,"dashboard");
         Playback.Snapshot current=ReflectionHelpers.getField(dashboard,"music");
         assertFalse(current.known);
         return current.title;
+    }
+    @Test public void savedPlayerDefaultsToTitlesOnlyAfterVerificationAndRetriesDelayedPhone() throws Exception {
+        prefs.edit().putString("btPlayer",FACTORY.flattenToString()).apply();
+        assertFalse(prefs.contains("manualTitles"));
+        assertFalse(prefs.contains("autoTitlePlayer"));
+        controller.close();openHome();
+        controller.windowFocusChanged(true);settle();
+        advance(30000);commands(); // Empty fixture APK is still unverified.
+        assertFalse(prefs.contains("autoTitlePlayer"));
+        match();
+        assertEquals(FACTORY.flattenToString(),prefs.getString("autoTitlePlayer",null));
+        advance(1499);commands();
+        advance(1);commands(8);
+        advance(4000);assertFalse(link.requesting());
+        report("Too late");assertEquals("",homeTitle());
+        advance(9999);commands(8);
+        advance(1);commands(8,8);
+        report("Phone connected");assertEquals("Phone connected",homeTitle());
+        tap("Audio player");shown("Phone connected");shown("Refresh title");
+        tap("Bluetooth details");settle();shown("Auto titles    On");
+        advance(30000);commands(8,8);
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void disablingTitlesPersistsAcrossActivityRestartAndOneShotRead() throws Exception {
+        linkDefaultPlayer();
+        tap("Bluetooth details");settle();
+        tapWithoutPrompt("Auto titles    On");shown("Auto titles    Off");
+        assertTrue(prefs.getBoolean("manualTitles",false));
+        controller.close();openHome();match();controller.windowFocusChanged(true);
+        advance(30000);commands();
+        tap("Audio player");manualRefresh();commands(8);
+        report("One time only");shown("One time only");
+        advance(30000);commands(8);
+        tap("Bluetooth details");settle();shown("Auto titles    Off");
+    }
+    @Test public void unlinkAndRelinkPreserveExplicitManualTitles() throws Exception {
+        linkDefaultPlayer();
+        tap("Bluetooth details");settle();
+        tapWithoutPrompt("Auto titles    On");tap("BT player    On");
+        assertFalse(app.livePlayer());
+        assertTrue(prefs.getBoolean("manualTitles",false));
+        tap("BT player    Off");confirm(true);match();
+        shown("Auto titles    Off");shown("Refresh title");
+        app.showHome();controller.windowFocusChanged(true);
+        advance(30000);commands();
+        tap("Audio player");manualRefresh();commands(8);
+    }
+    @Test public void refreshReadsImmediatelyWithoutPromptWhileAutomaticTitlesAreEnabled() throws Exception {
+        linkDefaultPlayer();controller.windowFocusChanged(true);
+        tapWithoutPrompt("Refresh title");
+        assertFalse(prefs.getBoolean("manualTitles",false));
+        assertEquals(FACTORY.flattenToString(),prefs.getString("autoTitlePlayer",null));
+        assertFalse(shown("Requesting…").isEnabled());
+        commands(8);report("First");shown("First");
+        assertTrue(shown("Refresh title").isEnabled());
+        tapWithoutPrompt("Refresh title");
+        assertFalse(shown("Requesting…").isEnabled());
+        commands(8,8);
+        long receivedAt=android.os.SystemClock.uptimeMillis();
+        report("Second");shown("Second");
+        advanceTo(receivedAt+9999);commands(8,8);
+        advance(1);commands(8,8,8);
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void playAfterMissOrUnannouncedReconnectOnlyRetriesMetadata() throws Exception {
+        linkDefaultPlayer();controller.windowFocusChanged(true);
+        advance(1500);commands(8);
+        advance(4000);assertFalse(link.requesting());
+        tap("Play / pause");
+        advance(1499);commands(8,4);
+        advance(1);commands(8,4,8);report("First");shown("First");
+        app.sendBroadcast(new Intent(BluetoothLink.DISCONNECTED));
+        advance(30000);commands(8,4,8);
+        tap("Home");tap("Play or pause");
+        advance(1500);commands(8,4,8,4,8);
+        report("Back online");assertEquals("Back online",homeTitle());
+        advance(10000);commands(8,4,8,4,8,8);
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void connectionDuringMissRetryReplacesDeadlineWithoutSendingTransport() throws Exception {
+        linkDefaultPlayer();controller.windowFocusChanged(true);
+        advance(5500);commands(8);assertFalse(link.requesting());
+        app.sendBroadcast(new Intent(BluetoothLink.CONNECTED));
+        advance(1499);commands(8);
+        advance(1);commands(8,8);
+        long receivedAt=android.os.SystemClock.uptimeMillis();
+        report("Arrived");shown("Arrived");
+        advanceTo(receivedAt+9999);commands(8,8);
+        advance(1);commands(8,8,8);
+    }
+    @Test public void adapterPowerCycleRecoversOnceWithoutVendorSignalOrPlaybackCommand() throws Exception {
+        linkDefaultPlayer();controller.windowFocusChanged(true);
+        advance(1500);commands(8);
+        adapterState(BluetoothAdapter.STATE_OFF);
+        advance(30000);commands(8);
+        long on=android.os.SystemClock.uptimeMillis();
+        adapterState(BluetoothAdapter.STATE_ON);
+        advanceTo(on+1000);adapterState(BluetoothAdapter.STATE_ON);
+        advanceTo(on+1499);commands(8);
+        advance(1);commands(8,8);
+        adapterState(BluetoothAdapter.STATE_ON);
+        report("Power restored");shown("Power restored");
+        adapterState(BluetoothAdapter.STATE_ON);
+        advance(3000);commands(8,8);
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void androidConnectionRecoversTitleAfterVendorDisconnectWithoutVendorReconnect() throws Exception {
+        linkDefaultPlayer();controller.windowFocusChanged(true);
+        advance(1500);commands(8);report("Before disconnect");
+        app.sendBroadcast(new Intent(BluetoothLink.DISCONNECTED));
+        advance(30000);commands(8);
+        adapterConnection(BluetoothAdapter.STATE_CONNECTING);
+        advance(2000);commands(8);
+        long connected=android.os.SystemClock.uptimeMillis();
+        adapterConnection(BluetoothAdapter.STATE_CONNECTED);
+        advanceTo(connected+1499);commands(8);
+        advance(1);commands(8,8);
+        report("Reconnected");shown("Reconnected");
+        adapterConnection(BluetoothAdapter.STATE_CONNECTED);
+        advance(3000);commands(8,8);
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void androidRecoverySignalsRespectManualTitles() throws Exception {
+        linkPlayer();controller.windowFocusChanged(true);
+        adapterState(BluetoothAdapter.STATE_OFF);advance(5000);
+        adapterState(BluetoothAdapter.STATE_ON);advance(30000);
+        app.sendBroadcast(new Intent(BluetoothLink.DISCONNECTED));advance(5000);
+        adapterConnection(BluetoothAdapter.STATE_CONNECTED);advance(30000);
+        commands();shown("Refresh title");
+        assertTrue(prefs.getBoolean("manualTitles",false));
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void rapidWakeQuarantinesOldReplyAndRepeatedFocusDoesNotDuplicateReads() throws Exception {
+        linkDefaultPlayer();controller.windowFocusChanged(true);
+        long firstRead=android.os.SystemClock.uptimeMillis()+1500;
+        advanceTo(firstRead-1);commands();
+        advance(1);commands(8);
+        long nextSafeRead=firstRead+FactoryMusic.RESPONSE_MS;
+        controller.pause().resume();match();
+        controller.windowFocusChanged(true);controller.windowFocusChanged(true);
+        advanceTo(nextSafeRead-1);commands(8);
+        report("Obsolete");
+        assertNull(find(app.findViewById(android.R.id.content),"Obsolete"));
+        advance(1);commands(8,8);
+        report("Fresh");shown("Fresh");
+    }
+    @Test public void enablingAutomaticTitlesOnceRestoresPollingAfterActiveRelaunch() throws Exception {
+        linkPlayer();tap("Bluetooth details");settle();
+        tapWithoutPrompt("Auto titles    Off");shown("Auto titles    On");
+        assertFalse(prefs.getBoolean("manualTitles",false));
+        assertEquals(FACTORY.flattenToString(),prefs.getString("autoTitlePlayer",null));
+        controller.close();openHome();match();controller.windowFocusChanged(true);
+        advance(1500);commands(8);
+        report("Restored");assertEquals("Restored",homeTitle());
+        tap("Audio player");shown("Restored");shown("Refresh title");
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void manualRefreshInDetailsReadsOnceWithoutChangingAutomaticTitles() throws Exception {
+        linkPlayer();tap("Bluetooth details");settle();controller.windowFocusChanged(true);
+        manualRefresh();commands(8);report("Requested from settings");
+        shown("Auto titles    Off");assertTrue(shown("Refresh title").isEnabled());
+        advance(30000);commands(8);
+        tapWithoutPrompt("Auto titles    Off");shown("Auto titles    On");
+        app.showHome();controller.windowFocusChanged(true);advance(1500);commands(8,8);
     }
     @Test public void previousAndNextEachFetchOnceOnBothScreensWithoutPolling() throws Exception {
         linkPlayer();controller.windowFocusChanged(true);
@@ -318,7 +550,7 @@ public class FactoryPlayerTest {
         shown("Refresh after skip    Off");app.showHome();
         tap("Next track");advance(30000);commands(7);
         tap("Audio player");tap("Bluetooth details");settle();
-        tap("Auto titles    Off");confirm(true);
+        tapWithoutPrompt("Auto titles    Off");
         app.showHome();controller.windowFocusChanged(true);
         advance(1500);commands(7,8);report("Before");
         advance(3000);tap("Previous track");advance(6999);commands(7,8,6);
@@ -334,22 +566,21 @@ public class FactoryPlayerTest {
     private void enableTitles() throws Exception {
         linkPlayer();
         tap("Bluetooth details");settle();
-        tap("Auto titles    Off");confirm(true);
+        tapWithoutPrompt("Auto titles    Off");
         shown("Auto titles    On");
         advance(12000);
         commands();
         app.showHome();
         controller.windowFocusChanged(true);
     }
-    @Test public void titlePollingHasSeparateConsentAndRequiresAVerifiedPlayer() throws Exception {
+    @Test public void automaticTitlesRequireVerifiedPlayerAfterResume() throws Exception {
         linkPlayer();
         tap("Bluetooth details");settle();
-        tap("Auto titles    Off");confirm(false);
         shown("Auto titles    Off");
         app.showHome();controller.windowFocusChanged(true);
         advance(12000);commands();
         tap("Audio player");tap("Bluetooth details");settle();
-        tap("Auto titles    Off");confirm(true);
+        tapWithoutPrompt("Auto titles    Off");
         controller.pause().resume();settle();
         assertFalse(app.factoryPlayer());
         app.showHome();controller.windowFocusChanged(true);
@@ -400,11 +631,12 @@ public class FactoryPlayerTest {
         app.sendBroadcast(new Intent(BluetoothLink.DISCONNECTED));
         advance(30000);commands(8,8);assertEquals("",homeTitle());
         app.sendBroadcast(new Intent(BluetoothLink.CONNECTED));
-        advance(1500);commands(8,8,8);
+        advance(1499);commands(8,8);
+        advance(1);commands(8,8,8);
         report("Another title");
         tap("Audio player");shown("Another title");
         tap("Bluetooth details");settle();
-        tap("Auto titles    On");
+        tapWithoutPrompt("Auto titles    On");
         app.showHome();advance(30000);commands(8,8,8);
         assertEquals("",homeTitle());
         assertFalse(prefs.contains("autoTitlePlayer"));
@@ -419,6 +651,95 @@ public class FactoryPlayerTest {
         tap("BT player    On");
         assertFalse(prefs.contains("autoTitlePlayer"));
         app.showHome();advance(30000);commands(8,8);
+    }
+    private View openInputTest() throws Exception {
+        linkPlayer();controller.windowFocusChanged(true);
+        tapWithoutPrompt("No sound?");
+        assertTrue(shown("Return test").isSelected());
+        commands();
+        assertNull(activity.getNextStartedActivity());
+        View input=shown(INPUT);
+        assertTrue(input.isEnabled());
+        return input;
+    }
+    private void unavailable(String label){
+        View button=find(app.findViewById(android.R.id.content),label);
+        assertTrue(label,button==null||!button.isEnabled());
+    }
+    @Test public void noSoundIsNavigationOnlyAndBackReturnsToAudioPlayer() throws Exception {
+        View old=openInputTest();
+        advance(30000);commands();
+        app.onBackPressed();shown("Factory controls");shown("No sound?");
+        tap("No sound?");shown(INPUT);
+        // A detached button from a previous visit cannot change the new visit.
+        old.performClick();
+        advance(5000);commands();
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void deliberateInputRequestIsScopedAndNeverReplayedOrPairedWithTransport() throws Exception {
+        View input=openInputTest();
+        tapWithoutPrompt(INPUT);
+        traffic(1);
+        assertFalse(input.isEnabled());
+        // performClick can bypass Android's normal disabled touch handling.
+        input.performClick();traffic(1);
+        controller.windowFocusChanged(false);controller.windowFocusChanged(true);
+        advance(30000);
+        assertFalse(input.isEnabled());
+        input.performClick();traffic(1);
+        assertNull(activity.getNextStartedActivity());
+        controller.pause().resume();match();controller.windowFocusChanged(true);
+        advance(30000);traffic(1);
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void unverifiedPlayerCannotSelectTheFactoryInput() throws Exception {
+        tap("Audio player");tap("Link Bluetooth");confirm(true);settle();
+        assertTrue(app.livePlayer());assertFalse(app.factoryPlayer());
+        unavailable("No sound?");
+        app.stereoLab(0);controller.windowFocusChanged(true);
+        unavailable(INPUT);
+        advance(30000);commands();
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void lostFocusAndPausedActivityCannotRequestOrDeferAnInputChange() throws Exception {
+        View input=openInputTest();
+        controller.windowFocusChanged(false);
+        input.performClick();commands();
+        controller.windowFocusChanged(true);
+        advance(5000);commands();
+        controller.pause();
+        input.performClick();commands();
+        controller.resume();match();controller.windowFocusChanged(true);
+        advance(5000);commands();
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void disconnectedPhoneBlocksInputUntilANewDeliberateTap() throws Exception {
+        View input=openInputTest();
+        app.sendBroadcast(new Intent(BluetoothLink.DISCONNECTED));
+        ShadowLooper.idleMainLooper();
+        input.performClick();commands();
+        adapterConnection(BluetoothAdapter.STATE_CONNECTED);
+        advance(5000);commands();
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void replacedFactoryPackageCannotReceiveAnInputRequest() throws Exception {
+        View input=openInputTest();
+        install(2);
+        input.performClick();
+        advance(5000);commands();
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void ringtoneCallAndCommunicationBlockInputAtTapTime() throws Exception {
+        View input=openInputTest();
+        AudioManager audio=(AudioManager)app.getSystemService(Context.AUDIO_SERVICE);
+        try{
+            for(int mode:new int[]{AudioManager.MODE_RINGTONE,AudioManager.MODE_IN_CALL,AudioManager.MODE_IN_COMMUNICATION}){
+                audio.setMode(mode);assertEquals(mode,audio.getMode());
+                input.performClick();commands();
+            }
+        }finally{audio.setMode(AudioManager.MODE_NORMAL);}
+        advance(5000);commands();
+        assertNull(activity.getNextStartedActivity());
     }
     @Test public void directHomeActionLeavesFactoryTaskAloneAndNeverSendsPlay() throws Exception {
         linkPlayer();tap("Stereo Bluetooth");
@@ -471,11 +792,11 @@ public class FactoryPlayerTest {
         commands();
         assertNull(activity.getNextStartedActivity());
     }
-    @Test public void replacedPackageInvalidatesAnOpenPromptAndControls() throws Exception {
+    @Test public void replacedPackageCannotReadTitleOrIssueControls() throws Exception {
         linkPlayer();
-        tap("Request title");
         install(2);
-        confirm(true);
+        tapWithoutPrompt("Refresh title");
+        assertFalse(link.requesting());
         app.mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         commands();
         assertNull(activity.getNextStartedActivity());
@@ -483,7 +804,7 @@ public class FactoryPlayerTest {
     @Test public void optingOutRejectsLateMatchingResultsAndPendingTitles() throws Exception {
         linkPlayer();
         FactoryMusic previous=verified();
-        tap("Request title");confirm(true);
+        manualRefresh();
         tap("Bluetooth details");settle();
         tap("BT player    On");
         link.attachFactory(previous);
@@ -587,10 +908,10 @@ public class FactoryPlayerTest {
             image.recycle();
             assertNull(find(content,"Track position"));
             shown("Factory controls");
-            shown("Request title for track info");
+            shown("Tap Refresh title for song info");
             List<Rect> targets=new ArrayList<>();
-            for(String name:new String[]{"Previous","Play / pause","Next","Stereo Bluetooth",
-                                         "Request title","Equalizer","Bluetooth details"}){
+            for(String name:new String[]{"Previous","Play / pause","Next","Stereo Bluetooth","No sound?",
+                                         "Refresh title","Equalizer","Bluetooth details"}){
                 View button=shown(name);
                 assertTrue(name,button.isShown()&&button.isClickable()&&button.isEnabled());
                 Rect rect=new Rect();

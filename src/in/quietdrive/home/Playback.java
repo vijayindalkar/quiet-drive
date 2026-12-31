@@ -366,7 +366,7 @@ final class Playback {
                 else if(action==PlaybackState.ACTION_SKIP_TO_PREVIOUS)t.skipToPrevious();
                 else if(action==PlaybackState.ACTION_PAUSE)t.pause();
                 else t.play();
-                return linked?"Bluetooth player command sent":"";
+                return "";
             } catch(RuntimeException unavailable) {
                 if(linked||bt)return "Bluetooth request failed. Use Stereo Bluetooth.";
             }
@@ -379,7 +379,7 @@ final class Playback {
             // Always release the same key. Either accepted event rules out a global retry.
             boolean sentDown=sendKey(s.controller,down);
             boolean sentUp=sendKey(s.controller,up);
-            if(sentDown || sentUp)return linked?"Bluetooth player key sent":"";
+            if(sentDown || sentUp)return "";
         }
         if(linked||bt)return s==null?"No Bluetooth player. Use Stereo Bluetooth.":"Key declined. Use Stereo Bluetooth.";
         try {
@@ -387,7 +387,7 @@ final class Playback {
             if(audio==null)return "Android audio unavailable";
             audio.dispatchMediaKeyEvent(down);
             audio.dispatchMediaKeyEvent(up);
-            return "Android key sent. If nothing changes, open Stereo Bluetooth.";
+            return "";
         } catch(RuntimeException ignored) {return "Key failed. Open Stereo Bluetooth.";}
     }
 }

@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -22,6 +23,10 @@ final class StereoLab {
     private final int section;
     private Button source,launch,overlay,probe,stop;
     private TextView status,reading;
+    private LinearLayout inputTrial;
+    private Button input;
+    private TextView inputHint;
+    private boolean attempted;
     private AppleMediaProbe apple;
     private AlertDialog picker;
     private int generation;
@@ -73,18 +78,48 @@ final class StereoLab {
             if(host.labConfigured()||!host.supportsPlayer())host.bluetoothDetails();
             else host.chooseSource();
         });
-        row(source,action("Choose Bluetooth app",()->host.list(BLUETOOTH)));
+        if(!host.labBuild()){
+            inputTrial=new LinearLayout(host);
+            inputTrial.setOrientation(LinearLayout.VERTICAL);
+            inputHint=host.note("");
+            inputTrial.addView(inputHint);
+            input=action("Use Bluetooth audio",this::tryInput);
+            input.setFilterTouchesWhenObscured(true);
+            input.setTextColor(host.palette.accent);
+            host.addRow(inputTrial,input);
+            body.addView(inputTrial);
+        }
         launch=action("Open music",()->host.labLaunch(false));
-        launch.setTextColor(host.palette.accent);
         overlay=action("Home button",this::offerReturn);
         row(launch,overlay);
-        info("While parked, play music. Return via the 45-second Home button, notification or Recents. Factory Back can pause Spotify.");
+        info("After Open music, return through Recent apps or Quiet Drive Home. The stereo’s Back arrow can pause Spotify.");
+        row(source,action("Choose Bluetooth app",()->host.list(BLUETOOTH)));
         row(action("Bluetooth details",host::bluetoothDetails),action("Dashboard",host::showHome));
+        update();
+    }
+    private void tryInput(){
+        if(!active()||attempted||!host.hasWindowFocus()||!input.isEnabled())return;
+        attempted=true;
+        // A second tap must not hit Open music when the shorter result appears.
+        inputHint.setMinHeight(inputHint.getHeight());
+        boolean sent=host.requestLabInput(this);
+        inputHint.setText(sent?
+                "Listen for 15 seconds and check the phone timer. If still silent, try Open music below.":
+                "Input unavailable. Check Bluetooth and end any call before trying Open music.");
         update();
     }
     void update(){
         if(section!=0)return;
         boolean linked=host.labLinked(),pending=host.checkingPlayer();
+        if(inputTrial!=null){
+            inputTrial.setVisibility(linked?View.VISIBLE:View.GONE);
+            boolean available=host.labInputReady();
+            input.setEnabled(available&&!attempted);
+            input.setAlpha(input.isEnabled()?1f:.45f);
+            if(!attempted)inputHint.setText(available?
+                    "Phone playing silently? Test while parked and off calls. Switching inputs may start or pause music.":
+                    "Reconnect your phone before testing Bluetooth audio.");
+        }
         launch.setEnabled(linked);
         overlay.setEnabled(linked&&ReturnButton.supported());
         source.setEnabled(!pending);
@@ -94,7 +129,7 @@ final class StereoLab {
         overlay.setText(ReturnButton.allowed(host)?"Open with Home button":"Enable Home button");
         source.setText(host.labConfigured()||!host.supportsPlayer()?"Player details":"Link Bluetooth");
         status.setText(pending?"Checking the factory Bluetooth app…":
-                linked?"Factory controls linked  ·  Choose a way back before starting music.":
+                linked?"Factory controls linked":
                 host.labConfigured()?"No factory match. Keep your original player and check Bluetooth details.":
                 !host.supportsPlayer()?"Choose the stereo’s Bluetooth app. Turn off Stereo only in Player details.":
                 "Link Bluetooth to test a return without closing the music player.");
@@ -122,7 +157,7 @@ final class StereoLab {
         row(probe,stop);
         testing(false);
         reading=heading("Select your paired iPhone for a snapshot of the track, artist, time and playback state.");
-        info("Play a song on your iPhone and stay here. This reads Bluetooth LE metadata only. Normal music pairing may not provide this service.");
+        info("Play a song on your iPhone and stay here. This optional test reads track info over Bluetooth LE. It cannot turn on the speakers.");
     }
     private void testing(boolean on){
         probe.setEnabled(!on);probe.setAlpha(on?.45f:1f);
