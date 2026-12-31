@@ -47,6 +47,7 @@ import static org.junit.Assert.*;
 @SQLiteMode(SQLiteMode.Mode.LEGACY)
 @ConscryptMode(ConscryptMode.Mode.OFF)
 public class UpdatePanelTest {
+    private static final String OTHER=CarMotion.ENABLED?"Static":"Animated";
     private ActivityController<HomeActivity> controller;
     private HomeActivity app;
     private ShadowActivity activity;
@@ -61,6 +62,9 @@ public class UpdatePanelTest {
         assertNotNull(find("Check for updates"));
     }
     @After public void close(){controller.close();}
+    private String installed() throws Exception {
+        return app.getPackageManager().getPackageInfo(app.getPackageName(),0).versionName;
+    }
     private View find(String text){return find(app.findViewById(android.R.id.content),text);}
     private View find(View view,String prefix){
         if(view instanceof TextView&&((TextView)view).getText().toString().startsWith(prefix))return view;
@@ -98,14 +102,14 @@ public class UpdatePanelTest {
         return result;
     }
     @Test public void requiresPackageEditionTagNewerCodeAndSigningCertificate(){
-        PackageInfo local=info(6,"Animated",(byte)1);
-        PackageInfo next=info(7,"Animated",(byte)1);
+        PackageInfo local=info(6,UpdatePanel.EDITION,(byte)1);
+        PackageInfo next=info(7,UpdatePanel.EDITION,(byte)1);
         assertTrue(UpdatePanel.compatible(local,next,"3.1",false));
         assertFalse(UpdatePanel.compatible(local,null,"3.1",false));
         assertFalse(UpdatePanel.compatible(local,next,"3.0",false));
-        assertFalse(UpdatePanel.compatible(local,info(7,"Static",(byte)1),"3.1",false));
-        assertFalse(UpdatePanel.compatible(local,info(7,"Animated",(byte)2),"3.1",false));
-        for(int code:new int[]{5,6})assertFalse(UpdatePanel.compatible(local,info(code,"Animated",(byte)1),"3.1",false));
+        assertFalse(UpdatePanel.compatible(local,info(7,OTHER,(byte)1),"3.1",false));
+        assertFalse(UpdatePanel.compatible(local,info(7,UpdatePanel.EDITION,(byte)2),"3.1",false));
+        for(int code:new int[]{5,6})assertFalse(UpdatePanel.compatible(local,info(code,UpdatePanel.EDITION,(byte)1),"3.1",false));
         next.packageName="unrelated.package";
         assertFalse(UpdatePanel.compatible(local,next,"3.1",false));
         next.packageName=local.packageName;
@@ -114,13 +118,13 @@ public class UpdatePanelTest {
     }
 
     @Test public void explicitReinstallRequiresIdenticalVersionNameCodeSignerAndEdition(){
-        PackageInfo local=info(6,"Animated",(byte)1);
-        assertTrue(UpdatePanel.compatible(local,info(6,"Animated",(byte)1),"3.1",true));
-        for(int code:new int[]{5,7})assertFalse(UpdatePanel.compatible(local,info(code,"Animated",(byte)1),"3.1",true));
-        assertFalse(UpdatePanel.compatible(local,info(6,"Static",(byte)1),"3.1",true));
-        assertFalse(UpdatePanel.compatible(local,info(6,"Animated",(byte)2),"3.1",true));
+        PackageInfo local=info(6,UpdatePanel.EDITION,(byte)1);
+        assertTrue(UpdatePanel.compatible(local,info(6,UpdatePanel.EDITION,(byte)1),"3.1",true));
+        for(int code:new int[]{5,7})assertFalse(UpdatePanel.compatible(local,info(code,UpdatePanel.EDITION,(byte)1),"3.1",true));
+        assertFalse(UpdatePanel.compatible(local,info(6,OTHER,(byte)1),"3.1",true));
+        assertFalse(UpdatePanel.compatible(local,info(6,UpdatePanel.EDITION,(byte)2),"3.1",true));
         local.versionName="3.0";
-        assertFalse(UpdatePanel.compatible(local,info(6,"Animated",(byte)1),"3.1",true));
+        assertFalse(UpdatePanel.compatible(local,info(6,UpdatePanel.EDITION,(byte)1),"3.1",true));
     }
 
     @Test public void reinstallOnlyDownloadsOnTapAndStillRequiresAnInstallerConfirmation() throws Exception {
@@ -137,7 +141,7 @@ public class UpdatePanelTest {
         assertEquals(0,repeats.get());
         await("GitHub releases").performClick();
         assertEquals("https://github.com/vijayindalkar/quiet-drive/releases",activity.getNextStartedActivity().getDataString());
-        await("Reinstall 2.6.10").performClick();
+        await("Reinstall "+installed()).performClick();
         View confirm=await("Confirm reinstall");
         assertEquals(1,repeats.get());
         assertNull(activity.getNextStartedActivity());
@@ -175,6 +179,54 @@ public class UpdatePanelTest {
         await("Check again").performClick();
         await("No newer stable release");
         assertEquals(UpdatePanel.Mode.STABLE,seen.get());
+        assertNull(activity.getNextStartedActivity());
+    }
+
+    @Test public void installedTestExplainsOlderStableAndRecognisesPromotion() throws Exception {
+        String version=installed();
+        AtomicInteger calls=new AtomicInteger();
+        app.checkUpdates((context,current,file,progress,mode)->{
+            progress.channels(calls.incrementAndGet()==1?
+                new GitHubRelease.Channels("2.5",current,true,true):
+                new GitHubRelease.Channels(current,"",false,false));
+            return null;
+        });
+        await("No newer stable release");
+        TextView label=(TextView)await("Installed   "+version+" · Test · "+UpdatePanel.EDITION);
+        assertTrue(label.getText().toString().contains("Latest stable 2.5   ·   Latest test "+version));
+        await("Stable 2.5 is older. It cannot replace test "+version);
+        assertNull(activity.getNextStartedActivity());
+        await("Check again").performClick();
+        await("Your installed version is stable.");
+        assertTrue(label.getText().toString().contains(version+" · Stable · "+UpdatePanel.EDITION));
+        assertTrue(label.getText().toString().contains("No newer test listed"));
+        assertNull(activity.getNextStartedActivity());
+        assertEquals(2,calls.get());
+    }
+
+    @Test public void buildChannelRemainsVisibleOnNetworkFailure() throws Exception {
+        ApplicationInfo local=app.getPackageManager().getApplicationInfo(app.getPackageName(),
+            android.content.pm.PackageManager.GET_META_DATA);
+        boolean preview=local.metaData!=null&&"test".equals(local.metaData.getString("in.quietdrive.home.channel"));
+        app.checkUpdates((context,current,file,progress,mode)->{throw new IOException();});
+        await("Update unavailable");
+        await("Installed   "+installed()+(preview?" · Test":" · Stable")+" · "+UpdatePanel.EDITION);
+        assertNull(activity.getNextStartedActivity());
+    }
+
+    @Test public void checkingLatestShowsBothChannelsAndDoesNotInstallWithoutTap() throws Exception {
+        String version=installed();
+        packages.setCanRequestPackageInstalls(true);
+        app.checkUpdates((context,current,file,progress,mode)->{
+            progress.channels(new GitHubRelease.Channels(current,"4.0",false,false));
+            return mode==UpdatePanel.Mode.LATEST?new UpdatePanel.Download("4.0",true):null;
+        });
+        await("No newer stable release");
+        TextView label=(TextView)await("Installed   "+version+" · Stable");
+        assertTrue(label.getText().toString().contains("Latest stable "+version+"   ·   Latest test 4.0"));
+        await("Latest including tests").performClick();
+        await("Install test build");
+        assertTrue(label.getText().toString().contains("Latest test 4.0"));
         assertNull(activity.getNextStartedActivity());
     }
 

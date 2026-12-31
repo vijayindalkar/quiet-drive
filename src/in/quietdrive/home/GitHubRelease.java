@@ -92,30 +92,95 @@ final class GitHubRelease {
         return 0;
     }
 
-    static GitHubRelease selectNewest(String response,String installed,boolean animated) throws Problem {
-        int[] best=components(installed);
-        JSONObject selected=null;
+    /** A short, display-only summary. The picker still verifies the chosen APK separately. */
+    static final class Channels {
+        final String stable,test;
+        final Boolean installedTest;
+        final boolean olderStable;
+        Channels(String stable,String test,Boolean installedTest,boolean olderStable){
+            this.stable=stable;
+            this.test=test;
+            this.installedTest=installedTest;
+            this.olderStable=olderStable;
+        }
+    }
+
+    interface Report { void show(Channels channels); }
+
+    static GitHubRelease check(String installed,boolean animated,boolean includeTests,Report report) throws IOException {
+        return check(installed,animated,includeTests,report,HTTPS);
+    }
+
+    static GitHubRelease check(String installed,boolean animated,boolean includeTests,Report report,Connect connect)
+            throws IOException {
+        int[] local=components(installed);
+        // Only /latest authorises the default stable download. A failed preview listing must
+        // neither block a stable update nor silently change the user's explicit test request.
+        JSONObject stable;
         try{
-            JSONArray releases=new JSONArray(response);
-            for(int i=0;i<releases.length();i++){
-                JSONObject candidate=releases.getJSONObject(i);
-                if(Boolean.TRUE.equals(candidate.get("draft")))continue;
-                if(!Boolean.FALSE.equals(candidate.get("draft"))
-                        ||!(candidate.get("prerelease") instanceof Boolean))throw new Problem(INVALID);
-                if(candidate.has("published_at")&&candidate.isNull("published_at"))continue;
-                String tag=candidate.getString("tag_name");
-                if(!tag.matches("v"+VERSION))continue;
-                int[] remote=components(tag.substring(1));
-                int order=compare(remote,best);
-                if(order>0||(order==0&&selected!=null&&selected.getBoolean("prerelease")
-                        &&!candidate.getBoolean("prerelease"))){
-                    selected=candidate;
-                    best=remote;
-                }
-            }
-            // Validate the selected release strictly. Never silently fall back to an older APK.
-            return selected==null?null:asset(selected,animated);
+            stable=new JSONObject(metadata(LATEST,connect));
+            if(!Boolean.FALSE.equals(stable.get("draft"))||!Boolean.FALSE.equals(stable.get("prerelease"))
+                    ||(stable.has("published_at")&&stable.isNull("published_at"))
+                    ||!stable.getString("tag_name").matches("v"+VERSION))throw new Problem(INVALID);
         }catch(JSONException bad){throw new Problem(INVALID);}
+        String version=stable.optString("tag_name").substring(1);
+        int order=compare(components(version),local);
+        Recent recent=null;
+        try{
+            recent=new Recent(metadata(RECENT,connect),installed,version);
+        }catch(IOException unavailable){
+            checkCancelled();
+            if(includeTests)throw unavailable;
+        }
+        Boolean current=version.equals(installed)?Boolean.FALSE:recent==null?null:recent.installedTest;
+        report.show(new Channels(version,recent==null?null:recent.test,current,order<0));
+        JSONObject winner=order>0?stable:null;
+        if(includeTests&&recent.newest!=null&&
+                (winner==null||compare(recent.best,components(version))>0))winner=recent.newest;
+        try{return winner==null?null:asset(winner,animated);}
+        catch(JSONException bad){throw new Problem(INVALID);}
+    }
+
+    static GitHubRelease selectNewest(String response,String installed,boolean animated) throws Problem {
+        JSONObject selected=new Recent(response,installed,null).newest;
+        try{return selected==null?null:asset(selected,animated);}
+        catch(JSONException bad){throw new Problem(INVALID);}
+    }
+
+    private static final class Recent {
+        JSONObject newest;
+        int[] best;
+        Boolean installedTest;
+        String test="";
+
+        Recent(String response,String installed,String stable) throws Problem {
+            best=components(installed);
+            try{
+                JSONArray releases=new JSONArray(response);
+                for(int i=0;i<releases.length();i++){
+                    JSONObject candidate=releases.getJSONObject(i);
+                    if(Boolean.TRUE.equals(candidate.get("draft")))continue;
+                    if(!Boolean.FALSE.equals(candidate.get("draft"))
+                            ||!(candidate.get("prerelease") instanceof Boolean))throw new Problem(INVALID);
+                    if(candidate.has("published_at")&&candidate.isNull("published_at"))continue;
+                    String tag=candidate.getString("tag_name");
+                    if(!tag.matches("v"+VERSION))continue;
+                    String version=tag.substring(1);
+                    boolean preview=candidate.getBoolean("prerelease");
+                    // /latest wins if GitHub's list still labels a newly promoted tag as a test.
+                    if(preview&&version.equals(stable))continue;
+                    if(version.equals(installed))installedTest=preview;
+                    int[] remote=components(version);
+                    if(preview&&stable!=null&&compare(remote,components(stable))>0
+                            &&(test.isEmpty()||compare(remote,components(test))>0))test=version;
+                    int order=compare(remote,best);
+                    if(order>0||(order==0&&newest!=null&&newest.getBoolean("prerelease")&&!preview)){
+                        newest=candidate;
+                        best=remote;
+                    }
+                }
+            }catch(JSONException bad){throw new Problem(INVALID);}
+        }
     }
 
     static GitHubRelease select(String response,String installed,boolean animated) throws Problem {

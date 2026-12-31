@@ -10,6 +10,9 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Build;
 import java.util.Collections;
 import org.junit.Before;
@@ -24,6 +27,8 @@ import org.robolectric.annotation.SQLiteMode;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.AudioDeviceInfoBuilder;
 import org.robolectric.shadows.ShadowAudioManager;
+import org.robolectric.shadows.ShadowConnectivityManager;
+import org.robolectric.shadows.ShadowNetworkCapabilities;
 import org.robolectric.shadows.ShadowPackageManager;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
@@ -83,7 +88,55 @@ public class StereoHardwareTest {
         assertTrue(s,s.contains("BLE unknown"));
         assertTrue(s,s.contains("Media volume unavailable"));
         assertTrue(s,s.contains("Bluetooth output unknown"));
+        assertTrue(s,s.contains("Network   ·   Status unavailable"));
         assertNull(StereoHardware.intent(missing,StereoHardware.EQ));
+    }
+
+    private String networkLine(Context context){
+        String[] lines=StereoHardware.read(context).split("\n");
+        assertEquals(4,lines.length);
+        return lines[2];
+    }
+
+    @Test public void distinguishesLocalWifiSignInAndAndroidValidationWithoutMonitoring(){
+        ConnectivityManager manager=app.getSystemService(ConnectivityManager.class);
+        ShadowConnectivityManager state=Shadow.extract(manager);
+        Network active=manager.getActiveNetwork();
+        assertNotNull(active);
+        NetworkCapabilities caps=ShadowNetworkCapabilities.newInstance();
+        ShadowNetworkCapabilities flags=Shadow.extract(caps);
+        flags.addTransportType(NetworkCapabilities.TRANSPORT_WIFI);
+        state.setNetworkCapabilities(active,caps);
+        int callbacks=state.getNetworkCallbacks().size();
+        assertEquals("Wi-Fi   ·   Local only",networkLine(app));
+        flags.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        assertEquals("Wi-Fi   ·   Internet unverified",networkLine(app));
+        flags.addCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL);
+        assertEquals("Wi-Fi   ·   Sign-in required",networkLine(app));
+        flags.removeCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL);
+        flags.addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        assertEquals("Wi-Fi   ·   Internet verified",networkLine(app));
+        flags.removeTransportType(NetworkCapabilities.TRANSPORT_WIFI);
+        flags.addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR);
+        assertEquals("Other network   ·   Internet verified",networkLine(app));
+        assertEquals(callbacks,state.getNetworkCallbacks().size());
+        assertNull(shadowOf(app).getNextStartedActivity());
+    }
+
+    @Test public void offlineIsDistinctFromMissingCapabilitiesOrAccess(){
+        ConnectivityManager manager=app.getSystemService(ConnectivityManager.class);
+        ShadowConnectivityManager state=Shadow.extract(manager);
+        state.setNetworkCapabilities(manager.getActiveNetwork(),null);
+        assertEquals("Network   ·   Status unavailable",networkLine(app));
+        state.setActiveNetworkInfo(null);
+        assertEquals("Network   ·   Offline for this app",networkLine(app));
+        Context denied=new ContextWrapper(app){
+            @Override public Object getSystemService(String name){
+                if(Context.CONNECTIVITY_SERVICE.equals(name))throw new SecurityException();
+                return super.getSystemService(name);
+            }
+        };
+        assertEquals("Network   ·   Status unavailable",networkLine(denied));
     }
 
     private void add(String pkg,String label,int flags,boolean exported){

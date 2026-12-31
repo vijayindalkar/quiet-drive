@@ -390,7 +390,7 @@ final class DashboardView extends ViewGroup {
             setContentDescription(Dashboard.NAMES[id]);
             setFocusable(true);
             setOnClickListener(v->listener.click(id,false));
-            if(id==Dashboard.BLUETOOTH||id==Dashboard.EQUALIZER) {
+            if(id==Dashboard.BLUETOOTH||id==Dashboard.EQUALIZER||id==Dashboard.APPS) {
                 setOnLongClickListener(v->{listener.click(id,true);return true;});
             }
         }

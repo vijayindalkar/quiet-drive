@@ -86,7 +86,7 @@ final class StereoLab {
         if(section!=0)return;
         boolean linked=host.labLinked(),pending=host.checkingPlayer();
         launch.setEnabled(linked);
-        overlay.setEnabled(linked&&host.labBuild()&&ReturnButton.supported());
+        overlay.setEnabled(linked&&ReturnButton.supported());
         source.setEnabled(!pending);
         source.setAlpha(source.isEnabled()?1f:.45f);
         launch.setAlpha(launch.isEnabled()?1f:.45f);
@@ -100,11 +100,11 @@ final class StereoLab {
                 "Link Bluetooth to test a return without closing the music player.");
     }
     private void offerReturn(){
-        if(!host.labBuild()||!host.labLinked()||!ReturnButton.supported())return;
+        if(!host.labLinked()||!ReturnButton.supported())return;
         if(ReturnButton.allowed(host)){host.labLaunch(true);return;}
         picker=new AlertDialog.Builder(host)
             .setTitle("Show a temporary Home button?")
-            .setMessage("While parked, allow Quiet Drive Lab to display over other apps. Return here and tap Open with Home button. It can stay over other screens for up to 45 seconds. Tap × to dismiss. Android keeps this permission until you turn it off.")
+            .setMessage("While parked, allow "+(host.labBuild()?"Quiet Drive Lab":"Quiet Drive")+" to display over other apps. Return here and tap Open with Home button. It can stay over other screens for up to 45 seconds. Tap × to dismiss. Android keeps this permission until you turn it off.")
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Open settings",(d,w)->{
                 if(!active())return;
@@ -165,7 +165,7 @@ final class StereoLab {
         row(action("Refresh",this::snapshot),action("Equalizer",()->hardwareShortcut(StereoHardware.EQ)),
             action("Wheel settings",()->hardwareShortcut(StereoHardware.WHEEL)));
         reading=heading("Checking hardware…");
-        info("Android may miss audio routed through the stereo’s own controller. Confirm sound at the speakers. Open settings only while parked.");
+        info("Check sound at the speakers. Open settings only while parked.");
     }
     private void snapshot(){
         final int token=++generation;

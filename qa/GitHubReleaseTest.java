@@ -120,6 +120,63 @@ public class GitHubReleaseTest {
         }
     }
 
+    private static GitHubRelease.Connect feeds(String stable,String recent){
+        return url->{
+            assertEquals("https://api.github.com/repos/vijayindalkar/quiet-drive/releases"+
+                (url.getQuery()==null?"/latest":"?per_page=7"),url.toString());
+            return new Response(url,200,null,stream(url.getQuery()==null?stable:recent));
+        };
+    }
+
+    @Test public void displaysBothChannelsAndOnlyOffersTestOnRequest() throws Exception {
+        String stable=BOTH.replace("2.10","2.6.10"),test=TEST.replace("2.10","3.0");
+        GitHubRelease.Connect data=feeds(stable,"["+TEST.replace("2.10","3.0-lab1")+","+
+            TEST.replace("2.10","2.6.9")+","+test+","+stable+"]");
+        for(boolean animated:new boolean[]{true,false}){
+            assertNull(GitHubRelease.check("2.6.10",animated,false,c->{
+                assertEquals("2.6.10",c.stable);
+                assertEquals("3.0",c.test);
+                assertEquals(Boolean.FALSE,c.installedTest);
+                assertFalse(c.olderStable);
+            },data));
+            GitHubRelease next=GitHubRelease.check("2.6.10",animated,true,c->{},data);
+            assertTrue(next.prerelease);
+            assertEquals("3.0",next.version);
+            assertEquals(animated?3:4,next.size);
+            for(boolean tests:new boolean[]{false,true}){
+                assertNull(GitHubRelease.check("3.0",animated,tests,c->{
+                    assertEquals(Boolean.TRUE,c.installedTest);
+                    assertTrue(c.olderStable);
+                },data));
+            }
+        }
+    }
+
+    @Test public void sameTagPromotionOverridesStaleTestListWithoutReinstall() throws Exception {
+        String promoted=BOTH.replace("2.10","3.0");
+        GitHubRelease.Connect data=feeds(promoted,"["+TEST.replace("2.10","3.0")+","+
+            TEST.replace("2.10","2.9.9")+","+TEST.replace("2.10","3.0.0")+"]");
+        for(boolean tests:new boolean[]{false,true}){
+            assertNull(GitHubRelease.check("3.0",true,tests,c->{
+                assertEquals("3.0",c.stable);
+                assertEquals("",c.test);
+                assertEquals(Boolean.FALSE,c.installedTest);
+            },data));
+            assertFalse(GitHubRelease.check("2.6.10",true,tests,c->{},data).prerelease);
+        }
+    }
+
+    @Test public void unavailableListingLeavesStableUsableAndExplicitTestsFailClosed() throws Exception {
+        GitHubRelease.Connect broken=feeds(BOTH,"not JSON");
+        assertEquals("2.10",GitHubRelease.check("2.9",true,false,c->assertNull(c.test),broken).version);
+        assertThrows(GitHubRelease.Problem.class,()->GitHubRelease.check("2.9",true,true,c->{},broken));
+        GitHubRelease.Connect bad=feeds(BOTH,"["+TEST.replace("2.10","3.0").replace(HASH,"sha256:bad")+"]");
+        assertThrows(GitHubRelease.Problem.class,()->GitHubRelease.check("2.9",true,true,c->{},bad));
+        assertThrows(GitHubRelease.Problem.class,()->GitHubRelease.check("2.9",true,false,c->{},feeds(TEST,"[]")));
+        assertThrows(GitHubRelease.Problem.class,()->GitHubRelease.check("3.0-lab1",true,true,c->{},
+            url->{throw new AssertionError("Lab app must not query in-place releases");}));
+    }
+
     @Test public void newestRejectsInvalidWinnerWithoutOfferingOlderOrWrongEdition(){
         for(String bad:new String[]{TEST.replace(ROOT,"https://example.org/"),
                 TEST.replace(HASH,"sha256:abcd"),TEST.replace("uploaded","pending"),

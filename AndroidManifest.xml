@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="in.quietdrive.home" android:versionCode="21" android:versionName="2.6.10">
+    package="in.quietdrive.home" android:versionCode="22" android:versionName="3.0">
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
     <uses-feature android:name="android.hardware.telephony" android:required="false"/>
+    <!-- Read Android network validation only while Hardware is open. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- Optional, user-started 45-second dashboard shortcut on Android 8 and 9. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" android:maxSdkVersion="28"/>
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.READ_CONTACTS"/>
@@ -35,6 +39,7 @@
     <application android:label="Quiet Drive" android:icon="@drawable/ic_quiet"
         android:theme="@style/Quiet" android:enableOnBackInvokedCallback="false"
         android:allowBackup="false" android:usesCleartextTraffic="false">
+        <meta-data android:name="in.quietdrive.home.channel" android:value="test"/>
         <meta-data android:name="in.quietdrive.home.edition" android:value="Animated"/>
         <provider android:name=".UpdateProvider" android:authorities="in.quietdrive.home.update"
             android:exported="false" android:grantUriPermissions="true"/>

@@ -1,14 +1,14 @@
-# Building Quiet Drive 2.6.10
+# Building Quiet Drive 3.0 (test)
 
 Run these commands in the launcher folder. Neither build connects to a stereo.
 
 ```sh
 ./build.sh
 ./build.sh --static
-(cd dist && shasum -a 256 -c QuietDrive-2.6.10.apk.sha256 QuietDrive-2.6.10-Static.apk.sha256)
+(cd dist && shasum -a 256 -c QuietDrive-3.0.apk.sha256 QuietDrive-3.0-Static.apk.sha256)
 ```
 
-The signed outputs are `dist/QuietDrive-2.6.10.apk` and `dist/QuietDrive-2.6.10-Static.apk`. Both use `in.quietdrive.home`, version code 21 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
+The signed outputs are `dist/QuietDrive-3.0.apk` and `dist/QuietDrive-3.0-Static.apk`. Both use `in.quietdrive.home`, version code 22 and the same local signing key, so each replaces the other. Classes, generated source, package reports and the R8 name map (`mapping.txt`) go to `build/` for Animated and `build/static/` for Static. Only the chosen APK goes on the stereo. Keep the version name and code identical only for a same-version reinstall.
 
 ## Home animations
 
@@ -48,9 +48,9 @@ For each release increase `android:versionCode`, change `android:versionName`, k
 
 ### Publish a compatible release
 
-Use a stable numeric version such as `2.6.10` with a matching tag such as `v2.6.10`. The [updater](src/in/quietdrive/home/GitHubRelease.java) reads the [latest public GitHub release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) of `vijayindalkar/quiet-drive` on demand. Upload the signed `QuietDrive-2.6.10.apk` and `QuietDrive-2.6.10-Static.apk` under their exact versioned names before publishing. Check that GitHub supplies each uploaded asset’s SHA-256 digest. Use the same key, bump the Android version code and preserve the manifest edition field. The updater rejects mismatched builds, including alternate signing identities on private forks. The single-release limit is 256 KiB. Latest including tests checks the seven most recent public releases with a 512 KiB total metadata limit. Both paths limit APKs to 8 MiB. A reinstall reads the tag for the installed version and requires the exact installed version name and code. Preserve published tags, original assets and checksums so a reinstall remains available.
+Use a numeric version such as `3.0` and matching tag `v3.0`. For tests, set the channel metadata to `test`, mark the GitHub release as a prerelease and leave the current stable release as latest. Verify both paths in the previous stable updater. The [updater](src/in/quietdrive/home/GitHubRelease.java) reads the [latest public GitHub release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) of `vijayindalkar/quiet-drive` on demand. Upload the signed `QuietDrive-3.0.apk` and `QuietDrive-3.0-Static.apk` under their exact versioned names before publishing. Check that GitHub supplies each uploaded asset’s SHA-256 digest. Use the same key, bump the Android version code and preserve the manifest edition field. The updater rejects mismatched builds, including alternate signing identities on private forks. The single-release limit is 256 KiB. Latest including tests checks the seven most recent public releases with a 512 KiB total metadata limit. Both paths limit APKs to 8 MiB. A reinstall reads the tag for the installed version and requires the exact installed version name and code. Preserve published tags, original assets and checksums so a reinstall remains available.
 
-Also upload identical copies named `QuietDrive.apk` and `QuietDrive-Static.apk` to keep [latest download links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) working in old HTML previews. Include both aliases in SHA256SUMS. Mark the complete release as latest and check both downloads anonymously.
+After the parked checks pass and the owner approves promotion, keep the original tag and APKs. The updater recognizes the promotion when the same version appears as stable on GitHub. Before marking it stable, upload identical copies named `QuietDrive.apk` and `QuietDrive-Static.apk` to keep [latest download links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) working in old HTML previews. Verify both aliases against the published checksums. Clear the prerelease flag, mark the complete release as latest and check both downloads anonymously.
 
 ## Artwork and motion
 

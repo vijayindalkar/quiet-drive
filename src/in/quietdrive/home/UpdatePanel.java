@@ -22,13 +22,14 @@ import java.io.InterruptedIOException;
 final class UpdatePanel {
     static final String EDITION=CarMotion.ENABLED?"Animated":"Static";
     private final HomeActivity app;
-    private final TextView status, detail;
+    private final TextView label,status,detail;
     private final Button action,latest,reinstall,releases;
     private final Fetch fetch;
     private Thread job;
     private boolean ready,reinstalling;
     private String installed,verifiedVersion;
-    private boolean testBuild;
+    private boolean testBuild,installedTest;
+    private GitHubRelease.Channels channels;
     enum Mode { STABLE, LATEST, REINSTALL }
     static final class Download {
         final String version;
@@ -36,7 +37,10 @@ final class UpdatePanel {
         Download(String version,boolean test){this.version=version;this.test=test;}
     }
 
-    interface Progress { void show(String message); }
+    interface Progress {
+        void show(String message);
+        default void channels(GitHubRelease.Channels summary){}
+    }
     interface Fetch {
         Download get(Context context,String current,File target,Progress progress,Mode mode) throws IOException;
     }
@@ -44,17 +48,23 @@ final class UpdatePanel {
     UpdatePanel(HomeActivity app,LinearLayout content,Fetch fetch){
         this.app=app;
         this.fetch=fetch;
-        try{installed=app.getPackageManager().getPackageInfo(app.getPackageName(),0).versionName;}
+        try{
+            PackageInfo local=app.getPackageManager().getPackageInfo(app.getPackageName(),PackageManager.GET_META_DATA);
+            installed=local.versionName;
+            installedTest=local.applicationInfo!=null&&local.applicationInfo.metaData!=null&&
+                "test".equals(local.applicationInfo.metaData.getString("in.quietdrive.home.channel"));
+        }
         catch(PackageManager.NameNotFoundException ignored){}
-        TextView label=app.note("Quiet Drive "+(installed==null?"":installed)+"    ·    "+EDITION);
+        label=note("");
+        showChannels();
         label.setTextColor(app.palette.accent);
         content.addView(label);
-        status=app.note("");
+        status=note("");
         status.setTextColor(app.palette.ink);
         status.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,app.px(24));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         content.addView(status);
-        detail=app.note("");
+        detail=note("");
         content.addView(detail);
         action=app.button("",this::primary);
         latest=app.button("Latest including tests",()->start(Mode.LATEST));
@@ -67,7 +77,26 @@ final class UpdatePanel {
         reinstall.setGravity(Gravity.CENTER);
         releases.setGravity(Gravity.CENTER);
         app.addRow(content,reinstall,releases);
-        content.addView(app.note("Update only while parked. Keep Play Protect on."));
+        content.addView(note("Update only while parked. Keep Play Protect on."));
+    }
+
+    private TextView note(String text){
+        TextView note=app.note(text);
+        note.setPadding(app.px(8),app.px(4),app.px(8),app.px(4));
+        return note;
+    }
+
+    private void showChannels(){
+        // A numeric test can be promoted without issuing another APK. Prefer the exact
+        // published tag over its original build label whenever GitHub identifies it.
+        if(channels!=null&&channels.installedTest!=null)installedTest=channels.installedTest;
+        String text="Installed   "+(installed==null?"Unknown":installed+(installedTest?" · Test":" · Stable"))+" · "+EDITION;
+        if(channels!=null){
+            String preview=channels.test==null?"Test list unavailable":
+                channels.test.isEmpty()?"No newer test listed":"Latest test "+channels.test;
+            text+="\nGitHub   ·   Latest stable "+channels.stable+"   ·   "+preview;
+        }
+        label.setText(text);
     }
 
     private void primary(){if(ready)install();else start();}
@@ -79,6 +108,7 @@ final class UpdatePanel {
         reinstalling=mode==Mode.REINSTALL;
         testBuild=false;
         verifiedVersion=null;
+        if(!reinstalling){channels=null;showChannels();}
         action.setOnClickListener(v->primary());
         if(installed==null){failure("Cannot read the installed version.");return;}
         status.setText(reinstalling?"Checking release "+installed+"…":
@@ -110,9 +140,16 @@ final class UpdatePanel {
         File temp=null;
         try{
             temp=File.createTempFile("qd-update-", ".apk",app.getCacheDir());
-            Download next=fetch.get(app.getApplicationContext(),installed,temp,message->app.runOnUiThread(()->{
-                if(request==job)status.setText(message);
-            }),mode);
+            Download next=fetch.get(app.getApplicationContext(),installed,temp,new Progress(){
+                public void show(String message){
+                    app.runOnUiThread(()->{if(request==job)status.setText(message);});
+                }
+                public void channels(GitHubRelease.Channels summary){
+                    app.runOnUiThread(()->{
+                        if(request==job){channels=summary;showChannels();}
+                    });
+                }
+            },mode);
             File checked=temp;
             app.runOnUiThread(()->{
                 if(request!=job){checked.delete();return;}
@@ -120,7 +157,12 @@ final class UpdatePanel {
                 if(next==null){
                     checked.delete();
                     status.setText(mode==Mode.LATEST?"No newer release found":"No newer stable release");
-                    detail.setText(mode==Mode.LATEST?"Checked stable and test builds for "+EDITION+"."
+                    detail.setText(channels!=null&&channels.olderStable&&installedTest?
+                        "Stable "+channels.stable+" is older. It cannot replace test "+installed+". Wait for a newer stable version."
+                        :channels!=null&&installed.equals(channels.stable)?
+                        "Your installed version is stable."+
+                            ("".equals(channels.test)?" No newer test is listed.":" Tap Latest including tests to check for a newer test build.")
+                        :mode==Mode.LATEST?"Checked stable and test builds for "+EDITION+"."
                         :"To check prereleases, tap Latest including tests. Reinstall keeps "+installed+".");
                     showAction("Check again");
                 }else if(checked.renameTo(UpdateProvider.apk(app))){
@@ -149,8 +191,7 @@ final class UpdatePanel {
     static Download fetch(Context context,String current,File target,Progress progress,Mode mode) throws IOException {
         boolean reinstall=mode==Mode.REINSTALL;
         GitHubRelease release=reinstall?GitHubRelease.reinstall(current,CarMotion.ENABLED):
-            mode==Mode.LATEST?GitHubRelease.newest(current,CarMotion.ENABLED):
-            GitHubRelease.latest(current,CarMotion.ENABLED);
+            GitHubRelease.check(current,CarMotion.ENABLED,mode==Mode.LATEST,progress::channels);
         if(release==null)return null;
         progress.show("Downloading "+release.version+"  ·  "+((release.size+999)/1000)+" kB");
         release.download(target);

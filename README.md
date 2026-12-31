@@ -6,6 +6,18 @@ A lightweight Android launcher with offline controls for aftermarket car stereos
 
 ![Quiet Drive playing a sample track with the pearl WagonR](docs/wagon.webp)
 
+## Stable and test releases
+
+**[Stable 2.6.10](https://github.com/vijayindalkar/quiet-drive/releases/tag/v2.6.10)** remains the everyday release. For the [3.0 test](https://github.com/vijayindalkar/quiet-drive/releases/tag/v3.0), open **Settings → Check for updates → Latest including tests** on 2.6.10. Confirm 3.0 and review Android’s installer while parked. Both [Animated](https://github.com/vijayindalkar/quiet-drive/releases/download/v3.0/QuietDrive-3.0.apk) and [Static](https://github.com/vijayindalkar/quiet-drive/releases/download/v3.0/QuietDrive-3.0-Static.apk) update the same app. Returning to a lower version through Android’s normal installer is blocked.
+
+To keep 2.6.10 on the stereo, use the [separate Lab APK](https://github.com/vijayindalkar/quiet-drive/releases/tag/v3.0-lab1) for Bluetooth checks only.
+
+### New in the 3.0 test
+
+- See both release channels under **Check for updates**. The optional test channel always requires a tap.
+- Open **Settings → Stereo lab** to test the temporary Home shortcut, Apple Media Service on a paired iPhone, factory phone shortcuts and on-demand hardware and internet status. See the [parked test](LAB.md) before changing permissions.
+- Hold an item in **All apps** to pin or unpin it. Hold **All apps** on Home to see up to three pinned apps. The drawer keeps the launch targets locally.
+
 ## Download Quiet Drive 2.6.10
 
 Choose one edition. Both use the same app ID and signing key, so installing one replaces the other. Android 6.0 or later is required.

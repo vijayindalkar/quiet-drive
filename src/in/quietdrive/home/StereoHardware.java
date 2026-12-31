@@ -8,6 +8,9 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Build;
 
 /** One read on demand. Reading connected output types cannot identify the stereo's input. */
@@ -51,7 +54,28 @@ final class StereoHardware {
         }catch(RuntimeException ignored){}
         return "Android API "+Build.VERSION.SDK_INT+"   ·   Low RAM mode "+low+"   ·   BLE "+ble+
                 "\nMedia volume "+volume+"   ·   Bluetooth output "+bt+
+                "\n"+network(context)+
                 "\nSpeaker route unknown. The player cannot verify the MCU or reverse camera.";
+    }
+
+    // Snapshot of Android's default route for this app. No scans, probes or listeners.
+    private static String network(Context context){
+        String unknown="Network   ·   Status unavailable";
+        try{
+            ConnectivityManager manager=context.getSystemService(ConnectivityManager.class);
+            if(manager==null)return unknown;
+            Network active=manager.getActiveNetwork();
+            if(active==null)return "Network   ·   Offline for this app";
+            NetworkCapabilities caps=manager.getNetworkCapabilities(active);
+            if(caps==null)return unknown;
+            String route=caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)?"Wi-Fi":"Other network";
+            String state;
+            if(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL))state="Sign-in required";
+            else if(!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))state="Local only";
+            else if(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))state="Internet verified";
+            else state="Internet unverified";
+            return route+"   ·   "+state;
+        }catch(RuntimeException unavailable){return unknown;}
     }
 
     // Only a unique, enabled, public factory launcher label is a shortcut.

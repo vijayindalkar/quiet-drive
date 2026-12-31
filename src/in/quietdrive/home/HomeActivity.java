@@ -215,9 +215,9 @@ public final class HomeActivity extends Activity {
     @Override protected void onDestroy(){active=false;returnButton.close();devices.stop();link.stop();if(returnPosted)ReturnShortcut.clear(this);leave();worker.shutdownNow();super.onDestroy();}
     @Override public void onBackPressed(){
         if(page==HOME&&dashboard!=null&&(dashboard.stopRace()||dashboard.stopEntry()))return;
-        if(page==LAB){showHome();return;}
+        if(page==LAB){if(labBuild())showHome();else settings();return;}
         if((page==BLUETOOTH||page==DRAWER||page==EQUALIZER)&&previous==LAB){stereoLab(labTab);return;}
-        if(page==DETAILS||page==SPEED||page==CHECKS||page==UPDATES||page==RECOMMENDED||page==THEME_CHECK||page==SHUFFLE)settings();
+        if(page==DETAILS||page==SPEED||page==CHECKS||page==UPDATES||page==RECOMMENDED||page==THEME_CHECK||page==SHUFFLE||(page==DRAWER&&previous==PREFS))settings();
         else if((page==BLUETOOTH||page==EQUALIZER)&&previous==CHECKS)checks();
         else if(page==GARAGE&&previous==PLAYER_PAGE)tab(PLAYER,false);
         else if(page==GARAGE&&previous==BT_PAGE)tab(BLUETOOTH,false);
@@ -496,7 +496,7 @@ public final class HomeActivity extends Activity {
             case WIFI:openWifi();break;
             case SETTINGS:settings();break;
             case THEME:themes();break;
-            case APPS:list(DRAWER);break;
+            case APPS:list(DRAWER,held);break;
             case PLAY:mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);break;
             case PREV:mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS);break;
             case NEXT:mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT);break;
@@ -557,7 +557,7 @@ public final class HomeActivity extends Activity {
         if(slot==BLUETOOTH){
             boolean music=(page==PLAYER_PAGE||page==LAB)&&factoryPlayer()&&"a2dp".equals(intent.getStringExtra("showui"));
             returnPosted=ReturnShortcut.show(this,link.testing()&&!link.ready(),music);
-            if(music&&floating&&labBuild()&&returnButton.show())return true;
+            if(music&&floating&&page==LAB&&returnButton.show())return true;
             if(!returnPosted)toast("Use Recent apps to return. Back can pause music.");
             else if(music)toast("Swipe down and tap Quiet Drive Home. Both Back arrows can pause music.");
             else if(!comparing())toast("Swipe down for Return to Quiet Drive. Back can pause music.");
@@ -655,10 +655,13 @@ public final class HomeActivity extends Activity {
         main.addView(header,-1,px(72));
         setContentView(main);return main;
     }
-    void list(int slot) {
-        previous=page;
+    void list(int slot){list(slot,false);}
+    private void list(int slot,boolean onlyPins) {
+        if(page!=DRAWER)previous=page;
         page=slot;
-        LinearLayout frame=frame(slot==DRAWER?"All apps":"Choose "+NAMES[slot]+" app");
+        Button filter=slot==DRAWER?button(onlyPins?"All apps":"Pinned apps",
+                ()->list(DRAWER,!onlyPins)):null;
+        LinearLayout frame=frame(slot==DRAWER?(onlyPins?"Pinned apps":"All apps"):"Choose "+NAMES[slot]+" app",filter);
         GridView grid=new GridView(this);
         grid.setNumColumns(slot==DRAWER&&span>1?3:span);
         grid.setVerticalSpacing(px(10));grid.setHorizontalSpacing(px(10));
@@ -668,11 +671,28 @@ public final class HomeActivity extends Activity {
         TextView empty=new TextView(this);empty.setTextColor(palette.ink);empty.setText("Finding apps…");
         empty.setGravity(Gravity.CENTER);
         frame.addView(empty,new LinearLayout.LayoutParams(-1,0,1));grid.setEmptyView(empty);
+        if(slot==DRAWER)frame.addView(note(onlyPins?"Hold a pinned app to remove it.":
+                "Hold an app to pin or unpin it. Hold All apps on Home for quick access."));
         enumerate(items->{
-            empty.setText("No app shortcuts available. Use Back to return.");
-            grid.setAdapter(new Drawer(items,slot));
+            empty.setText(onlyPins?"No pinned apps. Open All apps and hold an app to pin it.":
+                    "No app shortcuts available. Use Back to return.");
+            AppPins pins=slot==DRAWER?new AppPins(prefs,items):null;
+            Runnable refresh=()->{
+                if(pins!=null&&!onlyPins)filter.setText("Pinned apps    "+pins.size()+"/"+AppPins.LIMIT);
+                grid.setAdapter(new Drawer(pins==null?items:pins.order(items,onlyPins),slot,pins,onlyPins));
+            };
+            refresh.run();
+            if(pins!=null)grid.setOnItemLongClickListener((p,view,pos,id)->{
+                Apps.Item item=(Apps.Item)grid.getItemAtPosition(pos);
+                if(!active||page!=DRAWER||item==null)return true;
+                if(!pins.toggle(item)){toast("Three apps pinned. Hold one to unpin it first.");return true;}
+                refresh.run();
+                grid.announceForAccessibility(pins.contains(item)?"App pinned":"App unpinned");
+                return true;
+            });
             grid.setOnItemClickListener((p,view,pos,id)->{
-                Apps.Item item=items.get(pos);
+                Apps.Item item=(Apps.Item)grid.getItemAtPosition(pos);
+                if(item==null||page!=slot||!active)return;
                 if(slot==DRAWER) {
                     boolean bt=item.id.equals(prefs.getString("bt",null))||BluetoothLink.selected(this,item.id);
                     if(!launchShortcut(bt?BLUETOOTH:DRAWER,item.id))toast("This app can’t open from a launcher.");
@@ -685,7 +705,12 @@ public final class HomeActivity extends Activity {
     }
     private final class Drawer extends BaseAdapter {
         final List<Apps.Item> items;final int slot;
-        Drawer(List<Apps.Item> items,int slot){this.items=items;this.slot=slot;}
+        final AppPins pins;
+        final boolean large;
+        Drawer(List<Apps.Item> items,int slot,AppPins pins,boolean onlyPins){
+            this.items=items;this.slot=slot;this.pins=pins;
+            large=onlyPins&&span>1;
+        }
         public int getCount(){return items.size();}
         public Apps.Item getItem(int i){return items.get(i);}
         public long getItemId(int i){return i;}
@@ -694,20 +719,25 @@ public final class HomeActivity extends Activity {
             if(v==null) {
                 v=new TextView(HomeActivity.this);
                 v.setBackground(surface());v.setTypeface(body);
-                v.setGravity(Gravity.CENTER_VERTICAL);
-                v.setPadding(px(15),0,px(14),0);
-                v.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(18));
-                v.setHeight(px(72));v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END);
+                v.setGravity(large?(Gravity.TOP|Gravity.CENTER_HORIZONTAL):Gravity.CENTER_VERTICAL);
+                v.setPadding(px(15),large?px(29):0,px(14),0);
+                v.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(large?20:18));
+                v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END);
+                v.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,px(large?158:68)));
                 v.setCompoundDrawablePadding(px(12));
             }
             Apps.Item item=getItem(i);
-            v.setText(item.label);v.setTextColor(slot!=DRAWER&&item.id.equals(prefs.getString(keyFor(slot),""))?palette.accent:palette.ink);
+            boolean pinned=pins!=null&&pins.contains(item);
+            boolean selected=pinned||(slot!=DRAWER&&item.id.equals(prefs.getString(keyFor(slot),"")));
+            v.setText(pinned?"★  "+item.label:item.label);
+            v.setSelected(pinned);
+            v.setTextColor(selected?palette.accent:palette.ink);
             android.graphics.drawable.Drawable icon=null;
             try {
                 icon=item.info.loadIcon(getPackageManager());
-                if(icon!=null)icon.setBounds(0,0,px(32),px(32));
+                if(icon!=null){int size=px(large?60:32);icon.setBounds(0,0,size,size);}
             }catch(RuntimeException ignored){}
-            v.setCompoundDrawables(icon,null,null,null);
+            v.setCompoundDrawables(large?null:icon,large?icon:null,null,null);
             return v;
         }
     }
@@ -1269,14 +1299,18 @@ public final class HomeActivity extends Activity {
         theme.setTextColor(palette.accent);
         addRow(body,theme,button("Preview home",()->home(true)));
         Button update=button("Check for updates    ·    GitHub",()->checkUpdates(UpdatePanel::fetch));
+        Button labButton=button("Stereo lab",()->stereoLab(0));
+        labButton.setTextColor(palette.accent);
+        addRow(body,labButton,update);
+        addRow(body,button("Vehicle speed    "+(prefs.contains(OBD_ADDRESS)?"On":"Off"),this::speedSettings),
+            button("Bluetooth details",this::bluetoothDetails));
+        Button pinned=button("Pinned apps",()->list(DRAWER,true));
         if(CarMotion.ENABLED){
             Interval interval=Interval.read(prefs);
             Button shuffle=button("Shuffle themes    "+interval.label,this::shuffleSettings);
             if(interval!=Interval.OFF)shuffle.setTextColor(palette.accent);
-            addRow(body,shuffle,update);
-        }else addRow(body,update);
-        addRow(body,button("Vehicle speed    "+(prefs.contains(OBD_ADDRESS)?"On":"Off"),this::speedSettings),
-            button("Bluetooth details",this::bluetoothDetails));
+            addRow(body,shuffle,pinned);
+        }else addRow(body,pinned);
         addRow(body,toggle("Wi-Fi shortcut","wifiShortcut",true),button("Recommended apps",this::recommended));
         addRow(body,button("Theme check",this::themeCheck),button("Bluetooth app",()->list(BLUETOOTH)),
             button("Equalizer app",()->list(EQUALIZER)));

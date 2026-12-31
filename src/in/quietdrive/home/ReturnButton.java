@@ -20,7 +20,7 @@ import android.widget.LinearLayout;
 
 /** A parked, one-launch alternative to closing the OEM music activity.
  * Never hooks Back, sends media keys, reads the screen or claims audio focus.
- * Only the side-by-side Lab declares the special permission, on API 26–28. */
+ * Available only from an explicit tap in Stereo lab on API 26–28. */
 final class ReturnButton {
     static final long LIFE=45000;
     private final Context app;

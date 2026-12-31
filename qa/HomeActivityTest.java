@@ -1376,6 +1376,60 @@ public class HomeActivityTest {
         return grid;
     }
 
+    private void longPressItem(GridView grid,int index){
+        View row=grid.getAdapter().getView(index,null,grid);
+        assertTrue(grid.getOnItemLongClickListener().onItemLongClick(grid,row,index,index));
+    }
+    @Test public void pinnedAppsKeepOrderAndLaunchOnlyOnTap() throws Exception {
+        install("test.aux","AUX");
+        install("test.maps","Maps");
+        ComponentName radio=install("test.radio","Radio");
+        tap("All apps");
+        GridView grid=appGrid(3);
+        longPressItem(grid,2);
+        longPressItem(grid,2);
+        assertEquals("Radio",((Apps.Item)grid.getItemAtPosition(0)).label);
+        assertEquals("Maps",((Apps.Item)grid.getItemAtPosition(1)).label);
+        get("Pinned apps    2/3");
+        ShadowActivity shadow=Shadow.extract(app);
+        assertNull(shadow.getNextStartedActivity());
+        tap("Back");
+        assertTrue(get("All apps").performLongClick());
+        grid=appGrid(2);
+        assertTrue(grid.performItemClick(grid.getAdapter().getView(0,null,grid),0,0));
+        assertEquals(radio,shadow.getNextStartedActivity().getComponent());
+        assertFalse(prefs.contains("bt")||prefs.contains("eq"));
+        longPressItem(grid,0);
+        assertEquals(1,grid.getCount());
+        assertEquals("Maps",((Apps.Item)grid.getItemAtPosition(0)).label);
+        tap("All apps");appGrid(3);
+        get("Pinned apps    1/3");
+    }
+    @Test public void settingsOpensTheSamePinsAndReturnsToSettings() throws Exception {
+        tap("Settings");tap("Pinned apps");appGrid(0);
+        tap("All apps");appGrid(0);
+        tap("Back");get("Stereo lab");get("Check for updates");
+    }
+    @Test public void pinnedDrawerLimitsAndIgnoresUnavailableApps() throws Exception {
+        prefs.edit().putString("drawerPin0","missing/.Main").apply();
+        install("test.aux","AUX");install("test.maps","Maps");
+        install("test.radio","Radio");install("test.music","Music");
+        tap("All apps");GridView grid=appGrid(4);
+        get("Pinned apps    0/3");
+        for(int i=0;i<4;i++)longPressItem(grid,i);
+        assertFalse(prefs.contains("drawerPin3"));
+        tap("Pinned apps    3/3");
+        grid=appGrid(3);
+        assertEquals("AUX",((Apps.Item)grid.getItemAtPosition(0)).label);
+        for(int i=0;i<3;i++)longPressItem(grid,0);
+        assertEquals(0,grid.getCount());
+        get("No pinned apps");
+        tap("All apps");appGrid(4);
+        get("Pinned apps    0/3");
+        ShadowActivity shadow=Shadow.extract(app);
+        assertNull(shadow.getNextStartedActivity());
+    }
+
     @Test public void allAppsOpensStockAppWithoutChangingShortcuts() throws Exception {
         ComponentName radio = install("test.radio", "Radio");
         tap("All apps");
