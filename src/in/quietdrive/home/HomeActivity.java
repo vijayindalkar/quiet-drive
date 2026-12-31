@@ -36,6 +36,10 @@ import in.quietdrive.home.ThemeRotation.Interval;
 import static in.quietdrive.home.Dashboard.*;
 
 public final class HomeActivity extends Activity {
+    private static final int LAB=-15, LAB_NEARBY=5404;
+    private StereoLab lab;
+    private ReturnButton returnButton;
+    private int labTab;
     private static final int SHUFFLE=-14, THEME_CHECK=-13, RECOMMENDED=-12, UPDATES=-11, CHECKS=-10, GARAGE=-9, SPEED=-8, SPEED_PERMISSION=5403;
     private static final String OBD_ADDRESS="obdAddress";
     private static final int PHONE=-7, PLAYER_PAGE=-6, BT_PAGE=-5, DETAILS=-4, HOME=-3, PREFS=-2, DRAWER=-1;
@@ -80,7 +84,13 @@ public final class HomeActivity extends Activity {
         playback=new Playback(this,this::audioChanged);
         link=new BluetoothLink(this,playback,this::audioChanged);
         devices=new Devices(this,null);
-        home(saved==null&&!ReturnShortcut.RETURN_HOME.equals(getIntent().getAction()));
+        returnButton=new ReturnButton(this);
+        if(labBuild()&&Intent.ACTION_MAIN.equals(getIntent().getAction())){
+            String target="com.tw.bt/com.tw.bt.ATBluetoothActivity";
+            if(!prefs.contains("bt")&&FactoryMusic.candidate(this,target))
+                prefs.edit().putString("bt",target).apply();
+            stereoLab(0);
+        }else home(saved==null&&!ReturnShortcut.RETURN_HOME.equals(getIntent().getAction()));
     }
     private void sizes() {
         int w=getResources().getDisplayMetrics().widthPixels;
@@ -95,12 +105,14 @@ public final class HomeActivity extends Activity {
         if(ReturnShortcut.RETURN.equals(i.getAction()))return;
         if(!ReturnShortcut.RETURN_HOME.equals(i.getAction()))setIntent(i);
         if(audioCheck!=null&&audioCheck.pending())return;
+        if(labBuild()&&Intent.ACTION_MAIN.equals(i.getAction())){stereoLab(0);return;}
         if(page!=HOME)showHome();
     }
     @Override public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
         sizes();
-        if(page==CHECKS)checks();
+        if(page==LAB)stereoLab(labTab);
+        else if(page==CHECKS)checks();
         else if(page==PREFS)settings();
         else if(page==RECOMMENDED)recommended();
         else if(page==SHUFFLE)shuffleSettings();
@@ -112,6 +124,7 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();active=true;
+        returnButton.close();
         if(returnPosted){ReturnShortcut.clear(this);returnPosted=false;}
         syncPlayer();
         if(audioCheck!=null)audioCheck.resume();
@@ -119,7 +132,8 @@ public final class HomeActivity extends Activity {
         if(stereo!=null)stereo.resume();
         if(phone!=null)phone.resume();
         if(updates!=null)updates.resume();
-        if(page==SPEED)speedSettings();
+        if(page==LAB&&lab!=null)lab.resume();
+        else if(page==SPEED)speedSettings();
         else if(page==CHECKS)checks();
         else if(page==RECOMMENDED)recommended();
         else startSpeed();
@@ -131,6 +145,7 @@ public final class HomeActivity extends Activity {
         active=false;
         touching=false;
         scheduleRotation();
+        if(lab!=null)lab.pause();
         if(audioCheck!=null)audioCheck.pause();
         if(audioCheck==null||!audioCheck.pending())link.stop();
         if(updates!=null)updates.pause();
@@ -168,6 +183,7 @@ public final class HomeActivity extends Activity {
         if((code==5400||code==5401)&&phone!=null)phone.resume();
         if(code==5402&&stereo!=null)stereo.permissionsChanged();
         if(code==SPEED_PERMISSION&&page==SPEED)speedSettings();
+        if(code==LAB_NEARBY&&page==LAB)stereoLab(1);
     }
     private void stopPanels(){
         if(speed!=null){
@@ -177,9 +193,14 @@ public final class HomeActivity extends Activity {
         if(phone!=null)phone.stop();
         if(stereo!=null)stereo.stop();
     }
-    private void leave(){
+    private void leave(){leave(false);}
+    private void leave(boolean stayingInDetails){
+        if(lab!=null){lab.pause();lab=null;}
         if(audioCheck!=null){audioCheck.cancel();audioCheck=null;}
-        if(link.running()&&!link.ready())link.stop();
+        // A completed comparison stays ready for inspection on Refresh. On exit
+        // it must release the saved player's slot before restorePlayer verifies it.
+        boolean endTest=!stayingInDetails&&link.testing()&&prefs.contains(BT_PLAYER);
+        if(endTest||(link.running()&&!link.ready()))link.stop();
         linkButton=sourceButton=requestButton=autoButton=skipButton=null;linkStatus=null;playerDetails=null;
         if(active)restorePlayer();
         if(updates!=null){updates.pause();updates=null;}
@@ -191,9 +212,11 @@ public final class HomeActivity extends Activity {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         generation++;
     }
-    @Override protected void onDestroy(){active=false;devices.stop();link.stop();if(returnPosted)ReturnShortcut.clear(this);leave();worker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){active=false;returnButton.close();devices.stop();link.stop();if(returnPosted)ReturnShortcut.clear(this);leave();worker.shutdownNow();super.onDestroy();}
     @Override public void onBackPressed(){
         if(page==HOME&&dashboard!=null&&(dashboard.stopRace()||dashboard.stopEntry()))return;
+        if(page==LAB){showHome();return;}
+        if((page==BLUETOOTH||page==DRAWER||page==EQUALIZER)&&previous==LAB){stereoLab(labTab);return;}
         if(page==DETAILS||page==SPEED||page==CHECKS||page==UPDATES||page==RECOMMENDED||page==THEME_CHECK||page==SHUFFLE)settings();
         else if((page==BLUETOOTH||page==EQUALIZER)&&previous==CHECKS)checks();
         else if(page==GARAGE&&previous==PLAYER_PAGE)tab(PLAYER,false);
@@ -415,6 +438,7 @@ public final class HomeActivity extends Activity {
         syncTitles();
     }
     void phonePage(int mode){
+        if(labBuild()&&mode!=PhoneBook.DIAL){stereoLab(2);return;}
         page=PHONE;
         LinearLayout body=frame(mode==PhoneBook.CONTACTS?"Contacts":mode==PhoneBook.RECENTS?"Recent calls":"Dial pad");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -446,6 +470,7 @@ public final class HomeActivity extends Activity {
         if(page==PLAYER_PAGE&&stereo!=null)stereo.media();
         if(page==BT_PAGE&&stereo!=null)stereo.report();
         if(page==DETAILS&&playerDetails!=null)updatePlayerDetails();
+        if(lab!=null)lab.update();
     }
     void mediaKey(int key){
         if(!active||stereoOnly())return;
@@ -525,12 +550,14 @@ public final class HomeActivity extends Activity {
         try{return launchShortcut(slot,Apps.intent(id));}
         catch(RuntimeException invalid){return false;}
     }
-    private boolean launchShortcut(int slot,Intent intent){
+    private boolean launchShortcut(int slot,Intent intent){return launchShortcut(slot,intent,false);}
+    private boolean launchShortcut(int slot,Intent intent,boolean floating){
         try{startActivity(intent);}
         catch(RuntimeException unavailable){return false;}
         if(slot==BLUETOOTH){
-            boolean music=page==PLAYER_PAGE&&factoryPlayer()&&"a2dp".equals(intent.getStringExtra("showui"));
+            boolean music=(page==PLAYER_PAGE||page==LAB)&&factoryPlayer()&&"a2dp".equals(intent.getStringExtra("showui"));
             returnPosted=ReturnShortcut.show(this,link.testing()&&!link.ready(),music);
+            if(music&&floating&&labBuild()&&returnButton.show())return true;
             if(!returnPosted)toast("Use Recent apps to return. Back can pause music.");
             else if(music)toast("Swipe down and tap Quiet Drive Home. Both Back arrows can pause music.");
             else if(!comparing())toast("Swipe down for Return to Quiet Drive. Back can pause music.");
@@ -609,7 +636,7 @@ public final class HomeActivity extends Activity {
     }
     private LinearLayout frame(String title) {return frame(title,null);}
     private LinearLayout frame(String title,Button action) {
-        leave();
+        leave(page==DETAILS);
         link.titleModes(false,false);
         systemBar(false);
         LinearLayout main=layout(true);main.setBackgroundColor(palette.base);
@@ -651,7 +678,7 @@ public final class HomeActivity extends Activity {
                     if(!launchShortcut(bt?BLUETOOTH:DRAWER,item.id))toast("This app can’t open from a launcher.");
                 } else {
                     save(slot,item);
-                    if(previous==PREFS)settings();else if(previous==CHECKS)checks();else showHome();
+                    if(previous==LAB)stereoLab(labTab);else if(previous==PREFS)settings();else if(previous==CHECKS)checks();else showHome();
                 }
             });
         });
@@ -717,6 +744,7 @@ public final class HomeActivity extends Activity {
         LinearLayout body=layout(true);
         scroll.addView(body,-1,-2);
         frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        if(labBuild())addRow(body,button("Stereo lab",()->stereoLab(0)));
         Button test=button("Test audio",()->{});
         test.setTextColor(palette.accent);
         test.setEnabled(false);
@@ -759,7 +787,7 @@ public final class HomeActivity extends Activity {
         TextView phones=note("Checking phone data…");
         body.addView(phones);
         worker.execute(()->{
-            String result=PhoneCheck.read(getApplicationContext())+(supported?"\n"+BluetoothLink.report(getApplicationContext()):"");
+            String result=(labBuild()?"Lab opens the stereo phonebook. Contact and call data stay in the original app.":PhoneCheck.read(getApplicationContext()))+(supported?"\n"+BluetoothLink.report(getApplicationContext()):"");
             runOnUiThread(()->{if(phones.isAttachedToWindow())phones.setText(result);});
         });
         TextView details=note("Checking app shortcuts…");
@@ -867,6 +895,7 @@ public final class HomeActivity extends Activity {
             linkStatus.setVisibility(link.running()?View.VISIBLE:View.GONE);
             if(link.running())linkStatus.setText(link.status()+(link.ready()&&!link.checking()?
                     (factoryPlayer()?"\nRefresh after skip asks for the title after Next or Previous. Other apps may receive the reply.":
+                    link.testing()&&configured()?"\nLeave Bluetooth details to restore your saved player.":
                     playback.snapshot().active?"\nTry controls in Audio player.":"\nNo player control. Use Stereo Bluetooth."):""));
         }
         PackageManager pm=getPackageManager();
@@ -877,7 +906,7 @@ public final class HomeActivity extends Activity {
         Playback.Snapshot now=playback.snapshot();
         if(stereoOnly())out.append("    Player monitoring off");
         else{
-            out.append("    Song access   ").append(now.allowed?"On":"Unavailable");
+            if(!labBuild())out.append("    Song access   ").append(now.allowed?"On":"Unavailable");
             out.append("\nPlayer   ").append(factoryPlayer()?"Factory Bluetooth 1.0":
                     now.active?now.player:"None reported");
             out.append("\nTitle   ").append(now.title.isEmpty()?"Unavailable":"Available");
@@ -900,6 +929,7 @@ public final class HomeActivity extends Activity {
         return android.os.Build.VERSION.SDK_INT<=29&&am!=null&&am.isLowRamDevice();
     }
     void allowSongs(){
+        if(labBuild()){stereoLab(0);return;}
         if(lowRamLimit()){toast("Low RAM mode limits song access. Try the original Bluetooth player.");return;}
         new android.app.AlertDialog.Builder(this,palette.light?android.R.style.Theme_Material_Light_Dialog_Alert:android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Song information")
@@ -1202,7 +1232,33 @@ public final class HomeActivity extends Activity {
         if(selected)choice.setTextColor(palette.accent);
         return choice;
     }
+    void allApps(){list(DRAWER);}
+    boolean labBuild(){return "in.quietdrive.lab".equals(getPackageName());}
+    void stereoLab(int section){
+        labTab=section;
+        page=LAB;
+        LinearLayout frame=frame("Stereo lab   ·   3.0",button("Audio player",()->tab(PLAYER,false)));
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        lab=new StereoLab(this,frame,section,worker);
+        if(active)lab.resume();
+    }
+    boolean labActive(StereoLab source){return active&&page==LAB&&lab==source;}
+    boolean labLinked(){return configured()&&factoryPlayer();}
+    boolean labConfigured(){return configured();}
+    void labAllow(){requestPermissions(new String[]{Devices.permission()},LAB_NEARBY);}
+    void labLaunch(boolean floating){
+        if(!active||page!=LAB||!labLinked())return;
+        Intent music=link.musicIntent();
+        if(music==null||!launchShortcut(BLUETOOTH,music,floating))
+            toast("Music unavailable. Check your selected Bluetooth app.");
+    }
+    void labPhone(int destination){
+        if(!active||page!=LAB)return;
+        Intent target=configured()?FactoryTabs.intent(link,destination):null;
+        if(target==null||!launchShortcut(BLUETOOTH,target))stock();
+    }
     void settings() {
+        if(labBuild()){stereoLab(0);return;}
         page=PREFS;
         LinearLayout frame=frame("Settings",button("Setup & checks",this::checks));
         ScrollView scroll=new ScrollView(this);

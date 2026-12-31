@@ -60,6 +60,7 @@ def dependency(coordinate, expected, offline):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true", help="Use only verified cached artifacts")
+    parser.add_argument("--lab", action="store_true", help="Test the separate build from lab-build.sh")
     args = parser.parse_args()
     jdk = JDK if JDK.is_dir() else os.getenv("JAVA_HOME", "")
     java = Path(os.getenv("QD_JAVA_HOME") or jdk).resolve() / "bin"
@@ -67,9 +68,13 @@ def main():
     sdk = Path(os.getenv("QD_SDK_ROOT") or local_sdk).resolve()
     android = sdk / "platforms/android-35/android.jar"
     manifest = APP / "AndroidManifest.xml"
+    if args.lab:
+        manifest = APP / "build" / "lab" / "AndroidManifest.xml"
     version = ET.parse(manifest).getroot().get(ANDROID_NS + "versionName")
     apk = APP / "dist" / f"QuietDrive-{version}.apk"
     app_classes = APP / "build" / "classes"
+    if args.lab:
+        app_classes = manifest.parent / "classes"
     for path in [java / "javac", android, apk, app_classes / "in/quietdrive/home/HomeActivity.class"]:
         if not path.is_file():
             raise SystemExit(f"Missing {path}. See BUILD.md and run ./build.sh first.")
@@ -96,6 +101,11 @@ def main():
                                for key, value in [(runtime_id, runtime), (compile_id, android)]))
         classpath = os.pathsep.join(map(str, [work, app_classes, *libs, android]))
         tests = sorted(HERE.glob("*Test.java"))
+        if args.lab or manifest == APP / "build" / "lab" / "AndroidManifest.xml":
+            suites = ("AppleMediaData", "AppleMediaProbe", "FactoryTabs", "StereoHardware", "ReturnButton", "StereoLab")
+            tests = [HERE / (name + "Test.java") for name in suites]
+        else:
+            tests = [t for t in tests if t.name != "StereoLabTest.java"]
         subprocess.run([java / "javac", "-proc:none", "-encoding", "UTF-8", "-cp", classpath,
                         "-d", work, *tests], check=True)
         result = subprocess.run([java / "java", "-Djava.awt.headless=true", f"-Duser.home={work}",

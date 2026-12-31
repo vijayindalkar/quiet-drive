@@ -500,6 +500,59 @@ public class FactoryPlayerTest {
         commands(8);
         assertNull(activity.getNextStartedActivity());
     }
+    private void finishLinkComparison() throws Exception {
+        tap("Bluetooth details");
+        settle();
+        tap("Test BT link");confirm(true);
+        assertEquals(FACTORY,activity.getNextStartedActivity().getComponent());
+        controller.pause();
+        ShadowLooper.getShadowMainLooper().idleFor(15,TimeUnit.SECONDS);
+        controller.resume();
+        ShadowLooper.getShadowMainLooper().idleFor(3,TimeUnit.SECONDS);
+        settle();
+        assertTrue(app.testingPlayer());
+        assertFalse(app.livePlayer());
+        assertTrue(link.ready());
+        shown("End BT test");
+        commands();
+    }
+    private void checkRestoredPlayer() throws Exception {
+        assertFalse(app.testingPlayer());
+        assertTrue(app.livePlayer());
+        match();
+        tap("Audio player");
+        ShadowLooper.getShadowMainLooper().idleFor(125,TimeUnit.SECONDS);
+        shown("Factory controls");
+        commands();
+        tap("Next");commands(7);
+        assertNull(activity.getNextStartedActivity());
+    }
+    @Test public void backAfterLinkResultsRestoresSavedPlayerEvenAfterRefresh() throws Exception {
+        linkPlayer();
+        finishLinkComparison();
+        tap("Refresh");settle();
+        shown("End BT test");
+        assertTrue(app.testingPlayer());
+        assertFalse(app.livePlayer());
+        tap("Back");tap("Back");
+        checkRestoredPlayer();
+    }
+    @Test public void homeAfterLinkResultsRestoresSavedPlayerWithoutReplayingCommands() throws Exception {
+        linkPlayer();
+        finishLinkComparison();
+        controller.newIntent(home());
+        checkRestoredPlayer();
+    }
+    @Test public void temporaryLinkWithoutSavedPlayerStillAllowsAnAndroidControlTest() throws Exception {
+        tap("Settings");
+        finishLinkComparison();
+        tap("Back");tap("Back");tap("Audio player");
+        assertFalse(prefs.contains("btPlayer"));
+        assertTrue(app.testingPlayer());
+        assertFalse(app.livePlayer());
+        assertFalse(app.factoryPlayer());
+        commands();
+    }
     @Test public void parkedAudioComparisonSuspendsFactoryUntilTheBackSample() throws Exception {
         linkPlayer();
         tap("Bluetooth details");

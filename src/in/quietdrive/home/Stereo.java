@@ -247,7 +247,7 @@ final class Stereo {
         else if(s.linked&&!s.active)source.setText(host.livePlayer()?"BT player  ·  No controls":"Bluetooth test  ·  No player control");
         else source.setText(s.active?(s.playing?"Playing":s.known?"Paused":"Player")+"  ·  "+s.player:"Bluetooth audio");
         String title=!s.title.isEmpty()?s.title:s.factory?"Bluetooth music":s.active?"Title unavailable":host.livePlayer()?"Waiting for Bluetooth":limited?"Stereo player":
-            s.allowed?"Use stereo player":"Song access is off";
+            s.allowed||host.labBuild()?"Use stereo player":"Song access is off";
         // This panel has no live speed reader. If the owner uses OBD,
         // keep titles stationary away from Home until speed is known again.
         android.content.SharedPreferences prefs=host.getSharedPreferences("quiet",0);
@@ -259,13 +259,15 @@ final class Stereo {
         String info=s.artist.isEmpty()?s.album:s.album.isEmpty()?s.artist:s.artist+"  ·  "+s.album;
         artist.setText(!info.isEmpty()?info:s.factory?
             "Open Stereo Bluetooth once, then return via Recent apps.":s.linked&&!s.active?"Use the music tab in Stereo Bluetooth.":limited?"Low RAM mode limits song access. Use Stereo Bluetooth.":
+            host.labBuild()?"Open Stereo lab to link the factory player.":
             !s.allowed?"Enable song access for Android players or open Stereo Bluetooth.":
             !s.active?"Android isn’t sharing a player. Use the music tab in Stereo Bluetooth for track controls.":
             "No artist information shared");
         toggle.setText(!s.known?"Play / pause":s.playing?"Pause":"Play");
-        allow.setText(s.allowed||limited||host.livePlayer()?"Bluetooth details":"Song access");
+        allow.setText(host.labBuild()?"Stereo lab":s.allowed||limited||host.livePlayer()?"Bluetooth details":"Song access");
         allow.setOnClickListener(v->{
-            if(playback.snapshot().allowed||host.lowRamLimit()||host.livePlayer())host.bluetoothDetails();
+            if(host.labBuild())host.stereoLab(0);
+            else if(playback.snapshot().allowed||host.lowRamLimit()||host.livePlayer())host.bluetoothDetails();
             else host.allowSongs();
         });
         scrub.setEnabled(!checking&&s.canSeek);
